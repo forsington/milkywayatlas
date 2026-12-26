@@ -13,7 +13,7 @@ import { clippedPath } from "./clip";
 import { createOverlay, type Op } from "./overlay";
 import { createSpeed } from "./speed";
 import { createCount, TILES_TIP } from "./count";
-import { CTL, CARD, createCtl, keptPos, maxQAt, total, createMeter } from "./protos";
+import { createCtl, keptPos, maxQAt, total, createMeter, type MeterStar } from "./protos";
 // The atlas switch's data use (the owner, 2026-12-23), measured on layers-1.4/all in Edge with an empty cache, 1440 x 900:
 // what came in over the first 20 s, by which the view has filled in (Measured 0.59 to 0.65 GB, Full 0.60), and what
 // each move brought in 20 s: flights to Betelgeuse, Deneb, Antares and Polaris, then the Galaxy, Sun and Neighbourhood
@@ -1895,13 +1895,14 @@ async function main() {
     notes: { measured: `Measured ${NOTE.measured}`, full: `Full ${NOTE.full}` },
     pick: pickAtlas,
   });
-  // prototype ?ctl=a|b|c: the slider and the three positions as one control; the slider carried across pages
-  if (CTL) { const k = keptPos(atlasNow); if (k !== null) sliderPos = k; }
-  const protoCtl = CTL ? createCtl(CTL, {
+  // prototype: the slider and the three positions as one control; the slider carried across pages
+  { const k = keptPos(atlasNow); if (k !== null) sliderPos = k; }
+  const protoCtl = createCtl({
     atlas: () => atlasNow, request: (a) => pickAtlas(a), pos: () => sliderPos,
     setPos: (s) => { sliderPos = s; updateCertaintyCount(); },
-    cost: { light: `${pool ? 255 : lightMB} MB, read once`, measured: `Streams ${DATA.measured.replace(/^About/, "about")}`, full: `Streams ${DATA.full.replace(/^About/, "about")}` },
-  }) : null;
+    open: { light: `${pool ? 255 : lightMB} MB`, measured: "0.6 GB", full: "0.6 GB" },
+    flight: { light: "none", measured: "up to 0.2 GB", full: "up to 0.5 GB" },
+  });
   void protoCtl;
   function pickAtlas(a: Atlas) {
     if (a === atlasNow) return;
@@ -2046,7 +2047,7 @@ async function main() {
     const groups = Math.ceil(drawN / 256);
     const gx = Math.min(groups, 65535), gy = Math.ceil(groups / gx);
     fu[23] = gx * 256;
-    fu[24] = CTL ? maxQAt(sliderPos) : pool ? 255 : qFromRel(relFromSlider(sliderPos));   // prototype ?ctl: the slider works on the tiles too   // #100: the tiles' maps count every star, so none is hidden
+    fu[24] = maxQAt(sliderPos);   // prototype: the slider works on the tiles too   // #100: the tiles' maps count every star, so none is hidden
     fu[25] = certainty;
     // a star's point (STAR_LOOK): as wide in CSS pixels on every screen, and never so narrow in the screen's own pixels
     // that it flickers as it moves across them
@@ -2148,7 +2149,7 @@ async function main() {
       countRead.mapAsync(GPUMapMode.READ).then(() => {
         const n = new Uint32Array(countRead.getMappedRange())[0];
         countRead.unmap(); countBusy = false;
-        counter.show(n, pool ? (CTL ? total(atlasNow, sliderPos) : layersShown()) : drawnCount());
+        counter.show(n, pool ? total(atlasNow, sliderPos) : drawnCount());
       });
     }
     if (doTs) {
@@ -2524,11 +2525,11 @@ async function main() {
     const r = selected.rec;
     if (!r) { tagEl.className = "ui"; tagEl.innerHTML = `<div class="t2">Reading the record…</div>`; return; }
     if (r.error) { tagEl.className = "ui"; tagEl.innerHTML = `<div class="t2">${esc(r.error)}</div>`; return; }
-    meterPick(r);
+    meterPick();
     if (r.treeOnly) {
       // a star new in 1.4 (#99): its small card, and with More its sheet, as every other star's
       if (more) { cardEl.className = "ui sheet"; cardEl.innerHTML = treeSheet(r); if (sheetRow !== selected.row) { cardEl.scrollTop = 0; sheetRow = selected.row; } }
-      else { tagEl.className = "ui"; tagEl.innerHTML = CARD ? treeTagProto(r) : treeTag(r); tagEl.querySelector<HTMLButtonElement>(".more")!.onclick = () => { more = true; renderCard(); if (selected && Number.isFinite(selected.pos[0])) nudgeIntoView(selected.pos); }; }
+      else { tagEl.className = "ui"; tagEl.innerHTML = treeTagProto(r); tagEl.querySelector<HTMLButtonElement>(".more")!.onclick = () => { more = true; renderCard(); if (selected && Number.isFinite(selected.pos[0])) nudgeIntoView(selected.pos); }; }
     }
     // the Sun has the same card and sheet in every look (#88)
     else if (r.sun || cardLook.key === "D") {
@@ -2537,7 +2538,7 @@ async function main() {
         starSheet.wire(cardEl);
         if (sheetRow !== selected.row) { cardEl.scrollTop = 0; sheetRow = selected.row; }   // a new star opens at its top
       }
-      else { tagEl.className = "ui"; tagEl.innerHTML = r.sun ? sunTag() : CARD ? tagProto(r) : tagD(r); tagEl.querySelector<HTMLButtonElement>(".more")!.onclick = () => { more = true; renderCard(); if (selected && Number.isFinite(selected.pos[0])) nudgeIntoView(selected.pos); }; }
+      else { tagEl.className = "ui"; tagEl.innerHTML = r.sun ? sunTag() : tagProto(r); tagEl.querySelector<HTMLButtonElement>(".more")!.onclick = () => { more = true; renderCard(); if (selected && Number.isFinite(selected.pos[0])) nudgeIntoView(selected.pos); }; }
     } else if (cardLook.key === "A") { cardEl.className = "ui sheet"; cardEl.innerHTML = sheet(r, false); }
     else if (cardLook.key === "B") {
       if (more) { cardEl.className = "ui sheet"; cardEl.innerHTML = sheet(r, true); }
@@ -2551,7 +2552,7 @@ async function main() {
   }
   // prototype: the distance meter takes each star picked while it is on
   const meter = createMeter({ dock: document.getElementById("dock")!, deselect: () => closeCard(),
-    frame: (a, b) => framePair(a, b) });
+    frame: (a, b) => framePair(a, b), current: () => meterStar() });
   // both stars of the meter side by side: the camera off the middle of the line between them, square to it, on the
   // Sun's side, far enough back that the line takes about two thirds of the view
   function framePair(a: V3, b: V3) {
@@ -2568,15 +2569,17 @@ async function main() {
     const fromLook = add3(cam.pos, mul3(forward(), Math.max(1e-6, far)));
     flight = { t0: performance.now(), dur: Math.max(1800, 1800 + Math.min(2200, 500 * Math.log10(1 + far))), target: mid, fromPos: [...cam.pos] as V3, toPos, fromLook, fov0: cam.fov, fov1: 60 * Math.PI / 180, move: true, lift: 0 };
   }
-  function meterPick(r: Rec) {
-    if (!meter.active() || !selected || !Number.isFinite(selected.pos[0])) return;
+  function meterStar(): MeterStar | null {
+    const r = selected?.rec;
+    if (!selected || !r || r.error || !Number.isFinite(selected.pos[0])) return null;
     let name: string, g: { near: number; d: number; far: number } | null;
     if (r.sun) { name = "Sun"; g = null; }
     else if (r.treeOnly) { name = r.source_id ? `Gaia DR4 ${r.source_id}` : r.hip ? `HIP ${r.hip}` : "A star"; g = r.range; }
     else { name = facts(r).title; g = rangeOf(r); }
     const d = Math.hypot(...selected.pos), k = g && g.d > 0 ? d / g.d : 1;
-    meter.picked({ row: selected.row, name, pos: [...selected.pos] as [number, number, number], near: g ? g.near * k : d, d, far: g ? g.far * k : d });
+    return { row: selected.row, name, pos: [...selected.pos] as [number, number, number], near: g ? g.near * k : d, d, far: g ? g.far * k : d };
   }
+  function meterPick() { if (!meter.active()) return; const st = meterStar(); if (st) meter.picked(st); }
   function selectSun(jump: boolean) {
     structs?.escape();
     selected = { row: SUN_ROW, pos: [0, 0, 0], rec: SUN_REC }; more = false; renderCard();
@@ -2715,56 +2718,48 @@ async function main() {
     return starSheet.treeHtml(r, { sub, distTip, distFrom, link: treeLink(r) });
   }
 
-  // ---------- prototype ?card=a|b: a smaller card ----------
-  // the range as a thin line from the Sun (left) to twice the distance (right), its numbers on hover
-  function thinRange(g: { near: number; d: number; far: number }, W = 200) {
-    const hi = 2 * g.d, X = (pc: number) => 2 + Math.min(1, Math.max(0, pc / hi)) * (W - 4);
-    const x0 = X(g.near), x1 = Number.isFinite(g.far) ? X(g.far) : W - 2, xd = X(g.d);
-    const t = `${lyOf(g.near)} to ${Number.isFinite(g.far) ? lyOf(g.far) + " ly" : "no far limit"}, with about two chances in three`;
-    return `<svg class="thin" width="${W}" height="9" viewBox="0 0 ${W} 9"${tip(t)}><rect x="0" y="0" width="${W}" height="9" fill="transparent"/><line x1="2" x2="${W - 2}" y1="4.5" y2="4.5" stroke="#555" stroke-width="1"/>
-      <rect x="${x0.toFixed(1)}" y="3" width="${Math.max(1.5, x1 - x0).toFixed(1)}" height="3" rx="1.5" fill="#cfcfcf"/><line x1="${xd.toFixed(1)}" x2="${xd.toFixed(1)}" y1="0.5" y2="8.5" stroke="#fff" stroke-width="1.5"/></svg>`;
+  // ---------- prototype: the smaller card, the same for today's stars and the tile stars ----------
+  // the range: its near number, a line from the Sun (left) to twice the distance (right) with the band on it, its far number
+  function rangeRow(g: { near: number; d: number; far: number }) {
+    const W = 200, hi = 2 * g.d, X = (pc: number) => 1 + Math.min(1, Math.max(0, pc / hi)) * (W - 2);
+    const x0 = X(g.near), x1 = Number.isFinite(g.far) ? X(g.far) : W - 1, xd = X(g.d);
+    const t = `Its distance lies between ${lyOf(g.near)} and ${Number.isFinite(g.far) ? lyOf(g.far) + " ly" : "no far limit"}, with about two chances in three`;
+    return `<div class="pc-range"${tip(t)}><span>${lyOf(g.near)}</span><svg viewBox="0 0 ${W} 9" preserveAspectRatio="none"><line x1="1" x2="${W - 1}" y1="4.5" y2="4.5" stroke="#555" vector-effect="non-scaling-stroke"/>
+      <rect x="${x0.toFixed(1)}" y="2.5" width="${Math.max(1.5, x1 - x0).toFixed(1)}" height="4" fill="#cfcfcf"/><line x1="${xd.toFixed(1)}" x2="${xd.toFixed(1)}" y1="0" y2="9" stroke="#fff" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><span>${Number.isFinite(g.far) ? lyOf(g.far) : "no limit"}</span></div>`;
   }
-  // b: the range with its two numbers at the line's ends
-  function endsRange(g: { near: number; d: number; far: number }) {
-    return `<div class="pb-range"><span>${lyOf(g.near)}</span>${thinRange(g, 120)}<span>${Number.isFinite(g.far) ? lyOf(g.far) : "no limit"}</span></div>`;
-  }
-  let protoOpen = false;   // b: the tile star's values, shown in the card
+  // facts across the card: a small label over each value, explained on hover
+  const factsRow = (fs: [string, string, string][]) => `<div class="pc-facts">${fs.map(([l, v, t]) => `<div${tip(t)}><span>${l}</span>${v}</div>`).join("")}</div>`;
   function tagProto(r: Rec) {
     const f = facts(r), g = rangeOf(r), kind = kindOf(r, g);
     const L = starSize(r, T_of, f.rel).L;
-    const eye = r.v_mag < 6.5 ? "Seen by eye" : r.v_mag < 9 ? "Seen in binoculars" : "Seen only in a telescope";
-    const head = `<button class="x" title="Close">×</button><div class="t1"><span class="dot" style="background:${swatch(r)}"></span><b>${esc(f.title)}</b></div>
-      ${f.others.length ? `<div class="t2 dimmer">${esc(f.others.slice(0, 2).join(", "))}</div>` : ""}`;
-    const kindSpan = `<span class="kind${kind === "Measured" ? "" : " est"}"${tip(KIND_TIP[kind] + (g?.estimated && r.estimate_from === "bailer_jones" ? " Distance from Bailer-Jones 2021." : ""))}>${kind}</span>`;
-    if (CARD === "a") return `${head}
-      <div class="t2">${kindSpan}, ${lyOf(f.d)} ly</div>${g ? thinRange(g) : ""}
-      <div class="t2 pa-facts"><span${tip(`Brightness seen from here. ${eye}.`)}>V ${num(r.v_mag, 1)}</span><span${tip("Surface temperature, from its colour")}>${tempStr(r)}</span><span${tip("Light it gives out, against the Sun's")}>${lumStr(L)}</span></div>
-      <div class="tagbtns"><button class="more">More</button>${FLY_BTN}</div>`;
-    return `${head}
-      <div class="pb-d"><span class="big">${lyOf(f.d)} ly</span>${kindSpan}</div>${g ? endsRange(g) : ""}
+    const eye = r.v_mag < 6.5 ? "seen by eye" : r.v_mag < 9 ? "seen in binoculars" : "seen only in a telescope";
+    return `<button class="x" title="Close">×</button><div class="t1"><span class="dot" style="background:${swatch(r)}"></span><b>${esc(f.title)}</b></div>
+      ${f.others.length ? `<div class="t2 dimmer pc-also">${esc(f.others.slice(0, 2).join(", "))}</div>` : ""}
+      <div class="pc-d"><span class="big">${lyOf(f.d)} ly</span><span class="kind${kind === "Measured" ? "" : " est"}"${tip(KIND_TIP[kind] + (g?.estimated && r.estimate_from === "bailer_jones" ? " Distance from Bailer-Jones 2021." : ""))}>${kind}</span></div>
+      ${g ? rangeRow(g) : ""}
+      ${factsRow([
+        ["Brightness", `V ${num(r.v_mag, 1)}`, `Magnitude seen from here, ${eye}`],
+        ["Temperature", r.colour_from === "none" ? "N/A" : `${Math.round(r.temperature_k ?? 0).toLocaleString("en")} K`, `Its surface, from its colour${r.hip_sptype ? `; type ${String(r.hip_sptype).replace(/\.+$/, "")}` : ""}`],
+        ["Light", lumStr(L), "The light it gives out, against the Sun's"]])}
       <div class="tagbtns"><button class="more">More</button>${FLY_BTN}</div>`;
   }
   function treeTagProto(r: Rec) {
     const id = r.source_id ? `Gaia DR4 ${esc(r.source_id)}` : r.hip ? `HIP ${r.hip}` : "A star";
-    const link = r.source_id ? `https://gea.esac.esa.int/tap-server/tap/sync?REQUEST=doQuery&LANG=ADQL&FORMAT=csv&QUERY=${encodeURIComponent(`SELECT * FROM gaiadr4.gaia_source WHERE source_id = ${r.source_id}`)}` : "";
+    const link = treeLink(r);
     const where = r.member ? `<span class="kind est"${tip(MEMBER_TIP[r.member.kind] ?? MEMBER_TIP.galaxy)}>In ${esc(r.member.name)}</span>`
       : `<span class="kind${r.tree === TREE_NAMES.v ? "" : " est"}"${tip(r.tree === TREE_NAMES.v ? CARD_TIP.m : CARD_TIP.e)}>${esc(r.tree)}</span>`;
     const gyr = (v: number) => num(v, v < 1 ? 2 : 1), dex = (v: number) => `${v > 0 ? "+" : v < 0 ? "\u2212" : ""}${num(Math.abs(v), 2)}`;
-    const vals = [`<span${tip("Absolute magnitude: how bright it would be 10 parsecs away")}>M ${num(r.abs_mag, 1)}</span>`];
+    const fs: [string, string, string][] = [["Abs. magnitude", num(r.abs_mag, 1), "How bright it would be 10 parsecs away"]];
     if ("mh" in r) {
-      if (r.age !== null) vals.push(`<span${tip(`Age, Gaia DR4 FLAME${r.age_lo !== null && r.age_hi !== null ? `: ${gyr(r.age_lo)} to ${gyr(r.age_hi)} billion years, two chances in three` : ""}`)}>${gyr(r.age)} Gyr</span>`);
-      if (r.mh !== null) vals.push(`<span${tip(`Metallicity [M/H] against the Sun's, Gaia DR4${r.mh_from ? `, ${r.mh_from}` : ""}`)}>${dex(r.mh)} dex</span>`);
+      fs.push(["Age", r.age === null ? "N/A" : `${gyr(r.age)} Gyr`, `Gaia DR4, FLAME${r.age !== null && r.age_lo !== null && r.age_hi !== null ? `: ${gyr(r.age_lo)} to ${gyr(r.age_hi)} billion years, two chances in three` : ""}`]);
+      fs.push(["Metallicity", r.mh === null ? "N/A" : `${dex(r.mh)} dex`, `[M/H] against the Sun's, Gaia DR4${r.mh_from ? `, ${r.mh_from}` : ""}`]);
     }
     const rec = link ? `<a class="rec" href="${link}" target="_blank" rel="noopener" title="Its Gaia DR4 record in ESA's archive">Record ↗</a>` : "";
-    const head = `<button class="x" title="Close">×</button><div class="t1"><b>${id}</b></div>`;
-    if (CARD === "a") return `${head}
-      <div class="t2">${where}, ${lyOf(r.dist)} ly</div>${r.range ? thinRange(r.range) : ""}
-      <div class="t2 pa-facts">${vals.join("")}</div>
-      <div class="tagbtns">${rec}${FLY_BTN}</div>`;
-    return `${head}
-      <div class="pb-d"><span class="big">${lyOf(r.dist)} ly</span>${where}</div>${r.range ? endsRange(r.range) : ""}
-      ${protoOpen ? `<div class="t2 pa-facts">${vals.join("")}</div>` : ""}
-      <div class="tagbtns"><button class="more pmore">${protoOpen ? "Less" : "More"}</button>${rec}${FLY_BTN}</div>`;
+    return `<button class="x" title="Close">×</button><div class="t1"><b>${id}</b></div>
+      <div class="pc-d"><span class="big">${lyOf(r.dist)} ly</span>${where}</div>
+      ${r.range ? rangeRow(r.range) : ""}
+      ${factsRow(fs)}
+      <div class="tagbtns"><button class="more">More</button>${rec}${FLY_BTN}</div>`;
   }
 
   function widenTarget(row: number): number | null {
