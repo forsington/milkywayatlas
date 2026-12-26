@@ -27,9 +27,14 @@
 // as when the head has turned past the picture's edge, the map shows it.
 //
 // Colour: a cell's light comes in bins of colour index; each bin is drawn in the colour of the middle of its bin by the
-// look's own table, so a look's colours apply. Where the stars are coloured by something other than their colour (the
-// distance error, the star type maps) the map's light is drawn neutral, as bright as it is.
+// look's own table, so a look's colours apply. Where the stars are coloured by the distance error the map's light is
+// drawn neutral, as bright as it is. Where a map colours them (maps.ts), each bin by the map's table instead: the colour
+// of its stars on the map and how much of their light is singled out, or the look's colour times a weight; for height,
+// the table is read at the cell's place on the height scale.
 import type { Pool } from "./tiles";
+import { HEIGHT_PLACE } from "./maps";
+/** A map's colours for the light maps (maps.ts): 256 entries, rgb added, w times the look's colour. */
+export type MapGlow = { table: GPUBuffer; height: boolean };
 
 const LEVELS = 8;                        // the most buffers below the full-size one
 const COARSEST = Math.tan(10 * Math.PI / 180);   // the coarsest buffer's pixel: about 10 degrees at the middle of the view
@@ -128,6 +133,8 @@ struct Chunk { start: u32, count: u32, side: f32, grid: u32, lo: vec4f, q: vec4u
 // the frame's largest change of a cell's light on its pixels (of 255, as the tone step shows it), the light of the
 // cells the camera is in and of all the cells drawn, the cell of that change, the cells with light
 @group(0) @binding(8) var<storage, read_write> stat: array<atomic<u32>, 8>;
+@group(0) @binding(10) var<uniform> mapGlow: array<vec4f, 256>;   // a uniform: the pass has all the storage buffers it may
+${HEIGHT_PLACE}
 var<workgroup> part: array<f32, 256>;
 var<workgroup> lit: atomic<u32>;
 
@@ -240,14 +247,18 @@ fn main(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) li: u
   }
   if (li >= c.count || total <= 0.0 || inside) { return; }
   var rgb = vec3f(1.0);
-  if (P.neutral == 0u) {
+  if (P.neutral == 0u || P.neutral == 2u) {
     rgb = vec3f(0.0);
     let B = P.bins;
     for (var k = 0u; k < B; k++) {
       let L = R[k];
-      rgb += L * colours[(k * 256u + 128u) / B].rgb;
+      let i = (k * 256u + 128u) / B;
+      if (P.neutral == 0u) { rgb += L * colours[i].rgb; }
+      else { let g = mapGlow[i]; rgb += L * (colours[i].rgb * g.w + g.rgb); }
     }
     rgb /= total;
+  } else if (P.neutral == 3u) {
+    rgb = mapGlow[u32(round(heightPlace(cell.pos) * 255.0))].rgb;
   }
   let col = rgb * (total * 100.0 / d2 * frame.exposure);
   let s = project(cell.pos);
@@ -358,13 +369,14 @@ export function createLightMap(device: GPUDevice, common: string, pool: Pool, co
     return b;
   });
   type Own = { light: GPUBuffer; w: number; h: number; pyr: GPUBuffer; uni: GPUBuffer; sizes: number[][]; version: number;
-    cellsBG: GPUBindGroup; collapseBG: GPUBindGroup[]; finishBG: GPUBindGroup };
+    cellsBG: GPUBindGroup; collapseBG: GPUBindGroup[]; finishBG: GPUBindGroup; table: GPUBuffer };
   const own = new Map<GPUBuffer, Own>();   // by the frame uniform it is drawn with
   const entries = (b: Record<number, GPUBuffer>) => Object.entries(b).map(([k, buffer]) => ({ binding: Number(k), resource: { buffer } }));
-  function setUp(t: Target): Own {
+  const noGlow = device.createBuffer({ label: "lightmap", size: 256 * 16, usage: GPUBufferUsage.UNIFORM });
+  function setUp(t: Target, table: GPUBuffer): Own {
     let o = own.get(t.frame);
     const c = pool.cells;
-    if (o && o.light === t.light && o.w === t.w && o.h === t.h && o.version === c.version) return o;
+    if (o && o.light === t.light && o.w === t.w && o.h === t.h && o.version === c.version && o.table === table) return o;
     if (!o || o.w !== t.w || o.h !== t.h) {
       o?.pyr.destroy();
       const sizes = [[t.w, t.h, 0]];
@@ -377,8 +389,8 @@ export function createLightMap(device: GPUDevice, common: string, pool: Pool, co
       const uni = o?.uni ?? device.createBuffer({ label: "lightmap", size: 96 + (LEVELS + 1) * 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       o = { light: t.light, w: t.w, h: t.h, pyr, uni, sizes, version: -1 } as Own;
     }
-    o.light = t.light; o.version = c.version;
-    o.cellsBG = device.createBindGroup({ layout: cellsPipe.getBindGroupLayout(0), entries: entries({ 0: t.frame, 1: c.list, 2: c.buffer, 3: colours, 4: t.light, 5: o.pyr, 6: o.uni, 7: c.acc, 8: stat, 9: c.chunks }) });
+    o.light = t.light; o.version = c.version; o.table = table;
+    o.cellsBG = device.createBindGroup({ layout: cellsPipe.getBindGroupLayout(0), entries: entries({ 0: t.frame, 1: c.list, 2: c.buffer, 3: colours, 4: t.light, 5: o.pyr, 6: o.uni, 7: c.acc, 8: stat, 9: c.chunks, 10: table }) });
     o.collapseBG = levelBufs.map((lb) => device.createBindGroup({ layout: collapseLayout, entries: entries({ 0: o!.uni, 1: o!.pyr, 2: t.light, 3: lb }) }));
     o.finishBG = device.createBindGroup({ layout: collapseLayout, entries: entries({ 0: o.uni, 1: o.pyr, 2: t.light, 3: levelBufs[0] }) });
     own.set(t.frame, o);
@@ -418,17 +430,17 @@ export function createLightMap(device: GPUDevice, common: string, pool: Pool, co
      *  (whole, the black holes' pictures of the sky all round). */
     /** The frame's time step, for the pop read back. */
     set dt(v: number) { dtNow = v; },
-    encode(enc: GPUCommandEncoder, t: Target, whole: boolean, neutral: boolean, timing?: GPUComputePassTimestampWrites, kept?: KeptView) {
+    encode(enc: GPUCommandEncoder, t: Target, whole: boolean, neutral: boolean | MapGlow, timing?: GPUComputePassTimestampWrites, kept?: KeptView) {
       const c = pool.cells, n = whole ? c.all : c.inView;
       if (!n) {   // no light left to draw (every star drawn): nothing to add, but the timestamps still close
         if (timing) enc.beginComputePass({ timestampWrites: timing }).end();
         return;
       }
-      const o = setUp(t), K = this.levels(t.fpx);
+      const glow = typeof neutral === "object" ? neutral : null, o = setUp(t, glow?.table ?? noGlow), K = this.levels(t.fpx);
       const u = new ArrayBuffer(96 + (LEVELS + 1) * 16), uu = new Uint32Array(u), uf = new Float32Array(u);
       // the frame's own picture measures the maps' pop and the camera's cell; the black holes' do not
       const measure = !whole, read = measure ? reads.find((x) => !x.busy) : undefined;
-      uu[0] = K; uu[1] = neutral ? 1 : 0; uf[2] = t.fpx; uu[3] = pool.trees[0].index.bins; uu[4] = n;
+      uu[0] = K; uu[1] = glow ? (glow.height ? 3 : 2) : neutral ? 1 : 0; uf[2] = t.fpx; uu[3] = pool.trees[0].index.bins; uu[4] = n;
       uu[5] = measure ? 1 : 0; uu[6] = measure ? ++frameNo : 0;
       if (kept) { uf.set([...kept.r, kept.tanX, ...kept.u, kept.tanY, ...kept.f, 0, kept.foot, kept.all, 0, 0], 8); }
       if (measure) enc.clearBuffer(stat);

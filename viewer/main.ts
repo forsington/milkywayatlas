@@ -72,7 +72,7 @@ import { createBlackHoles } from "./blackhole";
 import { AU_PC, LIGHT_HOUR_AU } from "./ephem";
 import { dataUrl } from "./data";
 import { type Atlas, keepAtlas, TILES, ROWS, TREE_NAMES, openBuild, atlasCounts, createPool, pagedSplat, pagedPick, perSlab, starCard, type Slab } from "./tiles";
-import { createLightMap } from "./lightmap";
+import { createLightMap, type MapGlow } from "./lightmap";
 import { createStill, type Rest } from "./still";
 import { kindOf, rangeOf } from "./range";
 import { startNetlog } from "./netlog";
@@ -1606,7 +1606,7 @@ async function main() {
     starAt: (row) => pool ? pool.locate(row) : row < loaded ? [starBuf, row * 16] : null, pool,
     splat: splatPipeT ?? splatPipe, tone: tonePipe, sprite: spritePipe, stars: starBuf, colours: colourBuf, hues: hueBuf, timed: hasTs, map: () => maps ?? null,
     // a face is a square 90 degree view: its focal length is half its side
-    lightMap: lightMap ? (enc, to) => lightMap.encode(enc, { frame: to.frame, light: to.light, w: to.N, h: to.N, fpx: to.N / 2 }, true, mapNeutral) : null,
+    lightMap: lightMap ? (enc, to) => lightMap.encode(enc, { frame: to.frame, light: to.light, w: to.N, h: to.N, fpx: to.N / 2 }, true, mapLook) : null,
   });
   star = createStar({
     device, format, timed: hasTs, sprites: spriteBuf, camPos: () => cam.pos, basis, fov: () => cam.fov, selected: () => selected?.row ?? -1,
@@ -1833,6 +1833,7 @@ async function main() {
   let lastT = performance.now(), frameN = 0, gpuMs = 0, intervals: number[] = [];
   // for headless checks (#100): the GPU time of recent frames, and the light the star pass added up in one frame
   let mapNeutral = false;   // #100: the maps' light is drawn without colour (lightmap.ts)
+  let mapLook: boolean | MapGlow = false;   // and with a map on, in its colours
   let mapsOn = params.get("maps") !== "0";   // ?maps=0: the stars alone, to compare
   const gpuTimes: number[] = [], mapTimes: number[] = [];
   // for the checks: each frame's CPU parts (frame number, start, the frame's ms; before the writes, the pool's update
@@ -2162,7 +2163,8 @@ async function main() {
     }
     if (mapping) {
       mapNeutral = certainty === 2 || ((maps!.state.on || maps!.state.box !== null) && maps!.state.ready);
-      lightMap.encode(enc, { frame: frameBuf, light: lightBuf!, w: W, h: H, fpx: H / (2 * Math.tan(cam.fov / 2)) }, false, mapNeutral,
+      mapLook = certainty === 2 ? true : mapNeutral && (maps!.glow() ?? true);   // a map on: the light maps in its colours
+      lightMap.encode(enc, { frame: frameBuf, light: lightBuf!, w: W, h: H, fpx: H / (2 * Math.tan(cam.fov / 2)) }, false, mapLook,
         tsQuery ? { querySet: tsQuery, beginningOfPassWriteIndex: 2, endOfPassWriteIndex: 3 } : undefined, still?.view);
     }
     if ((mapping || keeping) && !typed) { const mp = enc.beginComputePass(); mp.setPipeline(meterPipe); mp.setBindGroup(0, meterBG); mp.dispatchWorkgroups(12, 8); mp.end(); }
