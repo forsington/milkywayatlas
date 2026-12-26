@@ -2588,12 +2588,12 @@ async function main() {
     // selecting turns the view to the star, which becomes the pivot for dragging
     if (selected) faceTo(selected.pos);
   }
-  function faceTo(target: V3) {
+  function faceTo(target: V3, lift = 0) {
     const d = len3(off(target));
     if (d < (bh?.is(target) ? 1e-14 : 1e-12)) return;
     // within 0.05 pc (a planet, a probe) the look point starts at the target's own distance, not a parsec ahead
     const fromLook = add3(cam.pos, mul3(forward(), d < 0.05 ? d : Math.max(1, d)));
-    flight = { t0: performance.now(), dur: 600, target, fromPos: [...cam.pos] as V3, toPos: [...cam.pos] as V3, fromLook, lookRel: add3(off(target), mul3(forward(), d < 0.05 ? d : Math.max(1, d))), fov0: cam.fov, fov1: cam.fov, move: false };
+    flight = { t0: performance.now(), dur: 600, target, fromPos: [...cam.pos] as V3, toPos: [...cam.pos] as V3, fromLook, lookRel: add3(off(target), mul3(forward(), d < 0.05 ? d : Math.max(1, d))), fov0: cam.fov, fov1: cam.fov, move: false, lift };
   }
   const RSUN_PC = 2.2546e-8;
   // the size star.ts draws a star at. A star of a tree past v (#99) has no distance error to size it by: it is drawn at
@@ -2876,7 +2876,9 @@ async function main() {
   const FIGURE_MAG = 5.5;
   const pickStructure = (it?: Figure) => {   // a structure or a star is selected, never both
     if (!structs!.click(it ?? undefined)) return false;
-    solar?.release(); closeCard(); structs!.refreshInfo(); const c = structs!.pivot(); if (c) nudgeIntoView(c); return true;
+    // the view turns to it, as to a clicked star, so a drag circles it from the middle of the screen. Picked near the
+    // edge it stayed there, and a drag swung the whole sky round that far corner (owner's smoke test, 2026-12-26)
+    solar?.release(); closeCard(); structs!.refreshInfo(); const c = structs!.pivot(); if (c) faceTo(c, liftFor()); return true;
   };
   function encodePick(enc: GPUCommandEncoder, gx: number, gy: number) {
     if (!pendingPick || pickBusy) return false;
