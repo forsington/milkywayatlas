@@ -35,7 +35,7 @@ const SGR_MASS = 4.1e6;            // Sagittarius A*, the mass its card gives (G
 const SGR_AT: V3 = [8122.0, 0, -20.8];
 // Where nothing is known the same default holds for every one: the gas lies level with the galaxy's plane, and the
 // companion star stands this far to the side of the line on from the Sun, at the distance its orbit gives
-const TILT_NOTE = "level with the galaxy's plane";
+const TILT_NOTE = "level with the galactic plane";
 const STAR_ASIDE = 27 * Math.PI / 180;
 const NEAR_RS = 3e6;               // the bent light starts to show about here, in Rs
 const CLOSEST = 2.2;               // never nearer than this: the light itself orbits at 1.5
@@ -1778,7 +1778,7 @@ export function createBlackHoles(ctx: Ctx) {
     drawn(name: string): string {
       const h = holes.find((x) => x.name === name);
       if (!h) return "No mass measurement. The map shows a marker only.";
-      const size = `Its mass gives a width of ${width(h)}.`;
+      const size = `The mass gives a width of ${width(h)}.`;
       if (h.gas === 0) return `${size} No gas is seen falling in, so none is drawn.`;
       // (#101) with jets the disc is no longer laid level for want of knowing: it faces the way they leave
       if (h.jet) return `${size} The map shows hot gas falling in at right angles to the jets, in slow motion and visible colours. ${h.jet.note}`;

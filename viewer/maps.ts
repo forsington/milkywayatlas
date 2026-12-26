@@ -43,13 +43,13 @@ const TYPES = [
 const VALUES: Record<ValKey, { name: string; tip: string; unit: string; ticks: number[]; sun: number; stops: [number, string][] }> = {
   mh: {
     name: "Metallicity",
-    tip: "[M/H] compares the share of elements heavier than helium with the Sun's, in dex. 0 means the same share, -1 a tenth and +0.3 twice as much. Old halo stars are metal-poor and young disc stars metal-rich. Gaia DR4 uses BP/RP spectra (GSP-Phot) and, for 1.3 million bright stars, RVS spectra (GSP-Spec). Hot stars lack enough spectral detail for this map.",
+    tip: "[M/H] compares the share of elements heavier than helium with the share in the Sun, in dex. 0 means the same share, -1 a tenth and +0.3 twice as much. Old halo stars are metal-poor and young disc stars metal-rich. Gaia DR4 uses BP/RP spectra (GSP-Phot) and, for 1.3 million bright stars, RVS spectra (GSP-Spec). Hot stars lack enough spectral detail for this map.",
     unit: "dex", ticks: [-1, -0.5, 0, 0.5], sun: 0,
     stops: [[0, "#ff2f86"], [0.533, "#ff4f9c"], [0.633, "#f4eef4"], [0.747, "#2fe87a"]],   // -1, -0.2, -0.05 (the median), +0.12
   },
   age: {
     name: "Age",
-    tip: "Age in billions of years. Gaia DR4's FLAME fits models to temperature, luminosity and metallicity. Red dwarfs below half the Sun's mass change too slowly to date this way.",
+    tip: "Age in billions of years. FLAME in Gaia DR4 fits models to temperature, luminosity and metallicity. Red dwarfs below half the mass of the Sun change too slowly to date this way.",
     unit: "Gyr", ticks: [0.1, 0.3, 1, 3, 10], sun: 4.6,
     stops: [[0.326, "#ffd23a"], [0.548, "#ff4f6a"], [0.72, "#d84dff"], [0.887, "#6a4dff"]],   // 0.5, 1.5, 3.5 and 8 Gyr
   },
