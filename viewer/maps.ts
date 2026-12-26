@@ -16,14 +16,19 @@
 // the light of the stars with a value and that light times the star's place on the scale, so the pixel's colour is the
 // light-weighted mean place, taken over the pixels around as Star type does. Stars without a value go into a third sum
 // and are drawn grey and dimmed. Dragging along the scale singles out a stretch of it; a box on the chart singles stars
-// out as it does for Star type, whose dust it uses, so Star type's file comes too. The files come from
+// out as it does for Star type, whose dust it uses, so Star type's file comes when a box is first drawn (smoke test
+// 2026-12-26: not when the map is picked, which made picking Metallicity load Star type first). The files come from
 // pipeline/value_maps.py, a byte a star, 0 for no value: with stars.bin /values/values.json, mh.bin and age.bin; with
 // the tiles the build's maps.json and each tile's side files, .m and .a, beside its .t.
 //
 // 1.4 (smoke test 2026-12-26): Height above the plane, the same kind of map with no file. Its pass works the place on the
-// scale out from the star's position, so it needs nothing beyond Star type's file (for a box on the chart) and runs on
+// scale out from the star's position, so it needs no file of its own (Star type's for a box on the chart) and runs on
 // stars.bin and the tiles alike. The plane is the one the atlas draws, ZSUN below the Sun; the scale is logarithmic either
 // side of it, so the thin disc, the thick disc and the halo each get a stretch of colour.
+//
+// 1.4 (smoke test 2026-12-26): the light maps' light, the glow of the stars not drawn as points, was drawn grey under
+// every map, so from far out the galaxy read grey and a selection seemed to do nothing. It now takes the map's colours
+// and follows what is singled out (sendGlow).
 
 import { dataUrl, local } from "./data";
 import { openBuild, perSlab, slotted, type Pool, type Slab } from "./tiles";
@@ -189,13 +194,18 @@ const VALUE_HOOKS = {
   add: /* wgsl */`if (mapWrite(x, y, rgb, salt)) { return; }`,
 };
 const VALUE_PICK_HOOKS = { bindings: VSTAR, star: /* wgsl */`if (!valStar(i, M, (st.packed >> 16u) & 0xffu).on) { return 0.0; }` };
-// height: the place on the scale from the star's position, Sun-centred galactic parsecs (see HEIGHT)
-const ZSTAR = STAR + VSET + /* wgsl */`
+// height: the place on the scale from a position, Sun-centred galactic parsecs (see HEIGHT); the light maps' cells use it too
+export const HEIGHT_PLACE = /* wgsl */`
+fn heightPlace(p: vec3f) -> f32 {
+  let h = (p.z + ${ZSUN}) * ${LY};
+  return clamp(0.5 + 0.5 * sign(h) * log(1.0 + abs(h) / ${HEIGHT.h0}.0) / log(1.0 + ${HEIGHT.hmax}.0 / ${HEIGHT.h0}.0), 0.0, 1.0);
+}
+`;
+const ZSTAR = STAR + VSET + HEIGHT_PLACE + /* wgsl */`
 @group(0) @binding(10) var<uniform> valSet: ValSet;
 struct ValStar { has: bool, t: f32, on: bool };
 fn zStar(p: vec3f, typeOn: bool) -> ValStar {
-  let h = (p.z + ${ZSUN}) * ${LY};
-  let t = clamp(0.5 + 0.5 * sign(h) * log(1.0 + abs(h) / ${HEIGHT.h0}.0) / log(1.0 + ${HEIGHT.hmax}.0 / ${HEIGHT.h0}.0), 0.0, 1.0);
+  let t = heightPlace(p);
   let inRange = valSet.range.z == 0.0 || (t >= valSet.range.x && t <= valSet.range.y);
   return ValStar(true, t, inRange && typeOn);
 }
@@ -211,6 +221,17 @@ const HEIGHT_HOOKS = {
   add: /* wgsl */`if (mapWrite(x, y, rgb, salt)) { return; }`,
 };
 const HEIGHT_PICK_HOOKS = { bindings: ZSTAR, star: /* wgsl */`if (!zStar(st.pos, mapStar(i, M, (st.packed >> 16u) & 0xffu).on).on) { return 0.0; }` };
+// a pixel's colour: c, its light in colour, at full strength, by the tone curve's b; the light without colour (off) greys it
+const FINISH = /* wgsl */`
+fn lum(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
+fn finish(c: vec3f, off: f32, sum: f32, b: f32) -> vec4f {
+  let m = max(c.r, max(c.g, c.b));
+  var o = select(vec3f(1.0), c / m, m > 0.0) * min(b, 1.0);
+  o = mix(o, vec3f(1.0), 0.35 * smoothstep(1.0, 1.8, b));   // only the brightest lean to white
+  o = mix(o, vec3f(min(b, 1.0)), clamp(off / max(sum, 1e-9), 0.0, 1.0));
+  return vec4f(srgb(clamp(o, vec3f(0.0), vec3f(1.0))), 1.0);
+}
+`;
 const TONE_VALUES = VSET + /* wgsl */`
 @group(0) @binding(1) var<storage, read> light: array<u32>;
 @group(0) @binding(2) var<uniform> valSet: ValSet;
@@ -235,14 +256,17 @@ fn ramp(t: f32) -> vec3f {
   }
   return c / max(c.r, max(c.g, c.b));
 }
+${FINISH}
 @fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let at = vec2i(pos.xy);
   let here = sums(at);
   let ka = (u32(at.y) * u32(frame.screen.x) + u32(at.x)) * 3u;
-  let grey = dot(vec3f(f32(atlas[ka]), f32(atlas[ka + 1u]), f32(atlas[ka + 2u])), vec3f(0.2126, 0.7152, 0.0722)) / 4096.0 * valSet.gain;
+  // the light maps' light, in the map's colours already (lightmap.ts, from glowTable)
+  let maps = vec3f(f32(atlas[ka]), f32(atlas[ka + 1u]), f32(atlas[ka + 2u])) / 4096.0 * valSet.gain;
   let L = here.x + here.z;
-  let b = log2(1.0 + 25.0 * (L + grey)) / log2(26.0);   // the atlas's own tone curve
-  if (here.x <= 0.0) { return vec4f(srgb(clamp(vec3f(b), vec3f(0.0), vec3f(1.0))), 1.0); }
+  let sum = L + lum(maps);
+  let b = log2(1.0 + 25.0 * sum) / log2(26.0);   // the atlas's own tone curve
+  if (here.x <= 0.0) { return finish(maps, here.z, sum, b); }
   // the mean place around, each pixel with a value counting about the same however bright
   let px = max(1.0, frame.screen.y / 1000.0) * valSet.reach;
   var w = 0.0; var tw = 0.0;
@@ -254,9 +278,8 @@ fn ramp(t: f32) -> vec3f {
   }
   let crowd = smoothstep(0.3, 0.8, w / 24.0);
   let t = mix(here.y / here.x, tw / max(w, 1e-6), crowd * valSet.region);
-  var o = mix(ramp(t) * min(b, 1.0), vec3f(1.0), 0.35 * smoothstep(1.0, 1.8, b));   // only the brightest lean to white
-  o = mix(o, vec3f(min(b, 1.0)), (here.z + grey) / (L + grey));   // stars without a value, and the light maps: no colour
-  return vec4f(srgb(clamp(o, vec3f(0.0), vec3f(1.0))), 1.0);
+  let c = ramp(t);
+  return finish(c / lum(c) * here.x + maps, here.z, sum, b);   // stars not singled out or without a value: no colour
 }
 `;
 
@@ -265,7 +288,7 @@ fn ramp(t: f32) -> vec3f {
 const TONE_TYPES = SET + /* wgsl */`
 @group(0) @binding(1) var<storage, read> light: array<u32>;
 @group(0) @binding(2) var<uniform> mapSet: MapSet;
-// #100: the atlas's own light buffer, which with the tiles holds the light maps' light (lightmap.ts): drawn neutral
+// #100: the atlas's own light buffer, which with the tiles holds the light maps' light (lightmap.ts), in the map's colours
 @group(0) @binding(3) var<storage, read> atlas: array<u32>;
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
   var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
@@ -280,16 +303,15 @@ fn sums(p: vec2i) -> vec4f {
   return vec4f(f32(light[k]), f32(light[k + 1u]), f32(light[k + 2u]), f32(light[k + 3u])) / 4096.0;
 }
 fn total(v: vec4f) -> f32 { return dot(v, vec4f(1.0)); }
+${FINISH}
 @fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let at = vec2i(pos.xy);
   let here = sums(at);
   let ka = (u32(at.y) * u32(frame.screen.x) + u32(at.x)) * 3u;
-  let grey = dot(vec3f(f32(atlas[ka]), f32(atlas[ka + 1u]), f32(atlas[ka + 2u])), vec3f(0.2126, 0.7152, 0.0722)) / 4096.0 * mapSet.gain;
+  let maps = vec3f(f32(atlas[ka]), f32(atlas[ka + 1u]), f32(atlas[ka + 2u])) / 4096.0 * mapSet.gain;
   let L = total(here);
-  if (L <= 0.0) {
-    let g = log2(1.0 + 25.0 * grey) / log2(26.0);
-    return vec4f(srgb(clamp(vec3f(g), vec3f(0.0), vec3f(1.0))), 1.0);
-  }
+  let sum = L + lum(maps);
+  if (L <= 0.0) { return finish(maps, 0.0, sum, log2(1.0 + 25.0 * sum) / log2(26.0)); }
   // the light around, each pixel counting about the same however bright, so one star does not speak for a region
   let px = max(1.0, frame.screen.y / 1000.0) * mapSet.reach;
   var near = vec4f(0.0);
@@ -306,10 +328,8 @@ fn total(v: vec4f) -> f32 { return dot(v, vec4f(1.0)); }
   var c = mapSet.hues[0].rgb * share.x + mapSet.hues[1].rgb * share.y + mapSet.hues[2].rgb * share.z + mapSet.hues[3].rgb * share.w;
   c -= vec3f(0.75 * min(c.r, min(c.g, c.b)));          // where two types are even their mix would be grey: keep it a colour
   c /= max(c.r, max(c.g, c.b));                        // full strength whatever the mix
-  let b = log2(1.0 + 25.0 * (L + grey)) / log2(26.0);  // the atlas's own tone curve
-  var o = mix(c * min(b, 1.0), vec3f(1.0), 0.35 * smoothstep(1.0, 1.8, b));   // only the brightest lean to white
-  o = mix(o, vec3f(min(b, 1.0)), grey / (L + grey));    // the maps' share of the light, without colour
-  return vec4f(srgb(clamp(o, vec3f(0.0), vec3f(1.0))), 1.0);
+  let b = log2(1.0 + 25.0 * sum) / log2(26.0);         // the atlas's own tone curve
+  return finish(c / max(lum(c), 1e-3) * L + maps, 0.0, sum, b);
 }
 `;
 
@@ -334,7 +354,7 @@ export function createMaps(h: Host) {
   const valBufs: Partial<Record<ValKey, GPUBuffer>> = {};
   const valOf = () => (kind === "mh" || kind === "age" ? kind : null);
   const scaled = (): Scaled | null => valOf() ?? (kind === "z" ? "z" : null);
-  const ready = (k: Scaled) => k === "z" ? !!ofBuf : !!valBufs[k];
+  const ready = (k: Scaled) => k === "z" || !!valBufs[k];   // height has no file, and Star type's comes only for a box
   let loading: number | null = null;                    // the share of star-types.bin that is in, while it downloads
   const tune = { even: 0.5, pivot: 2, rest: 0.03, reach: 7, region: 0.85, sharp: 6, gain: 3 };
   const vtune = { even: 0.5, pivot: 2, rest: 0.03, none: 0.35, reach: 7, region: 0.85, gain: 3 };
@@ -345,8 +365,8 @@ export function createMaps(h: Host) {
   let valTone: GPURenderPipeline | null = null;
   const splats: Partial<Record<"val" | "z", GPUComputePipeline>> = {};
   const splatOf = (k: Scaled) => k === "z" ? splats.z ??= compute(hooked(h.splat, HEIGHT_HOOKS)) : splats.val ??= compute(hooked(h.splat, VALUE_HOOKS));
-  let valBG: { key: Scaled; p: GPUComputePipeline; g: Groups } | null = null, valToneBG: GPUBindGroup | null = null, valAtlas: GPUBuffer | null = null;
-  let valPicks: { key: Scaled; ps: { pipe: GPUComputePipeline; bg: Groups }[] } | null = null;
+  let valBG: { key: Scaled; types: GPUBuffer | null; p: GPUComputePipeline; g: Groups } | null = null, valToneBG: GPUBindGroup | null = null, valAtlas: GPUBuffer | null = null;
+  let valPicks: { key: Scaled; types: GPUBuffer | null; ps: { pipe: GPUComputePipeline; bg: Groups }[] } | null = null;
   let ofBuf: GPUBuffer | null = null, light: GPUBuffer | null = null, atlasLight: GPUBuffer | null = null;
   let typeSplat: GPUComputePipeline | null = null, typeTone: GPURenderPipeline | null = null, boxSplat: GPUComputePipeline | null = null;
   // a pass's bind group, or with the tiles one a slab (#100)
@@ -363,9 +383,12 @@ export function createMaps(h: Host) {
     : group(p, { 0: frame, 1: h.stars, 2: to, 3: h.colours, 4: h.hues, 5: sprites, 6: ofBuf!, 7: setBuf });
   // the value maps read their own bytes and settings (stars.bin only)
   const EXT: Record<ValKey, string> = { mh: ".m", age: ".a" };   // the tiles' side files
+  // Star type's bytes only matter for a box on the chart: until they are in, a buffer of zeros stands in (every star
+  // main sequence without dust), so picking a scaled map downloads its own file alone, and height nothing
+  const noTypes = device.createBuffer({ label: "value maps", size: 16, usage: GPUBufferUsage.STORAGE });
   const valGroup = (p: GPUComputePipeline, key: Scaled, to: GPUBuffer, frame = h.frame, sprites = h.sprites): Groups => h.pool
-    ? perSlab((s) => group(p, { 0: frame, 1: s.stars, 2: to, 3: h.colours, 4: h.hues, 5: sprites, 6: s.types!, 7: setBuf, 8: s.list, ...(key === "z" ? {} : { 9: s.side[EXT[key]] } as Record<number, GPUBuffer>), 10: valBuf }))
-    : group(p, { 0: frame, 1: h.stars, 2: to, 3: h.colours, 4: h.hues, 5: sprites, 6: ofBuf!, 7: setBuf, ...(key === "z" ? {} : { 9: valBufs[key]! } as Record<number, GPUBuffer>), 10: valBuf });
+    ? perSlab((s) => group(p, { 0: frame, 1: s.stars, 2: to, 3: h.colours, 4: h.hues, 5: sprites, 6: s.types ?? noTypes, 7: setBuf, 8: s.list, ...(key === "z" ? {} : { 9: s.side[EXT[key]] } as Record<number, GPUBuffer>), 10: valBuf }))
+    : group(p, { 0: frame, 1: h.stars, 2: to, 3: h.colours, 4: h.hues, 5: sprites, 6: ofBuf ?? noTypes, 7: setBuf, ...(key === "z" ? {} : { 9: valBufs[key]! } as Record<number, GPUBuffer>), 10: valBuf });
   // set a pass up; with the tiles, also dispatch it over the slabs
   const run = (cp: GPUComputePassEncoder, p: GPUComputePipeline, g: Groups) => {
     if (typeof g === "function") h.pool!.dispatch(cp, p, g);
@@ -388,6 +411,108 @@ export function createMaps(h: Host) {
     device.queue.writeBuffer(setBuf, 0, b);
   }
 
+  // ---------- the light maps' colours (lightmap.ts) ----------
+  // The light maps hold the light of the stars not drawn as points, by cell and by bins of colour index. While a map is
+  // on, each bin is drawn in the colour its stars have on the map, from the colour-brightness chart: its cells of that
+  // colour, each with its stars' light (the chart's density times the light of its brightness, evened out as the stars'
+  // is), type and mean place on the scale. The part singled out is drawn as the stars are, the rest dimmed and grey. Height has no chart: its table
+  // runs along the scale, read at each cell's own height. Temperature with a box keeps the look's colours, dimmed.
+  const glowBuf = device.createBuffer({ label: "value maps", size: 256 * 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  let glowing = false;
+  const lumOf = (c: number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  const unit = (c: number[]) => { const L = lumOf(c) || 1; return c.map((v) => v / L); };   // luminance 1
+  // the chart's density is ceil(log1p(n) / log1p(most) x 255) a cell: the stars a cell, with the most a cell found
+  // where the cells add up to every star
+  const decoded = new Map<Uint8Array, Float64Array>();
+  function starsOf(d: Uint8Array, count: number) {
+    let n = decoded.get(d);
+    if (n) return n;
+    let lo = 1, hi = count;
+    for (let k = 0; k < 40; k++) {
+      const m = Math.sqrt(lo * hi), l = Math.log1p(m) / 255;
+      let s = 0; for (const v of d) s += Math.expm1(v * l);
+      if (s > count) hi = m; else lo = m;
+    }
+    const l = Math.log1p(lo) / 255;
+    decoded.set(d, n = Float64Array.from(d, (v) => Math.expm1(v * l)));
+    return n;
+  }
+  // a scaled map's colour at t, linear, luminance 1
+  const rampOf = (key: Scaled) => {
+    const stops = (key === "z" ? HEIGHT : VALUES[key]).stops.map(([at, hex]) => [at, linear(hex)] as const);
+    return (t: number) => {
+      let c = stops[0][1];
+      for (let i = 1; i < stops.length; i++) if (t > stops[i - 1][0]) {
+        const [a, ca] = stops[i - 1], [b, cb] = stops[i], f = Math.min(1, (t - a) / Math.max(b - a, 1e-6));
+        c = ca.map((v, j) => v + (cb[j] - v) * f);
+      }
+      return unit(c);
+    };
+  };
+  // the share of a chart cell's stars in the stretch: the scale's histogram moved to the cell's mean place
+  function inStretch(I: ValInfo) {
+    if (!range) return () => 1;
+    const n = I.hist.length, cdf = new Float64Array(n + 1);
+    let all = 0, mean = 0;
+    I.hist.forEach((c, i) => { all += c; mean += c * (i + 0.5) / n; cdf[i + 1] = all; });
+    mean /= Math.max(1, all);
+    const below = (t: number) => { const x = Math.max(0, Math.min(n, t * n)), i = Math.floor(x); return (cdf[i] + (i < n ? (x - i) * (cdf[i + 1] - cdf[i]) : 0)) / Math.max(1, all); };
+    const [r0, r1] = range;
+    return (t: number) => below(r1 - (t - mean)) - below(r0 - (t - mean));
+  }
+  function sendGlow() {
+    const vk = scaled();
+    glowing = !!h.pool && !!info && (vk ? ready(vk) && (vk === "z" || !!vals) : !!ofBuf && (on || box !== null));
+    if (!glowing) return;
+    const q = info!.chart, B = h.pool!.trees[0].index.bins, out = new Float32Array(256 * 4);
+    const M = box ? Math.min(Math.max((box[2] + box[3]) / 2, 0), 14) : only === null ? 0 : TYPES[only].M;
+    const lift = vk ? (range || box ? 1.5 : 1) : singled() ? 1.5 * 10 ** (0.24 * Math.max(0, M - 4)) : 1;
+    const rest = vk ? vtune.rest : tune.rest, none = vtune.none;
+    const V = vk && vk !== "z" ? vals! : null, I = V ? V[vk as ValKey] : null;
+    const n = V ? starsOf(V.chart.d, V.count) : starsOf(q.d, info!.count), stretch = I ? inStretch(I) : () => 1;
+    // per bin of colour index: [all, singled out, out, without a value, t times singled out, the types' light (4)]
+    const bins = Array.from({ length: B }, () => new Float64Array(9));
+    for (let y = 0, k = 0; y < q.ny; y++) for (let x = 0; x < q.nx; x++, k++) {
+      if (!n[k]) continue;
+      const c = q.c0 + (x + 0.5) / q.nx * (q.c1 - q.c0), m = q.m0 + (y + 0.5) / q.ny * (q.m1 - q.m0);
+      const bin = Math.floor(Math.max(0, Math.min(255, (c + 0.6) / 5.6 * 255)) * B / 256), L = n[k] * 10 ** (-0.4 * m + 0.4 * tune.even * Math.max(-8, Math.min(14, m - tune.pivot))), s = bins[bin];
+      const picked = (!box || (c >= box[0] && c <= box[1] && m >= box[2] && m <= box[3])) && (only === null || q.t[k] === only);
+      s[0] += L;
+      if (I) {
+        const vb = I.cells[k];
+        if (!vb) { s[3] += L; continue; }
+        const t = (vb - 1) / 254, sh = picked ? stretch(t) : 0;
+        s[1] += L * sh; s[2] += L * (1 - sh); s[4] += L * sh * t;
+      } else if (picked) { s[1] += L; s[5 + q.t[k]] += L; } else { s[2] += L; s[5 + q.t[k]] += L * rest / lift; }
+    }
+    const white = [1, 1, 1];
+    if (vk === "z") {
+      // along the scale: the share the box singles out, over all the chart's light
+      const all = bins.reduce((a, s) => a + s[0], 0), share = all ? bins.reduce((a, s) => a + s[1], 0) / all : 1, ramp = rampOf("z");
+      for (let i = 0; i < 256; i++) {
+        const t = i / 255, inside = !range || (t >= range[0] && t <= range[1]);
+        const c = ramp(t).map((v, j) => inside ? v * share * lift + white[j] * (1 - share) * rest : white[j] * rest);
+        out.set([...c, 0], i * 4);
+      }
+    } else {
+      const ramp = vk ? rampOf(vk) : null;
+      bins.forEach((s, b) => {
+        const at = Math.floor((b * 256 + 128) / B);
+        if (!(s[0] > 0)) { out.set(kind === "temp" ? [0, 0, 0, 1] : [...white, 0], at * 4); return; }
+        let c: number[];
+        if (ramp) c = ramp(s[1] > 0 ? s[4] / s[1] : 0.5).map((v, j) => (v * s[1] * lift + white[j] * (s[2] * rest + s[3] * none)) / s[0]);
+        else if (kind === "type") {
+          // the types' light as drawn, its colour by the largest share as the tone step picks it
+          const w = [5, 6, 7, 8].map((i) => s[i] * lift), W = w.reduce((a, v) => a + v, 0) || 1, sharp = w.map((v) => (v / W) ** tune.sharp), S = sharp.reduce((a, v) => a + v, 0) || 1;
+          const hue = unit(TYPES.reduce((a, t, i) => a.map((v, j) => v + linear(t.colour)[j] * sharp[i] / S), [0, 0, 0]));
+          c = hue.map((v) => v * W / s[0]);
+        } else { out.set([0, 0, 0, (s[1] * lift + s[2] * rest) / s[0]], at * 4); return; }   // Temperature with a box: the look's colour, weighed
+        out.set([...c, 0], at * 4);
+      });
+    }
+    device.queue.writeBuffer(glowBuf, 0, out);
+  }
+
   function sendVal() {
     const key = scaled();
     if (!key) return;
@@ -407,7 +532,7 @@ export function createMaps(h: Host) {
     if (h.pool) {
       try { await h.pool.loadSide(EXT[key], (share) => { loading = share; progress(); }); valBufs[key] = h.pool.slabs[0].side[EXT[key]]; return true; }
       catch (e) { console.error(e); h.toast("Map download failed. Try again."); return false; }
-      finally { loading = null; progress(); fetching = "type"; }
+      finally { loading = null; progress(); fetching = null; }
     }
     try {
       const res = await fetch(`/values/${key}.bin`);
@@ -430,7 +555,7 @@ export function createMaps(h: Host) {
     } catch (e) {
       console.error(e); h.toast("Map download failed. Try again.");
       return false;
-    } finally { loading = null; progress(); fetching = "type"; }
+    } finally { loading = null; progress(); fetching = null; }
   }
 
   // star-types.bin: the bytes of the stars this device holds. One download, whoever asks first; a failed one can be retried
@@ -473,9 +598,8 @@ export function createMaps(h: Host) {
   async function colourBy(to: boolean | Kind) {
     const k: Kind = to === true ? "type" : to === false ? "temp" : to;
     if (k === "type" && !(await need())) return;
-    // a value map needs Star type's file as well, for a box on the chart
-    if ((k === "mh" || k === "age") && !((await need()) && (await needVal(k)))) return;
-    if (k === "z" && !(await need())) return;
+    // a value map needs its own file, height none; Star type's comes when a box is drawn on the chart
+    if ((k === "mh" || k === "age") && !(await needVal(k))) return;
     kind = k; on = k !== "temp"; range = null;
     if (k !== "type") only = null;
     box = null;
@@ -487,14 +611,16 @@ export function createMaps(h: Host) {
     if (singled() && !(await need())) { box = null; only = null; }
     changed();
   }
-  function changed() { if (ofBuf) send(); sendVal(); render(); }
+  function changed() { send(); sendVal(); sendGlow(); render(); }
 
   // ---------- the panel ----------
   const el = (tag: string, cls = "", text = "") => { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; };
   const click = (e: HTMLElement, f: () => void) => { e.onclick = (ev) => { ev.stopPropagation(); f(); }; return e; };
   const said = (n: number) => n < 1e5 ? n.toLocaleString("en-US") : `${(n / 1e6).toFixed(1)}M`;
   let bar: HTMLElement | null = null;
-  let fetching: Kind = "type";   // the map whose file is downloading, whose row shows how far it is
+  // the map whose file is downloading, whose row shows how far it is. Star type's file, for a box on another map's
+  // chart, shows on that map's row
+  let fetching: Kind | null = null;
   // written into the panel as it stands: building it anew would drop a box that is being dragged
   function progress() { if (bar) bar.textContent = loading === null ? "" : `Loading ${Math.round(loading * 100)}%`; }
   function render() {
@@ -510,7 +636,7 @@ export function createMaps(h: Host) {
       const b = click(el("button", "mrow" + (kind === k && !h.errorColours() ? " on" : "")), () => { void colourBy(k); });
       b.append(el("span", "radio"), el("span", "", name));
       if (tip) b.title = tip;
-      if (k === fetching) { bar = el("span", "mn"); b.append(bar); progress(); }
+      if (k === (fetching ?? (kind === "temp" ? "type" : kind))) { bar = el("span", "mn"); b.append(bar); progress(); }
       choice.append(b);
     }
     const vk = valOf();
@@ -573,8 +699,7 @@ export function createMaps(h: Host) {
       if (!from) return;
       const p = at(e);
       box = [Math.min(from[0], p[0]), Math.max(from[0], p[0]), Math.min(from[1], p[1]), Math.max(from[1], p[1])]; only = null;
-      if (ofBuf) send();
-      sendVal();
+      send(); sendVal(); sendGlow();
       draw();
     };
     cv.onpointerup = cv.onpointercancel = () => {
@@ -642,7 +767,7 @@ export function createMaps(h: Host) {
     cv.onpointermove = (e) => {
       if (from === null) return;
       const t = at(e); range = [Math.min(from, t), Math.max(from, t)];
-      sendVal(); draw();
+      sendVal(); sendGlow(); draw();
     };
     cv.onpointerup = cv.onpointercancel = () => {
       if (from === null) return;
@@ -708,14 +833,14 @@ export function createMaps(h: Host) {
           valTone = device.createRenderPipeline({ layout: "auto", vertex: { module, entryPoint: "vs" },
             fragment: { module, entryPoint: "fs", targets: [{ format: h.format }] }, primitive: { topology: "triangle-list" } });
         }
-        if (light?.size !== w * hh * 16 || valBG?.key !== vk || valAtlas !== atlas) {
+        if (light?.size !== w * hh * 16 || valBG?.key !== vk || valBG.types !== ofBuf || valAtlas !== atlas) {
           if (light?.size !== w * hh * 16) {
             light?.destroy();
             light = device.createBuffer({ label: "value maps", size: w * hh * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
             typeBG = toneBG = null;
           }
           valAtlas = atlas;
-          valBG = { key: vk, p: sp, g: valGroup(sp, vk, light) }; valToneBG = group(valTone, { 0: h.frame, 1: light, 2: valBuf, 3: atlas });
+          valBG = { key: vk, types: ofBuf, p: sp, g: valGroup(sp, vk, light) }; valToneBG = group(valTone, { 0: h.frame, 1: light, 2: valBuf, 3: atlas });
         }
         enc.clearBuffer(light);
         return;
@@ -759,6 +884,8 @@ export function createMaps(h: Host) {
       rp.setPipeline(typeTone!); rp.setBindGroup(0, toneBG!); rp.draw(3);
       return true;
     },
+    /** The light maps' colours while a map is on (lightmap.ts), or null: drawn neutral. */
+    glow: () => glowing ? { table: glowBuf, height: kind === "z" } : null,
     /** What the map shows now, as a word that changes when it does. */
     shows: () => scaled() ? [kind, range, box, ready(scaled()!)].join() : !ofBuf || !(on || box) ? "" : [on, only, box, tune.reach].join(),
     /** #76: the map for a picture of the sky all round, or null when the atlas's own shaders draw it. */
@@ -768,11 +895,11 @@ export function createMaps(h: Host) {
         // the value maps' own pass and tone, for the other frame
         const valSplat = splats[vk === "z" ? "z" : "val"];
         if (!valSplat || !valTone || !ready(vk)) return null;
-        if (side?.by !== valSplat || (side as any).key !== vk) {
+        if (side?.by !== valSplat || (side as any).key !== vk || (side as any).types !== ofBuf) {
           side?.light?.destroy();
           const light = device.createBuffer({ label: "value maps", size: to.N * to.N * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
           side = Object.assign({ light, by: valSplat, splat: valGroup(valSplat, vk, light, to.frame, to.sprites) as Groups,
-            tone: group(valTone, { 0: to.frame, 1: light, 2: valBuf, 3: to.light }) }, { key: vk });
+            tone: group(valTone, { 0: to.frame, 1: light, 2: valBuf, 3: to.light }) }, { key: vk, types: ofBuf });
         }
         const V = side!;
         enc.clearBuffer(V.light!);
@@ -799,12 +926,12 @@ export function createMaps(h: Host) {
     pick(cp: GPUComputePassEncoder, gx: number, gy: number) {
       const vk = scaled();
       if (vk) {
-        if (!(range || box) || !ready(vk) || !ofBuf) return false;
-        if (valPicks?.key !== vk) {
+        if (!(range || box) || !ready(vk)) return false;
+        if (valPicks?.key !== vk || valPicks.types !== ofBuf) {
           const code = hooked(h.pick, vk === "z" ? HEIGHT_PICK_HOOKS : VALUE_PICK_HOOKS);
-          valPicks = { key: vk, ps: ["best", "which"].map((e) => { const pipe = compute(code, e);
-            return { pipe, bg: h.pool ? perSlab((s) => group(pipe, { 0: h.frame, 1: s.stars, 2: h.pickAt, 3: h.pickOut, 6: s.types!, 7: setBuf, 8: s.list, ...(vk === "z" ? {} : { 9: s.side[EXT[vk]] } as Record<number, GPUBuffer>), 10: valBuf }))
-              : group(pipe, { 0: h.frame, 1: h.stars, 2: h.pickAt, 3: h.pickOut, 6: ofBuf!, 7: setBuf, ...(vk === "z" ? {} : { 9: valBufs[vk]! } as Record<number, GPUBuffer>), 10: valBuf }) }; }) };
+          valPicks = { key: vk, types: ofBuf, ps: ["best", "which"].map((e) => { const pipe = compute(code, e);
+            return { pipe, bg: h.pool ? perSlab((s) => group(pipe, { 0: h.frame, 1: s.stars, 2: h.pickAt, 3: h.pickOut, 6: s.types ?? noTypes, 7: setBuf, 8: s.list, ...(vk === "z" ? {} : { 9: s.side[EXT[vk]] } as Record<number, GPUBuffer>), 10: valBuf }))
+              : group(pipe, { 0: h.frame, 1: h.stars, 2: h.pickAt, 3: h.pickOut, 6: ofBuf ?? noTypes, 7: setBuf, ...(vk === "z" ? {} : { 9: valBufs[vk]! } as Record<number, GPUBuffer>), 10: valBuf }) }; }) };
         }
         for (const p of valPicks.ps) { run(cp, p.pipe, p.bg); if (!h.pool) cp.dispatchWorkgroups(gx, gy); }
         return true;
