@@ -25,6 +25,8 @@ const el = (tag: string, cls?: string, text?: string) => {
   return e;
 };
 const millions = (n: number) => (n / 1e6).toFixed(1);
+// the stars in all: 1.11 billion, not 1112.4 million
+const inAll = (n: number) => n >= 1e9 ? `${+(n / 1e9).toFixed(2)} billion` : `${millions(n)} million`;
 
 type Bar = { progress(bytes: number, total: number): void; done(): void; of(stars: number): void };
 let bar: Bar | null = null;
@@ -34,10 +36,15 @@ function landingGone(landing: HTMLElement) {
   landing.addEventListener("transitionend", () => landing.remove(), { once: true });
 }
 
-function counter(landing: HTMLElement): Bar {
-  document.documentElement.classList.add("filling");
-  landingGone(landing);
-  const box = el("div"), count = el("div", "n", `0 of ${millions(FIRST_VIEW_STARS)} million stars`), line = el("div", "line"), fill = el("i");
+/** The view this page opened on stays in sight while a change of position fills in (the owner, 2026-12-26): a page
+ *  opened by the atlas switch (html.switching, index.html) never shows the landing page, and the controls stay. A
+ *  still of the view it left (#still) is drawn behind the bar until the stars are in. */
+const switching = () => document.documentElement.classList.contains("switching");
+
+function counter(landing: HTMLElement | null, stay = switching()): Bar {
+  if (!stay) document.documentElement.classList.add("filling");
+  if (landing) { if (stay) landing.remove(); else landingGone(landing); }
+  const box = el("div"), count = el("div", "n", `0 of ${inAll(FIRST_VIEW_STARS)} stars`), line = el("div", "line"), fill = el("i");
   let all: number | null = null;
   box.id = "fill";
   line.append(fill);
@@ -46,16 +53,36 @@ function counter(landing: HTMLElement): Bar {
   return {
     progress(b, total) {
       fill.style.width = `${(100 * b / total).toFixed(2)}%`;
-      count.textContent = `${millions(b / 16)} million of ${millions(all ?? total / 16)} million stars`;
+      count.textContent = `${millions(b / 16)} million of ${inAll(all ?? total / 16)} stars`;
     },
     // #100: with the tiles the line says of how many stars in all (the counter's in all, #119); it fills toward the
     // stars the atlas opens on
-    of(stars) { all = stars; count.textContent = `0 of ${millions(stars)} million stars`; },
+    of(stars) { all = stars; count.textContent = `0 of ${inAll(stars)} stars`; },
     done() {
       document.documentElement.classList.remove("filling");
       box.classList.add("gone");
       box.addEventListener("transitionend", () => box.remove(), { once: true });
+      const still = document.getElementById("still");
+      if (still) { still.classList.add("gone"); setTimeout(() => still.remove(), 600); }   // after its fade, if it showed
     },
+  };
+}
+
+/** The same bar for a change of position within this page (Measured to Full): counts toward the stars the atlas opens
+ *  on, of all the stars now shown, and gives way once they are in. */
+export function switchBar(all: number) {
+  const b = counter(null, true);
+  b.of(all);
+  let over = false;
+  return {
+    progress(stars: number, of: number) {
+      if (over || of <= 0) return;
+      b.progress(stars * 16, of * 16);
+      if (stars >= of) { over = true; requestAnimationFrame(() => requestAnimationFrame(() => b.done())); }
+    },
+    /** Gone at once: the page is leaving, or another change came first. */
+    cancel() { if (!over) { over = true; b.done(); } },
+    get over() { return over; },
   };
 }
 

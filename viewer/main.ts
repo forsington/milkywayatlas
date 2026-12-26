@@ -5,9 +5,9 @@
 // Hacks are fine here. Nothing in this file is meant to survive into the build.
 // Ticket #19: structure markers live in structures.ts; the floating bar now cycles their zone variants (?zones=A|B|C).
 import { createStructures, KIND_COLOUR, type Kind, type MarkerLabel } from "./structures";
-import { enter, MESSAGE } from "./landing";
+import { enter, MESSAGE, starsInWords } from "./landing";
 import { createSheet, drawnSize, pubReady, starSize, SIZE_T, SUN, sunLightMinutes } from "./sheet";
-import { loadStars, starsThatFit, tilesBar } from "./loading";
+import { loadStars, starsThatFit, switchBar, tilesBar } from "./loading";
 import { createDrawBudget } from "./budget";
 import { clippedPath } from "./clip";
 import { createOverlay, type Op } from "./overlay";
@@ -62,7 +62,7 @@ import { createMaps } from "./maps";
 import { createBlackHoles } from "./blackhole";
 import { AU_PC, LIGHT_HOUR_AU } from "./ephem";
 import { dataUrl } from "./data";
-import { type Atlas, keepAtlas, TILES, ROWS, TREE_NAMES, openBuild, createPool, pagedSplat, pagedPick, perSlab, starCard, type Slab } from "./tiles";
+import { type Atlas, keepAtlas, TILES, ROWS, TREE_NAMES, openBuild, atlasCounts, createPool, pagedSplat, pagedPick, perSlab, starCard, type Slab } from "./tiles";
 import { createLightMap } from "./lightmap";
 import { createStill, type Rest } from "./still";
 import { kindOf, rangeOf, rangeSvg } from "./range";
@@ -224,7 +224,6 @@ struct Frame {
   background: vec4f,
   camRight: vec4f, camUp: vec4f, camFwd: vec4f,   // the camera's axes in world space, so a globe stays put as the view turns; .w: camera low part
   drawn: u32, extra: u32, sun: u32, close: u32,     // close: the star drawn by star.ts (#69), or none. issue #28: count = drawn + 2, see starRow
-  looks: u32, lp0: u32, lp1: u32, lp2: u32,         // the far looks' toggles (&looks, FAR_LOOKS): 1 hide behind the centre, 2 dim
 };
 // a point relative to the camera, exact near the camera: (p - high) is exact there, then the low part comes off
 // (p - high) is exact near the camera; the low part then comes off. The compiler must not regroup this as
@@ -722,12 +721,6 @@ fn Ld0(L: f32) -> f32 { return 0.0; }
 
 // ---------- page state ----------
 const params = new URLSearchParams(location.search);
-// #100, dev only: the far looks' toggles, shown with &looks (&looks=hide,dim starts with them on). FAR_SHARE: of tree
-// e's stars, the share Hide leaves out of those behind the bulge, and the share whose parallax error is over 100 %,
-// by count over layers-1.4/all (3,992,489 of 5,245,947; 362,563,120 of 983,524,718)
-const FAR_SHARE = { centre: 0.761, prior: 0.369 };
-const FAR_DIM = 0.35;
-const looks = (() => { const v = (params.get("looks") ?? "").split(","); return { on: params.has("looks"), hide: v.includes("hide"), dim: v.includes("dim") }; })();
 // ?record, for record-video.mjs: the seed of each star's random rounding is held, so the rounding goes with the star and
 // not with the frame. On screen the grain it leaves changes sixty times a second and the eye averages it out; in the film
 // it was noise in every pixel of every frame, which no bitrate a page can load keeps sharp
@@ -883,34 +876,8 @@ async function main() {
   const colourBuf = device.createBuffer({ size: 256 * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   const hueBuf = device.createBuffer({ size: 256 * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   // #100: the light of the stars the tiles do not draw, from their light maps (lightmap.ts)
-  // #100, dev only (&looks): two looks for the far Estimated stars, for the owner to try live and choose between.
-  // Hide: tree e's stars behind the bulge (|l| < 20 deg, |b| < 15 deg, beyond 10 kpc) whose parallax error is over
-  // 100 % are not drawn. Dim: tree e's stars whose parallax error is over 100 %, placed by the model alone, at 0.35 of
-  // their light. Both reach the drawn stars and the maps' glow; a map cannot tell one star from another, so the share
-  // of its light those stars make up (by count, FAR_SHARE) comes off the cells concerned. Without &looks the shaders
-  // are as they were
-  const eTree = tileBuild?.trees.find((t) => t.name === "e");
-  const farOn = !!pool && !!eTree && looks.on;
-  const farCell = (code: string) => !farOn ? code : farWgsl() + code.replace("/*far:cell*/", `
-  if (frame.looks != 0u && cell.tile >= FAR_VT) {
-    var fk = 1.0;
-    if ((frame.looks & 1u) != 0u && farBox(cell.pos)) { fk *= ${(1 - FAR_SHARE.centre).toFixed(4)}; }
-    if ((frame.looks & 2u) != 0u) { fk *= ${(1 - FAR_SHARE.prior * (1 - FAR_DIM)).toFixed(4)}; }
-    total *= fk; for (var k = 0u; k < 8u; k++) { R[k] *= fk; }
-  }`);
-  function farWgsl() {
-    const E0 = eTree!.index.firstRow, E1 = E0 + eTree!.index.stars, vTiles = tileBuild!.trees[0].index.tiles.length;
-    return `
-const FAR_E0 = ${E0}u; const FAR_E1 = ${E1}u; const FAR_VT = ${vTiles}u;
-fn farBox(p: vec3f) -> bool {
-  let d = length(p);
-  if (d <= 10000.0) { return false; }
-  return abs(atan2(p.y, p.x)) < 0.34906585 && abs(asin(clamp(p.z / d, -1.0, 1.0))) < 0.26179939;
-}
-`;
-  }
-  const lightMap = pool ? createLightMap(device, COMMON, pool, colourBuf, farCell) : null;
-  const frameBuf = device.createBuffer({ size: 224, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const lightMap = pool ? createLightMap(device, COMMON, pool, colourBuf) : null;
+  const frameBuf = device.createBuffer({ size: 208, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const histBuf = device.createBuffer({ size: 65 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
   const histRead = [0, 1, 2].map(() => ({ buf: device.createBuffer({ size: 65 * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }), busy: false }));
   let tsQuery: GPUQuerySet | null = null, tsResolve: GPUBuffer | null = null, tsRead: GPUBuffer | null = null, tsBusy = false;
@@ -924,19 +891,7 @@ fn farBox(p: vec3f) -> bool {
 
   const splatPipe = device.createComputePipeline({ layout: "auto", compute: { module: device.createShaderModule({ code: SPLAT }), entryPoint: "main" } });
   // the same pass through the tiles' page lists
-  const SPLAT_T = pool ? farStars(pagedSplat(SPLAT)) : "", PICK_T = pool ? pagedPick(PICK) : "";
-  function farStars(code: string) {
-    if (!farOn) return code;
-    const dM = Math.round(-2500 * Math.log10(FAR_DIM));   // M codes are thousandths of a magnitude
-    const from = "\n  let st = stars[slot];";
-    if (code.split(from).length !== 2) throw new Error("The far looks no longer fit the star shader (main.ts)");
-    return farWgsl() + code.replace(from, `
-  var st = stars[slot];
-  if (frame.looks != 0u && i >= FAR_E0 && i < FAR_E1 && (st.packed >> 24u) >= 219u) {   // tree e, parallax error over 100 % (q 219: 10^0.0)
-    if ((frame.looks & 1u) != 0u && farBox(st.pos)) { return; }
-    if ((frame.looks & 2u) != 0u) { st.packed = (st.packed & 0xffff0000u) | min((st.packed & 0xffffu) + ${dM}u, 65535u); }
-  }`);
-  }
+  const SPLAT_T = pool ? pagedSplat(SPLAT) : "", PICK_T = pool ? pagedPick(PICK) : "";
   const splatPipeT = pool ? device.createComputePipeline({ layout: "auto", compute: { module: device.createShaderModule({ code: SPLAT_T }), entryPoint: "main" } }) : null;
   let splatGroupT: (s: Slab) => GPUBindGroup = () => { throw new Error("no tiles"); };
   // #100: the kept picture (still.ts): the staged pages drawn into the frame's light, the baked ones into a picture
@@ -1806,7 +1761,7 @@ fn farBox(p: vec3f) -> bool {
   }
 
   // ---------- frame ----------
-  const fdata = new ArrayBuffer(224);
+  const fdata = new ArrayBuffer(208);
   const ff = new Float32Array(fdata), fu = new Uint32Array(fdata);
   let lastT = performance.now(), frameN = 0, gpuMs = 0, intervals: number[] = [];
   // for headless checks (#100): the GPU time of recent frames, and the light the star pass added up in one frame
@@ -1906,27 +1861,28 @@ fn farBox(p: vec3f) -> bool {
   // in this page, the Estimated tree's pages coming in beside the Measured ones'. Every other change is a new page: Light
   // draws stars.bin with none of the streaming engine, and going down from Full frees what the Estimated pages took,
   // which a pool keeps (its slabs only grow). The camera, the star picked and its open sheet go along in the address
+  let fillBar: ReturnType<typeof switchBar> | null = null;   // Measured to Full: the bar, until the first stars are in
+  let snapping: (() => void) | null = null;                   // a new page for another position: after the next frame
   let atlasNow: Atlas = !pool ? "light" : pool.treesOn.includes("e") ? "full" : "measured";
   const hasE = !!pool?.trees.some((t) => t.name === "e");
-  // the counts: the build's when streaming; in Light, which reads no tiles, 1.4's (layers-1.4/all)
-  const measuredStars = tileBuild ? tileBuild.trees[0].index.stars : 111_684_560;
-  const fullStars = tileBuild && hasE ? tileBuild.trees.reduce((n, t) => n + t.index.stars, 0) : 111_684_560 + 983_524_718;
+  // the counts: the build's when streaming; in Light, which reads no tiles, the build's from tiles.json alone, or
+  // 1.4's (layers-1.4/all-farstars) if that cannot be read in a moment
+  const light = tileBuild ? null : await Promise.race([atlasCounts(), new Promise<null>((r) => setTimeout(() => r(null), 2000))]);
+  const measuredStars = tileBuild ? tileBuild.trees[0].index.stars : light?.measured ?? 111_684_569;
+  const fullStars = tileBuild && hasE ? tileBuild.trees.reduce((n, t) => n + t.index.stars, 0) : light?.full ?? 111_684_569 + 1_000_759_836;
+  document.getElementById("info-measured")!.textContent = starsInWords(measuredStars);
+  document.getElementById("info-estimated")!.textContent = starsInWords(fullStars - measuredStars);
   const lightMB = Math.round(N * 16 / 2 ** 20);   // as the landing page says it
   const counter = createCount(pool ? TILES_TIP : undefined, {
     at: () => atlasNow,
     tips: {
-      light: `Light: today's ${(meta.count / 1e6).toFixed(1)} million stars, each placed by its own parallax. ${lightMB} MB, read once.`,
+      light: `Light: ${(meta.count / 1e6).toFixed(1)} million stars, each placed by its own parallax. ${lightMB} MB, read once.`,
       measured: `Measured: ${(measuredStars / 1e6).toFixed(1)} million stars placed by their own parallax, streamed as you fly. ${DATA.measured}`,
       full: `Full: ${(fullStars / 1e9).toFixed(1)} billion stars, the Measured ones and the Estimated ones, whose parallax alone is too unsure and whose distance is Bailer-Jones et al. 2021's estimate. ${DATA.full}`,
     },
     notes: { measured: `Measured ${NOTE.measured}`, full: `Full ${NOTE.full}` },
     pick: pickAtlas,
-  }, farOn ? [
-    { name: "Hide faint stars behind the centre", tip: "Estimated stars more than 10 kpc away behind the bulge (within 20° of the centre in longitude, 15° in latitude) whose parallax error is over 100 %: placed by the model alone, not drawn.",
-      on: () => looks.hide, set: (v) => { looks.hide = v; } },
-    { name: "Dim model-placed stars", tip: "Estimated stars whose parallax error is over 100 %, placed by the model alone, at 0.35 of their light.",
-      on: () => looks.dim, set: (v) => { looks.dim = v; } },
-  ] : []);
+  });
   function pickAtlas(a: Atlas) {
     if (a === atlasNow) return;
     keepAtlas(a);   // the next visit opens on it
@@ -1934,9 +1890,28 @@ fn farBox(p: vec3f) -> bool {
       pool.setTree("e", true); atlasNow = "full"; updateCertaintyCount();
       const q = new URLSearchParams(location.search); q.delete("stars"); q.delete("trees"); q.set("atlas", "full");
       history.replaceState(null, "", "?" + q.toString().replace(/=(&|$)/g, "$1"));
+      fillBar = switchBar(fullStars);   // the Estimated pages come in under the same bar a new page shows
       return;
     }
-    location.replace(addressFor(a));
+    leave(addressFor(a));
+  }
+  /** Another position in a new page (pickAtlas): a still of the view goes along in sessionStorage, and the new page
+   *  shows it behind the loading bar, not the landing page, until its own stars are in (index.html, loading.ts). */
+  function leave(to: string) {
+    fillBar?.cancel(); fillBar = null;
+    try { sessionStorage.removeItem("mw-switch-still"); } catch { /* none kept */ }
+    let gone = false;
+    const go = () => { if (!gone) { gone = true; location.replace(to); } };
+    snapping = () => {
+      try {
+        const w = canvas.clientWidth, h = canvas.clientHeight, c = document.createElement("canvas");
+        c.width = w; c.height = h;
+        c.getContext("2d")!.drawImage(canvas, 0, 0, w, h);
+        sessionStorage.setItem("mw-switch-still", c.toDataURL("image/jpeg", 0.85));
+      } catch { /* no still: the new page's bar shows on black */ }
+      go();
+    };
+    setTimeout(go, 500);   // no frame drawn by then: go without the still
   }
   /** The address of this view in another position: the camera, the star picked (by its row in stars.bin, or with the
    *  tiles to the tiles its row in tile order, the same in Measured and Full) and whether its sheet is open. */
@@ -2036,7 +2011,7 @@ fn farBox(p: vec3f) -> bool {
     if (pool) {
       budget.frame(now, intervals[intervals.length - 1], shown, !pool.opened);
       rest = { pos: [...cam.pos], r: [...r], u: [...u], f: [...f], tanY: Math.tan(cam.fov / 2), W, H, exposure: ff[19], dt, limit: Math.min(budget.limit, starCap), budgetMs: budget.budget,
-        sig: `${look.key} ${certainty} ${certaintyColour} ${maps!.state.on} ${maps!.state.box} ${pool.treesOn.join()} ${looks.hide} ${looks.dim}`,
+        sig: `${look.key} ${certainty} ${certaintyColour} ${maps!.state.on} ${maps!.state.box} ${pool.treesOn.join()}`,
         // no kept picture near a black hole (its own pictures of the sky sharpen at rest), with a star-type map on, or
         // in a look whose stars move every frame
         allowed: !bh!.near() && !maps!.state.on && maps!.state.box === null && certainty !== 1 };
@@ -2044,6 +2019,7 @@ fn farBox(p: vec3f) -> bool {
       pool.update({ pos: cam.pos, f, r, u, tanY: Math.tan(cam.fov / 2), W, H, exposure: ff[19], tone: look.tone, dt, limit: Math.min(budget.limit, starCap),
         ahead: aheadOf(dt), flying: !!(flight?.move || anim), smear: certainty === 0 || certainty === 1, keep });
       loaded = pool.resident;
+      if (fillBar) { const c = pool.cutIn; fillBar.progress(c.inn, c.of); if (fillBar.over) fillBar = null; }
     } else if (budget.frame(now, intervals[intervals.length - 1], shown, loaded < N)) updateCertaintyCount();
     const drawN = shown + 2;
     fu[22] = drawN; fu[48] = shown; fu[49] = extra; fu[50] = SUN_ROW;
@@ -2061,7 +2037,6 @@ fn farBox(p: vec3f) -> bool {
     // several AU, which near a star is most of the distance to it
     { const B = basis(); ff.set([...B.r, cam.pos[0] - high[0], ...B.u, cam.pos[1] - high[1], ...B.f, cam.pos[2] - high[2]], 36); }
     star!.place(W, H); fu[51] = star!.row();
-    fu[52] = (looks.hide ? 1 : 0) | (looks.dim ? 2 : 0);
     const c1 = performance.now();
     device.queue.writeBuffer(frameBuf, 0, fdata);
     pool?.flush();
@@ -2132,6 +2107,7 @@ fn farBox(p: vec3f) -> bool {
     if (doTs) { enc.resolveQuerySet(tsQuery!, 0, 8, tsResolve!, 0); enc.copyBufferToBuffer(tsResolve!, 0, tsRead!, 0, 64); }
     device.queue.submit([enc.finish()]);
     lastSubmit = performance.now(); submitted++;
+    if (snapping) { const f = snapping; snapping = null; f(); }   // the atlas switch's still, of the frame just drawn
     const c3 = performance.now();
     if (picked) readPick();
     if (summing) summing();
@@ -2528,9 +2504,13 @@ fn farBox(p: vec3f) -> bool {
     const r = selected.rec;
     if (!r) { tagEl.className = "ui"; tagEl.innerHTML = `<div class="t2">Reading the record…</div>`; return; }
     if (r.error) { tagEl.className = "ui"; tagEl.innerHTML = `<div class="t2">${esc(r.error)}</div>`; return; }
-    if (r.treeOnly) { tagEl.className = "ui"; tagEl.innerHTML = treeTag(r); tagEl.querySelector<HTMLButtonElement>(".fly")?.addEventListener("click", flyToSelected); tagEl.querySelector<HTMLButtonElement>(".x")?.addEventListener("click", closeCard); return; }
+    if (r.treeOnly) {
+      // a star new in 1.4 (#99): its small card, and with More its sheet, as every other star's
+      if (more) { cardEl.className = "ui sheet"; cardEl.innerHTML = treeSheet(r); if (sheetRow !== selected.row) { cardEl.scrollTop = 0; sheetRow = selected.row; } }
+      else { tagEl.className = "ui"; tagEl.innerHTML = treeTag(r); tagEl.querySelector<HTMLButtonElement>(".more")!.onclick = () => { more = true; renderCard(); if (selected && Number.isFinite(selected.pos[0])) nudgeIntoView(selected.pos); }; }
+    }
     // the Sun has the same card and sheet in every look (#88)
-    if (r.sun || cardLook.key === "D") {
+    else if (r.sun || cardLook.key === "D") {
       if (more) {
         cardEl.className = "ui sheet"; cardEl.innerHTML = r.sun ? starSheet.sunHtml(ZSUN) : starSheet.html(r);
         starSheet.wire(cardEl);
@@ -2658,21 +2638,32 @@ fn farBox(p: vec3f) -> bool {
   function treeValues(r: Rec) {
     if (!("mh" in r)) return "";
     const gyr = (v: number) => num(v, v < 1 ? 2 : 1), dex = (v: number) => `${v > 0 ? "+" : v < 0 ? "\u2212" : ""}${num(Math.abs(v), 2)}`;
-    const age = r.age === null ? "N/A" : `${gyr(r.age)} billion years${r.age_lo !== null && r.age_hi !== null ? ` (${gyr(r.age_lo)} to ${gyr(r.age_hi)})` : ""}`;
-    return `<div class="t2" title="Gaia DR4, FLAME; in brackets where it lies with two chances in three">age ${age}</div>
-      <div class="t2" title="[M/H] against the Sun's, Gaia DR4${r.mh_from ? `, ${esc(r.mh_from)}` : ""}">metallicity ${r.mh === null ? "N/A" : `${dex(r.mh)} dex`}</div>`;
+    const age = r.age === null ? "" : `${gyr(r.age)} billion years${r.age_lo !== null && r.age_hi !== null ? ` (${gyr(r.age_lo)} to ${gyr(r.age_hi)})` : ""}`;
+    // a value Gaia DR4 does not give is left out
+    return (age ? `<div class="t2" title="Gaia DR4, FLAME; in brackets where it lies with two chances in three">age ${age}</div>` : "") +
+      (r.mh === null ? "" : `<div class="t2" title="[M/H] against the Sun's, Gaia DR4${r.mh_from ? `, ${esc(r.mh_from)}` : ""}">metallicity ${dex(r.mh)} dex</div>`);
   }
+  const treeLink = (r: Rec) => r.source_id ? `https://gea.esac.esa.int/tap-server/tap/sync?REQUEST=doQuery&LANG=ADQL&FORMAT=csv&QUERY=${encodeURIComponent(`SELECT * FROM gaiadr4.gaia_source WHERE source_id = ${r.source_id}`)}` : "";
+  // the line under the name: the cluster or galaxy it is in, else its layer, each with what its distance rests on
+  const treeKind = (r: Rec) => r.member ? `<div class="t2 kind est"${tip(MEMBER_TIP[r.member.kind] ?? MEMBER_TIP.galaxy)}>In ${esc(r.member.name)}</div>`
+    : `<div class="t2 kind${r.tree === TREE_NAMES.v ? "" : " est"}"${tip(r.tree === TREE_NAMES.v ? CARD_TIP.m : CARD_TIP.e)}>${esc(r.tree)}</div>`;
   function treeTag(r: Rec) {
     const id = r.source_id ? `Gaia DR4 ${esc(r.source_id)}` : r.hip ? `HIP ${r.hip}` : "";
-    const link = r.source_id ? `https://gea.esac.esa.int/tap-server/tap/sync?REQUEST=doQuery&LANG=ADQL&FORMAT=csv&QUERY=${encodeURIComponent(`SELECT * FROM gaiadr4.gaia_source WHERE source_id = ${r.source_id}`)}` : "";
+    const link = treeLink(r);
     return `<button class="x" title="Close">×</button><div class="t1"><b>${id || "A star"}</b></div>
-      ${r.member ? `<div class="t2 kind est"${tip(MEMBER_TIP[r.member.kind] ?? MEMBER_TIP.galaxy)}>In ${esc(r.member.name)}</div>`
-        : `<div class="t2 kind${r.tree === TREE_NAMES.v ? "" : " est"}"${tip(r.tree === TREE_NAMES.v ? CARD_TIP.m : CARD_TIP.e)}>${esc(r.tree)}</div>`}
+      ${treeKind(r)}
       <div class="t2">${lyOf(r.dist)} ly</div>${r.range ? rangeSvg(r.range, lyOf) : ""}
       <div class="t2">absolute magnitude ${num(r.abs_mag, 1)}</div>
       ${treeValues(r)}
       ${link ? `<div class="t2 dimmer"><a href="${link}" target="_blank" rel="noopener">Gaia DR4 record (ESA archive)</a></div>` : ""}
-      <div class="tagbtns">${FLY_BTN}</div>`;
+      <div class="tagbtns"><button class="more">More</button>${FLY_BTN}</div>`;
+  }
+  /** The sheet of a star new in 1.4: what treeTag says, with charts (sheet.ts). */
+  function treeSheet(r: Rec) {
+    const sub = r.member ? `In ${esc(r.member.name)}` : esc(r.tree);
+    const distTip = r.member ? MEMBER_TIP[r.member.kind] ?? MEMBER_TIP.galaxy : r.tree === TREE_NAMES.v ? CARD_TIP.m : CARD_TIP.e;
+    const distFrom = r.member ? `The distance of ${esc(r.member.name)}` : r.tree === TREE_NAMES.v ? "Its own Gaia DR4 parallax" : "Bailer-Jones et al. 2021, from its parallax and a model of the galaxy";
+    return starSheet.treeHtml(r, { sub, distTip, distFrom, link: treeLink(r) });
   }
 
   function widenTarget(row: number): number | null {
