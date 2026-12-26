@@ -379,7 +379,7 @@ export function createSolar(ctx: Ctx) {
     let dot = "#fff", title = "", sub = "", rows = "", how = "", src = "";
     if (h.kind === "planet" && h.i === MOON) {
       const P = planets[MOON], km = len3(sub3(P.pos, planets[EARTH].pos)) / KM_PC;
-      dot = css(P.p.colour, 1); title = P.p.name; sub = "Moon of Earth";
+      dot = css(P.p.colour, 1); title = P.p.name; sub = "Moon";
       rows = row("From the Earth today", `${Math.round(km).toLocaleString("en")} km`) + row("Light takes", `${fmt(km / 299792.458, 1)} seconds`) +
         row("Radius", `${P.p.radiusKm.toLocaleString("en", { maximumFractionDigits: 0 })} km`) + row("Orbital period", "27.3 days");
       how = "The position today comes from a model of the orbit of the Moon. It turns once per orbit, so the same side faces Earth. Close-ups use the NASA map.";
@@ -418,7 +418,7 @@ export function createSolar(ctx: Ctx) {
     let dot = "", title = "", kind = "", lines: string[] = [];
     if (h.kind === "planet") {
       const P = planets[h.i].p, moon = h.i === MOON;
-      dot = `<span class="dot" style="background:${css(P.colour, 1)}"></span>`; title = P.name; kind = moon ? "Moon of Earth" : "Planet";
+      dot = `<span class="dot" style="background:${css(P.colour, 1)}"></span>`; title = P.name; kind = moon ? "Moon" : "Planet";
       const e = len3(sub3(planets[MOON].pos, planets[EARTH].pos)) / KM_PC;
       lines = moon ? [`${km(e)} from the Earth`, `Light takes ${fmt(e / 299792.458, 1)} seconds`] : [far, `Light takes ${lightTime(au).replace("light-", "")}`];
       lines.push(`Radius ${km(P.radiusKm)}`);
@@ -537,7 +537,7 @@ export function createSolar(ctx: Ctx) {
     // the picked one on screen, for the small card's place beside it
     at: () => at,
     // names for search: the planets, then the probes, then the two crossings
-    names(): { name: string; kind: string }[] { return [...planets.map((P, i) => ({ name: P.p.name, kind: i === MOON ? "Moon of Earth" : "Planet" })), ...probes.map((P) => ({ name: P.p.name, kind: "Spacecraft" })),
+    names(): { name: string; kind: string }[] { return [...planets.map((P, i) => ({ name: P.p.name, kind: i === MOON ? "Moon" : "Planet" })), ...probes.map((P) => ({ name: P.p.name, kind: "Spacecraft" })),
       ...CROSSINGS.map((C) => ({ name: crossName(C), kind: "Solar wind boundary crossing" }))]; },
     escape(): boolean { return release(); },
     pivot(): V3 | null { return picked ? posOf(picked) : null; },
