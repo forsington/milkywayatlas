@@ -6,6 +6,7 @@ import { AU_PC, KM_PC, LIGHT_HOUR_AU, PLANETS, PROBES, CROSSINGS, julian, planet
   probeKmS, eclAuToGalPc, type V3, type Planet } from "./ephem";
 import { MOON_KM, MOON_SHARE, moonPc, moonOrbitPc, moonAxes } from "./moon";
 import type { Op } from "./overlay";
+import { smallCard, type Fact } from "./protos";
 import type { MarkerLabel } from "./structures";
 import { toLens, covers, box, ellipse, polygon, outline, type Lens } from "./silhouette";
 import earthUrl from "./planets/earth.jpg?url";
@@ -413,25 +414,28 @@ export function createSolar(ctx: Ctx) {
   }
   // the small card beside it, as a star has: what it is, how far, one or two facts, More and the fly button
   function tagHtml(h: SolarHit) {
-    const au = len3(posOf(h)) / AU_PC, far = `${fmt(au, au < 10 ? 2 : 1)} AU from the Sun`;
+    const au = len3(posOf(h)) / AU_PC, far = `${fmt(au, au < 10 ? 2 : 1)} AU`;
     const km = (r: number) => `${r.toLocaleString("en", { maximumFractionDigits: 0 })} km`;
-    let dot = "", title = "", kind = "", lines: string[] = [];
+    const buttons = `<button class="more">Details</button><button class="fly" title="Fly there (double-click)">${FLY}</button>`;
+    const light = (t: string): Fact => ["Light takes", t, "From the Sun to it"];
     if (h.kind === "planet") {
       const P = planets[h.i].p, moon = h.i === MOON;
-      dot = `<span class="dot" style="background:${css(P.colour, 1)}"></span>`; title = P.name; kind = moon ? "Moon of Earth" : "Planet";
-      const e = len3(sub3(planets[MOON].pos, planets[EARTH].pos)) / KM_PC;
-      lines = moon ? [`${km(e)} from the Earth`, `Light takes ${fmt(e / 299792.458, 1)} seconds`] : [far, `Light takes ${lightTime(au).replace("light-", "")}`];
-      lines.push(`Radius ${km(P.radiusKm)}`);
-    } else if (h.kind === "probe") {
-      const P = probes[h.i].p;
-      title = P.name; kind = "Spacecraft"; lines = [far, `Light takes ${lightTime(au).replace("light-", "")}`, `${fmt(probeKmS(P), 1)} km/s`];
-    } else {
-      const C = crossings[h.i].c;
-      title = "Heliopause"; kind = `Where ${C.probe} crossed it`; lines = [far, C.date];
+      if (moon) {
+        const e = len3(sub3(planets[MOON].pos, planets[EARTH].pos)) / KM_PC;
+        return smallCard({ title: P.name, dot: css(P.colour, 1), main: km(e), mainTip: "From the Earth", kind: "Moon of Earth",
+          facts: [["Light takes", `${fmt(e / 299792.458, 1)} seconds`, "From the Earth to it"], ["Radius", km(P.radiusKm)], ["From the Sun", far]], buttons });
+      }
+      return smallCard({ title: P.name, dot: css(P.colour, 1), main: far, mainTip: "From the Sun", kind: "Planet",
+        facts: [light(lightTime(au).replace("light-", "")), ["Radius", km(P.radiusKm)]], buttons });
     }
-    return `<button class="x" title="Close">×</button><div class="t1">${dot}<b>${title}</b></div><div class="t2 dimmer">${kind}</div>` +
-      lines.map((l) => `<div class="t2">${l}</div>`).join("") +
-      `<div class="tagbtns"><button class="more">Details</button><button class="fly" title="Fly there (double-click)">${FLY}</button></div>`;
+    if (h.kind === "probe") {
+      const P = probes[h.i].p;
+      return smallCard({ title: P.name, main: far, mainTip: "From the Sun", kind: "Spacecraft",
+        facts: [light(lightTime(au).replace("light-", "")), ["Speed", `${fmt(probeKmS(P), 1)} km/s`, "Away from the Sun"]], buttons });
+    }
+    const C = crossings[h.i].c;
+    return smallCard({ title: "Heliopause", main: far, mainTip: "From the Sun", kind: `Where ${C.probe} crossed it`,
+      facts: [["Date", C.date]], buttons });
   }
   // the small card, or after More the full panel in its place; never both, like a star's card and sheet
   function show() {
