@@ -77,6 +77,8 @@ import { createStill, type Rest } from "./still";
 import { kindOf, rangeOf } from "./range";
 import { startNetlog } from "./netlog";
 import { trackGpu } from "./gpumem";
+import aboutCharts from "./about/charts.json";
+import qhist from "./qhist.json";
 
 type Meta = {
   count: number;
@@ -1305,21 +1307,42 @@ async function main() {
   const infoEl = document.getElementById("info")!;
   const infoOpen = () => !infoEl.classList.contains("hidden");
   function toggleInfo() { infoEl.classList.toggle("hidden"); if (infoOpen()) { closePanels(); drawInfoCharts(); } updateCertaintyCount(); }
+  // the stars each position's charts count, and the pictures of Measured and Full's map, fetched when first shown
+  const WHAT = { light: "Loaded", measured: "Measured", full: "Measured and Estimated" } as const;
+  const MAP_PIC = { measured: new URL("./about/map-measured.png", import.meta.url).href, full: new URL("./about/map-full.png", import.meta.url).href };
+  const mapPics: { measured?: HTMLImageElement; full?: HTMLImageElement } = {};
   // #44: one chart per section, all from the atlas's own data
   function drawInfoCharts() {
     const W = 384, fmt = (n: number) => n.toLocaleString("en-US");
+    // Light counts its charts from stars.bin as it loads. Streaming holds only the pages near the camera, so Measured and
+    // Full draw the counts over every star of their trees, made by pipeline/about_charts.py (smoke test 2026-12-26)
+    const mode = !pool ? null : pool.treesOn.includes("e") ? "full" : "measured", at = mode && aboutCharts[mode];
+    document.getElementById("fig-map-what")!.textContent = mode ? `All ${WHAT[mode]} stars` : "All loaded stars";
+    document.getElementById("fig-dist-cap")!.textContent = `${WHAT[mode ?? "light"]} stars by distance from the Sun.`;
+    document.getElementById("fig-err-what")!.textContent = mode === "full" ? "Measured and Estimated stars by the distance error from parallax alone."
+      : `${WHAT[mode ?? "light"]} stars by distance error.`;
+    // by certainty byte: the streamed trees' from qhist.json (scripts/qhist.py), Light's as it loads
+    const qOf = mode === "full" ? qhist.v.map((n, q) => n + qhist.e[q]) : mode ? qhist.v : qHist;
     // the map: log density, white on black, the Sun ringed
     {
       const cv = document.getElementById("fig-map") as HTMLCanvasElement, g = cv.getContext("2d")!;
-      const img = g.createImageData(MAP_N, MAP_N);
-      // scaled to the 99.5th percentile, so the crowd near the Sun does not wash the rest out
-      const nz = [...mapBins].filter((v) => v > 0).sort((a, b) => a - b);
-      const lm = Math.log1p(nz[Math.floor(nz.length * 0.995)] ?? 1);
-      for (let i = 0; i < mapBins.length; i++) {
-        const v = mapBins[i] ? Math.round(255 * Math.min(1, Math.pow(Math.log1p(mapBins[i]) / lm, 2.2))) : 0;
-        img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255;
+      if (mode) {
+        // the picture, drawn the same way, once it is in
+        const pic = mapPics[mode] ??= Object.assign(new Image(), { src: MAP_PIC[mode] });
+        g.fillStyle = "#000"; g.fillRect(0, 0, MAP_N, MAP_N);
+        if (pic.complete && pic.naturalWidth) g.drawImage(pic, 0, 0, MAP_N, MAP_N);
+        else pic.addEventListener("load", () => { if (infoOpen()) drawInfoCharts(); }, { once: true });
+      } else {
+        const img = g.createImageData(MAP_N, MAP_N);
+        // scaled to the 99.5th percentile, so the crowd near the Sun does not wash the rest out
+        const nz = [...mapBins].filter((v) => v > 0).sort((a, b) => a - b);
+        const lm = Math.log1p(nz[Math.floor(nz.length * 0.995)] ?? 1);
+        for (let i = 0; i < mapBins.length; i++) {
+          const v = mapBins[i] ? Math.round(255 * Math.min(1, Math.pow(Math.log1p(mapBins[i]) / lm, 2.2))) : 0;
+          img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255;
+        }
+        g.putImageData(img, 0, 0);
       }
-      g.putImageData(img, 0, 0);
       g.strokeStyle = "#fff"; g.lineWidth = 1.2; g.beginPath(); g.arc(MAP_N / 2, MAP_N / 2, 5, 0, Math.PI * 2); g.stroke();
       g.font = "11px Oxanium, sans-serif"; g.lineWidth = 3; g.strokeStyle = "#000"; g.fillStyle = "#ddd"; g.lineJoin = "round";
       const label = (t: string, x: number, y: number) => { g.strokeText(t, x, y); g.fillText(t, x, y); };
@@ -1339,7 +1362,7 @@ async function main() {
       el.innerHTML = out;
     };
     // stars by distance, 1 to 50,000 light-years on a log axis: ticks at 10, 100, 1,000 and 10,000 at the bin edges
-    bars("fig-dist", [...distBins], () => "", () => "#e8e8e8");
+    bars("fig-dist", at ? at.dist : [...distBins], () => "", () => "#e8e8e8");
     {
       const el = document.getElementById("fig-dist")!, bw = W / DIST_N;
       for (let k = 1; k <= 4; k++) {
@@ -1351,7 +1374,7 @@ async function main() {
     {
       const edges = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, Infinity], names = ["1%", "2%", "5%", "10%", "20%", "50%", "100%", "more"];
       const v = new Array(edges.length).fill(0);
-      for (let q = 0; q < 256; q++) { const rel = Math.pow(10, q / 255 * 3.5 - 3); v[edges.findIndex((e) => rel <= e)] += qHist[q]; }
+      for (let q = 0; q < 256; q++) { const rel = Math.pow(10, q / 255 * 3.5 - 3); v[edges.findIndex((e) => rel <= e)] += qOf[q]; }
       const relCut = relFromSlider(sliderPos), all = sliderPos >= 100;
       bars("fig-err", v, (i) => (i < 7 ? "≤ " : "") + names[i], (i) => all || edges[i] <= relCut * 1.001 ? "#e8e8e8" : "#444");
     }
