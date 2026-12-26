@@ -342,4 +342,16 @@ with tempfile.TemporaryDirectory() as d:
     finally:
         L.GAIA, L.BAND_BATCH = kept
 
+# light_members.py moves today's members as moved() moves the trees': same place, same absolute magnitude
+import light_members as LM  # noqa: E402
+rows = np.zeros(3, L.PART)
+rows["x"], rows["y"], rows["z"] = [100.0, -2000.0, 5.0], [50.0, 300.0, -8000.0], [-20.0, 10.0, 40.0]
+rows["p"] = np.array([round((m + 15) * 1000) for m in (4.0, -1.5, 0.3)], np.uint32) | np.uint32(0x80 << 16)
+dist = np.array([7500.0, 49590.0, 21000.0])
+want = L.moved(rows, dist, dist * 0.9, dist * 1.1)
+x, y, z, m = LM.move(rows["x"], rows["y"], rows["z"], (rows["p"] & 0xFFFF) / 1000.0 - 15.0, dist)
+assert np.allclose(x, want["x"]) and np.allclose(y, want["y"]) and np.allclose(z, want["z"])
+assert np.allclose(np.sqrt(x.astype(float) ** 2 + y ** 2 + z ** 2), dist, rtol=1e-6)
+assert np.abs(m - ((want["p"] & 0xFFFF) / 1000.0 - 15.0)).max() < 6e-4
+
 print("layers: ok")

@@ -43,6 +43,12 @@ const MEMBER_TIP = {
 } as Record<string, string>;
 type Cluster = { name: string; kind: string; u: number[]; cone: number; d: number; near: number; far: number };
 let clusters: Promise<Cluster[]> | null = null;
+/** The cluster or galaxy of this name (a Light record's member column, pipeline/light_members.py), or null. */
+async function clusterNamed(name: unknown): Promise<Cluster | null> {
+  if (typeof name !== "string") return null;
+  clusters ??= import("./clusters.json").then((m) => m.default as Cluster[]);
+  return (await clusters).find((c) => c.name === name) ?? null;
+}
 /** The cluster or galaxy a star of the trees was drawn in, or null: its direction within the object's cone and its card's
  *  range the object's (the build gives every member exactly that range; rounded to 1/65535 of the distance on the card). */
 async function memberOf(x: number, y: number, z: number, near: number, far: number): Promise<Cluster | null> {
@@ -2326,13 +2332,17 @@ async function main() {
       : `Twice the stated Hipparcos error.`]);
     const g = rangeOf(r);
     const kind = kindOf(r, g);
+    if (r.member) {
+      out.push(["Distance", `${lyOf(f.d)} ly (${sig(f.d, 4)} pc)`, `${MEMBER_TIP[r.member.kind] ?? MEMBER_TIP.galaxy} Its own parallax would put it at ${lyOf(1000 / f.plx)} ly.`]);
+      if (g) out.push(["Distance range", `${lyOf(g.near)} to ${lyOf(g.far)} ly`, `${esc(r.member.name)}'s distance and depth.`]);
+    } else
     out.push(["Distance", `${lyOf(f.d)} ly (${sig(f.d, 4)} pc)`, g?.estimated
       ? `${r.estimate_from === "bailer_jones" ? "Bailer-Jones et al. 2021, photogeometric" : "The catalogue's"} estimate: the parallax alone is not sure enough to place it.`
       : kind === "Uncertain" ? `1000 ÷ ${num(f.plx, 4)} mas. Uncertain: the parallax misses the atlas's bar of ten times its allowed error.`
       : `1000 ÷ ${num(f.plx, 4)} mas.`]);
     // GLOSSARY.md, Distance range: one meaning, two routes
     const span = (a: number, b: number) => Number.isFinite(b) ? `${lyOf(a)} to ${lyOf(b)} ly` : `${lyOf(a)} ly, no far limit`;
-    if (g) out.push([g.estimated || kind === "Uncertain" ? "Distance range" : "Distance range the atlas vouches for", span(g.near, g.far), g.estimated
+    if (g && !r.member) out.push([g.estimated || kind === "Uncertain" ? "Distance range" : "Distance range the atlas vouches for", span(g.near, g.far), g.estimated
       ? `The estimate's bounds, its 16th and 84th percentiles: the distance lies within them with about two chances in three.`
       : `1000 ÷ (parallax ± allowed error): the distance lies within it with about two chances in three, as well as the atlas knows. Lopsided: the far end grows faster.${Number.isFinite(g.far) ? "" : " The parallax minus its allowed error is not positive, so nothing bounds it."}`]);
     if (!g?.estimated && r.distance_near_pc) out.push(["Range from the stated error alone", span(r.distance_near_pc, r.distance_far_pc ?? Infinity), `1000 ÷ (parallax ± stated error), one standard deviation.`]);
@@ -2422,7 +2432,8 @@ async function main() {
     const eye = r.v_mag < 6.5 ? "seen by eye" : r.v_mag < 9 ? "binoculars" : "telescope";
     return `${'<button class="x" title="Close">×</button>'}<div class="t1"><span class="dot" style="background:${swatch(r)}"></span><b>${esc(f.title)}</b></div>
       ${f.others.length ? `<div class="t2 dimmer">${esc(f.others.slice(0, 2).join(", "))}</div>` : ""}
-      <div class="t2 kind${kind === "Measured" ? "" : " est"}"${tip(KIND_TIP[kind])}>${kind}</div>
+      ${r.member ? `<div class="t2 kind est"${tip(MEMBER_TIP[r.member.kind] ?? MEMBER_TIP.galaxy)}>In ${esc(r.member.name)}</div>`
+        : `<div class="t2 kind${kind === "Measured" ? "" : " est"}"${tip(KIND_TIP[kind])}>${kind}</div>`}
       <div class="t2">${lyOf(f.d)} ly</div>${g ? rangeSvg(g, lyOf) : ""}
       <div class="t2">V ${num(r.v_mag, 1)}, ${eye}</div>
       <div class="t2">${tempStr(r)}${r.hip_sptype ? `, ${esc(String(r.hip_sptype).replace(/\.+$/, ""))}` : ""}</div>
@@ -2613,6 +2624,7 @@ async function main() {
       selected.rec = { catalogue: "?", error: "This star's record could not be loaded." };
       renderCard(); return;
     }
+    if (res.ok && rec.member) rec.member = await clusterNamed(rec.member).catch(() => null);
     if (selected?.row !== row) return;
     selected.rec = res.ok ? rec : { catalogue: "?", error: rec.error };
     if (res.ok) selected.pos = [rec.x, rec.y, rec.z];
