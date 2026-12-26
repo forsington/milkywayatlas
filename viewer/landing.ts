@@ -6,7 +6,7 @@ import { beginLoading, starsThatFit, STARS_IN_FILE } from "./loading";
 import { dataUrl } from "./data";
 import { atlasCounts } from "./tiles";
 
-export const MESSAGE = "The Milky Way Atlas needs WebGPU. It works in Chrome and Edge on Windows and macOS, Chrome on Android 12 " +
+export const MESSAGE = "The Milky Way Atlas needs WebGPU. Supported browsers include Chrome and Edge on Windows and macOS, Chrome on Android 12 " +
   "or later, Safari 26 on Mac, iPhone and iPad, and Firefox on Windows and on Apple Silicon Macs.";
 
 function phoneOrTablet(): boolean {
@@ -43,7 +43,7 @@ function showVideo(landing: HTMLElement) {
   v.muted = true; v.loop = true; v.autoplay = true; v.playsInline = true;
   v.setAttribute("muted", ""); v.setAttribute("playsinline", ""); // iOS reads the attributes
   v.poster = dataUrl("atlas-poster.jpg");
-  v.setAttribute("aria-label", "A flight through the atlas: the sky from the Sun, the stars around it, the galaxy");
+  v.setAttribute("aria-label", "The view pulls back from the sky seen from the Sun, past nearby stars to the whole galaxy");
   const narrow = "(max-width: 960px)";
   for (const [src, type, media] of [[dataUrl("atlas-phone.webm"), "video/webm", narrow], [dataUrl("atlas-phone.mp4"), "video/mp4", narrow],
     [dataUrl("atlas.webm"), "video/webm", ""], [dataUrl("atlas.mp4"), "video/mp4", ""]]) {
@@ -61,8 +61,8 @@ function showVideo(landing: HTMLElement) {
 export const starsInWords = (n: number) => n >= 1e9 ? `${+(n / 1e9).toFixed(2)} billion` : `${+(n / 1e6).toFixed(1)} million`;
 /** The landing page's line, for the atlas as a whole: every star in Full, and how many of them are Measured. */
 export const whatLine = (c: { measured: number; full: number }) => c.full > c.measured
-  ? `A map of ${starsInWords(c.full)} stars, ${starsInWords(c.measured)} of them placed by their own parallax.`
-  : `A map of ${starsInWords(c.measured)} stars, each placed by its own parallax.`;
+  ? `A 3D map of the Milky Way: ${starsInWords(c.full)} stars, ${starsInWords(c.measured)} of them placed by parallax.`
+  : `A 3D map of the Milky Way: ${starsInWords(c.measured)} stars, most placed by parallax.`;
 
 export async function enter(): Promise<void> {
   const landing = document.getElementById("landing")!;
@@ -81,15 +81,15 @@ export async function enter(): Promise<void> {
   if (new URLSearchParams(location.search).has("enter")) { beginLoading(); return; }
   const btn = document.createElement("button");
   btn.className = "enter";
-  btn.textContent = "Open the atlas";
+  btn.textContent = "Open map";
   const size = document.createElement("div");
   size.className = "size";
   // the download in binary megabytes, as the 255 the plan states for the whole file; phones are told to use Wi-Fi
   const mb = Math.round(fits * 16 / 2 ** 20);
   size.textContent = fits < STARS_IN_FILE
-    ? `Downloads ${mb} MB of stars: the brightest ${(fits / 1e6).toFixed(1)} million, all this device can hold`
-    : `Downloads ${mb} MB of stars`;
-  if (phoneOrTablet()) size.textContent += ". Best on Wi-Fi.";
+    ? `${mb} MB download for the brightest ${(fits / 1e6).toFixed(1)} million stars this device can load`
+    : `${mb} MB download`;
+  if (phoneOrTablet()) size.textContent += ". Wi-Fi recommended.";
   act.replaceChildren(btn, size);
   await new Promise<void>((r) => btn.addEventListener("click", () => r(), { once: true }));
   beginLoading();

@@ -1,6 +1,6 @@
-# Pipeline: catalogue rows to the atlas's stars
+# From catalogues to the star map
 
-The data side of the Milky Way Atlas. It fetches rows from the catalogues, decides which stars have a measured placement and how certain every other star's distance is, and works out each star's placement, colour and brightness. The viewer reads what this writes.
+The Milky Way Atlas pipeline reads catalogue rows, identifies measured positions and checks distance uncertainty for the other stars. It calculates each star’s position, colour and brightness for the viewer.
 
 Words follow [`GLOSSARY.md`](../GLOSSARY.md). Catalogue data never enters git: everything here writes under `data/`, which is ignored.
 
@@ -44,14 +44,14 @@ caffeinate -i uv run fetch_bailer_jones_all.py    # GAVO's dump, 53.5 GB read as
 ```
 
 It reads GAVO's full table dump and keeps no copy of it. The dump has 1,467,744,818 rows, 1,346,621,631 of them with a photogeometric distance; both are the published counts. The rows go to DR4 through `Dr3Neighbourhood`'s probable match:
-- 1,181,989,289 rows go to an atlas star of the same number;
-- 32,552,037 go to an atlas star of another number;
-- 132,084,178 catalogue rows are no atlas star's match;
-- 3,873 DR3 stars are the match of two atlas stars.
+- 1,181,989,289 rows match a star on the map with the same number.
+- 32,552,037 match a star on the map with a different number.
+- 132,084,178 catalogue rows have no match on the map.
+- 3,873 DR3 stars each match two stars on the map.
 
-The rows of the thinned sample are identical to the TAP fetch's. An estimate is held by 97.6% of the atlas stars brighter than G 17, 93.8% from 17 to 19 and 69.0% fainter. Fetched on 2026-12-23. A rerun skips what is done and checks it again.
+The rows of the thinned sample are identical to the TAP fetch's. Distance estimates cover 97.6% of stars on the map brighter than G 17, 93.8% from 17 to 19 and 69.0% fainter. Fetched on 2026-12-23. A rerun skips what is done and checks it again.
 
-For 1.4's prototype ([#99](https://github.com/forsington/milkywayatlas/issues/99)) there is a thinned sample of those two tables: one star in 53 (`source_id % 53 = 0`) of every star the atlas could place, by a measured placement or by a distance estimate, at three depths. It is written to `data/sample-1.4/` and nowhere else, and a depth is a data folder today's viewer and server draw. `build_sample.py` says who is in and what a depth's folder holds.
+For 1.4's prototype ([#99](https://github.com/forsington/milkywayatlas/issues/99)) there is a thinned sample of those two tables: one star in 53 (`source_id % 53 = 0`) of all stars the map could place, by a measured placement or by a distance estimate, at three depths. It is written to `data/sample-1.4/` and nowhere else, and a depth is a data folder today's viewer and server draw. `build_sample.py` says who is in and what a depth's folder holds.
 
 ```sh
 uv run build_sample.py thin                                                              # 29,187,818 and 18,855,967 rows; 2 min
@@ -118,7 +118,7 @@ uv run test_tiles.py                                # the rules, on made-up star
 
 The viewer's dev server and the card server read the same folder from `ATLAS_TILES` (by default `data/tiles`); the viewer's `/api` goes to `ATLAS_API` (by default the card server on 5178).
 
-## Three things to know before changing the fetch
+## Before changing the fetch
 
 - DuckDB keeps every byte it reads from a remote file in memory unless told not to. `fetch_bulk.py` switches that off, limits DuckDB to 4 GB and stops itself if the process holds more than 8 GB. The first run without this held 41 GB and pushed the Mac out of memory.
 - A fetch can be given two limits, and a large one should be: `--max-output-gb` stops the run before the table's folder takes more than that on disk, `--min-free-gb` before the disk has less than that free. The run finishes the files it is reading, ends its log with a line that starts `STOPPED:` and resumes when run again. `kill` stops it the same way. A file just written takes up to a tenth more disk than its length for a while, and the limit counts that.
@@ -128,7 +128,7 @@ The viewer's dev server and the card server read the same folder from `ATLAS_TIL
 
 Catalogue data never enters git: everything is written under `data/`, which is ignored.
 
-To serve the atlas: 3.5 GB, in `data/look/` and `data/structures/`. Of that, the star cards are 3.3 GB, `stars.bin` 255 MB, the names 0.8 MB and the structures 84 KB. The browser downloads `stars.bin` and the structures. The cards and names stay on the server and answer through `/api`.
+Serving the map requires 3.5 GB in `data/look/` and `data/structures/`. Of that, the star cards are 3.3 GB, `stars.bin` 255 MB, the names 0.8 MB and the structures 84 KB. The browser downloads `stars.bin` and the structures. The cards and names stay on the server and answer through `/api`.
 
 To build from scratch: about 400 GB read over the network, of which 6.3 GB is kept in `data/` (3.1 GB of fetched rows and 3.2 GB of stars). Add the 3.5 GB above. The build also needs about 9 GB of working files for a while; `uv run build_stars.py clean` deletes them.
 

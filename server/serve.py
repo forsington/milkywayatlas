@@ -537,8 +537,8 @@ def make_handler(atlas, password, access, visitors, api_slots):
                     try:
                         c = atlas.card(int(row), tiles)
                     except ValueError:
-                        return self.send_json({"error": "no such row"}, 404)
-                    return self.send_json(c, 200, "public, max-age=3600") if c else self.send_json({"error": "no such row"}, 404)
+                        return self.send_json({"error": "Star record not found"}, 404)
+                    return self.send_json(c, 200, "public, max-age=3600") if c else self.send_json({"error": "Star record not found"}, 404)
                 if path == "/api/search":
                     q = (p.get("q") or [""])[0]
                     try:

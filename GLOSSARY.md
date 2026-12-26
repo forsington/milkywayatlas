@@ -1,13 +1,13 @@
 # Milky Way Atlas
 
-An atlas of the Milky Way in three dimensions, drawn from what has actually been observed. It exists to show which stars and other objects we have found, and where they are.
+A 3D map of the Milky Way showing observed stars and other objects at their measured or estimated positions.
 
 ## Language
 
 ### What is drawn
 
 **Atlas**:
-The whole of the Milky Way Atlas: every observed object, drawn where it is. Nothing in it is invented.
+The full set of observed objects in the Milky Way Atlas. All come from catalogues.
 _Avoid_: Simulator, simulation, model
 
 **Object**:
@@ -15,7 +15,7 @@ A real body or structure in space that a catalogue lists, such as a star, a plan
 _Avoid_: Source (Gaia's own word for this), entity, body
 
 **Synthetic object**:
-An object that no catalogue lists, generated to fill in what has not been observed. The atlas has none; if they are ever added they form a separate, labelled layer.
+An object that no catalogue lists, generated to fill in what has not been observed. The map contains none. Any future additions would form a separate, labelled layer.
 _Avoid_: Simulated star, filler, procedural star
 
 **Marker**:
@@ -43,7 +43,7 @@ A placement whose distance comes from a measurement good enough to trust by itse
 _Avoid_: Good star, clean star, high quality, verified
 
 **Uncertain placement**:
-A placement from a parallax alone whose error is too large to trust by itself. The atlas draws it only for a naked-eye star, and only when the allowed error is smaller than the parallax, so its range has a far end (Betelgeuse, Rigel, Alnilam, R CrB): it stays in the Measured layer, labelled uncertain, its range showing how wide it is. A naked-eye star whose range has no far end is drawn at its estimated placement instead, still in the Measured layer, labelled estimated; one with no estimate either is not drawn. Any other star is drawn at its estimated placement in the Estimated layer, or not at all. For a Hipparcos star the better of its two records is used: the one that passes the bar, else the one whose parallax is the larger multiple of its allowed error.
+A placement from a parallax alone whose error is too large to trust by itself. The map uses this placement only for a naked-eye star when the allowed error is smaller than the parallax, so its range has a far end (Betelgeuse, Rigel, Alnilam, R CrB): it stays in the Measured layer, labelled uncertain, its range showing how wide it is. A naked-eye star whose range has no far end is drawn at its estimated placement instead, still in the Measured layer, labelled estimated; one with no estimate either is not drawn. Any other star is drawn at its estimated placement in the Estimated layer, or not at all. For a Hipparcos star the better of its two records is used: the one that passes the bar, else the one whose parallax is the larger multiple of its allowed error.
 _Avoid_: Estimated, approximate, guessed
 
 **Member placement**:
@@ -51,7 +51,7 @@ A star of a star cluster or a galaxy beyond the disc, drawn at that object's dis
 _Avoid_: Cluster star (any star may be in a cluster), moved, corrected
 
 **Layer**:
-The stars of one kind of placement, switched on and off as a whole. **Measured** holds the measured placements and the naked-eye stars that miss the bar, at their estimated or uncertain placement and labelled so, and is what the atlas opens on; **Estimated** holds the estimated placements, and the visitor adds it. Each is its own tree of tiles.
+The stars of one kind of placement, switched on and off as a whole. **Measured** holds the measured placements and naked-eye exceptions labelled Estimated or Uncertain. The optional **Estimated** layer adds stars with estimated placements. Each is its own tree of tiles.
 _Avoid_: Tier, level, dataset, Verified
 
 **Estimated placement**:
@@ -59,11 +59,11 @@ A placement whose distance leans on a model of the galaxy because the measuremen
 _Avoid_: Simulated, guessed, low quality
 
 **Allowed error**:
-The error a measured parallax is taken to have: its stated error widened by what is known about how far stated errors fall short. For Gaia 1.3 times the stated error, 2.6 times for a poor fit or a solution Gaia flags, with the uncertainty of the bias correction added; for Hipparcos twice the stated error. It is the atlas's best account of one standard deviation, and what a measured placement is tested with.
+The error a measured parallax is taken to have: its stated error widened by what is known about how far stated errors fall short. For Gaia 1.3 times the stated error, 2.6 times for a poor fit or a solution Gaia flags, with the uncertainty of the bias correction added; for Hipparcos twice the stated error. The map uses this estimate of one standard deviation to test measured placements.
 _Avoid_: Stated error (that is the catalogue's own, unwidened), tolerance
 
 **Distance range**:
-The span an object's distance lies in with about two chances in three, as well as that is known. One meaning, two routes: for a measured placement it is 1000 ÷ (parallax ± its allowed error), the range the atlas vouches for; for an estimated placement it is the catalogue's own bounds, the 16th and 84th percentiles of its estimate, which cannot be widened the same way. When the parallax minus its allowed error is not positive the range has no far end. Drawn on every star's card and sheet, from the Sun to twice the distance, so its width shows how sure the distance is.
+There is roughly a two-in-three chance that the distance falls in this range. For measured positions, use 1000 ÷ (parallax ± allowed error). If the allowed error equals or exceeds the parallax, there is no upper limit. For estimates, use the catalogue’s 16th and 84th percentiles. These bounds cannot be widened in the same way. Cards and sheets plot the range from the Sun to twice the distance so the width shows the uncertainty.
 _Avoid_: Error bar, confidence interval
 
 ### How the stars are held
@@ -77,7 +77,7 @@ The 8,192 stars of a tile that are read and drawn together; a tile is one or mor
 _Avoid_: Batch
 
 **Short card**:
-What is kept for a star new in 1.4, beside its tile: its Gaia id and its distance range, 12 bytes. With its record (place, brightness, colour) and its layer it makes the star's card. A star of the atlas before 1.4 keeps its full card.
+What is kept for a star new in 1.4, beside its tile: its Gaia id and its distance range, 12 bytes. With its record (place, brightness, colour) and its layer it makes the star's card. A star on the map before 1.4 keeps its full card.
 _Avoid_: Mini card, stub
 
 **Tile order**:

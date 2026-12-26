@@ -13,7 +13,7 @@ Every position is measured, never modelled:
     X-ray binaries with a radio parallax, all seen feeding (which is what gives one its disc of gas up close).
     Sagittarius A* is the atlas's galactic centre, drawn by structures.ts.
   - Planetary nebulae: Gonzalez-Santamaria et al. 2021 (2021A&A...656A..51G, VizieR J/A+A/656/A51), their table A.2:
-    the 405 whose central star's Gaia EDR3 parallax is known to better than 30%, placed at 1 / parallax (not the
+    the 403 of its 405 rows whose central star's Gaia EDR3 parallax is known to better than 30%, placed at 1 / parallax (not the
     paper's prior-weighted distance), or on the central star where it is a star of the atlas. Radius = the nebula's
     mean angular radius times the distance.
 

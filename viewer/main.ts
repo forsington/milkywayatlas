@@ -21,25 +21,25 @@ import { createCount, TILES_TIP } from "./count";
 // over the wire in Measured and 3.6 GB in Full; the owner's own 24 minutes, 7.1 GB. DATA on the switch's tooltips;
 // NOTE said once, before a first pick
 const DATA = {
-  measured: "About 0.6 GB as it opens, then 0.1 to 0.2 GB a flight.",
-  full: "About 0.6 GB as it opens, then 0.1 to 0.5 GB a flight.",
+  measured: "About 0.6 GB to start, then 0.1 to 0.2 GB per flight.",
+  full: "About 0.6 GB to start, then 0.1 to 0.5 GB per flight.",
 };
 const NOTE = {
-  measured: "streams about 0.6 GB as it opens, then 0.1 to 0.2 GB for each flight. A long session of flying around can use 3 GB or more.",
-  full: "streams about 0.6 GB as it opens, then 0.1 to 0.5 GB for each flight. A long session of flying around can use 5 GB or more.",
+  measured: "uses about 0.6 GB to start, then 0.1 to 0.2 GB per flight. A long session can use 3 GB or more.",
+  full: "uses about 0.6 GB to start, then 0.1 to 0.5 GB per flight. A long session can use 5 GB or more.",
 };
 // #99: the layers in a sentence each, on a star's card
 const CARD_TIP = {
-  m: "Measured: placed by its own parallax. The band is the range its distance lies in with about two chances in three.",
-  e: "Estimated: its parallax alone is too unsure, so its distance is Bailer-Jones et al. 2021's estimate. The band is the range it lies in with about two chances in three.",
-  u: "Uncertain: placed by its own parallax, which misses the atlas's bar of ten times its allowed error. The band is the range its distance lies in with about two chances in three.",
+  m: "Measured from this star's parallax. There is roughly a two-in-three chance its distance falls within the band.",
+  e: "Parallax alone is too uncertain. Bailer-Jones et al. (2021) estimated the distance. There is roughly a two-in-three chance it falls within the band.",
+  u: "The map uses this star's parallax, which is less than ten times its allowed error. There is roughly a two-in-three chance the distance falls within the band.",
 };
 const KIND_TIP = { Measured: CARD_TIP.m, Estimated: CARD_TIP.e, Uncertain: CARD_TIP.u };
 // #99 far stars: a star of a cluster or galaxy is drawn at the object's distance (pipeline/clusters.py)
 const MEMBER_TIP = {
-  globular: "In a globular cluster: its proper motion and parallax agree with the cluster's, so it is drawn at the cluster's distance, known far better than its own. The band is the cluster's distance and depth.",
-  open: "In an open cluster: its proper motion and parallax agree with the cluster's, so it is drawn at the cluster's distance, known far better than its own. The band is the cluster's distance and depth.",
-  galaxy: "In a galaxy beyond the Milky Way's disc: its proper motion and parallax agree with the galaxy's, so it is drawn at the galaxy's distance, which its own parallax is far too small to give. The band is the galaxy's distance and depth.",
+  globular: "The star's proper motion and parallax match a globular cluster. The map uses the cluster's better-known distance. The band shows its distance and depth.",
+  open: "The star's proper motion and parallax match an open cluster. The map uses the cluster's better-known distance. The band shows its distance and depth.",
+  galaxy: "The map uses the distance of a galaxy beyond the Milky Way's disc. Membership comes from matching proper motion and parallax or from Gaia's Magellanic Cloud lists. The band shows the galaxy's distance and depth.",
 } as Record<string, string>;
 type Cluster = { name: string; kind: string; u: number[]; cone: number; d: number; near: number; far: number };
 let clusters: Promise<Cluster[]> | null = null;
@@ -839,7 +839,7 @@ async function main() {
   // streaming that cannot start falls back to Light, and Light is what opens next time
   if (TILES && (tileBuild?.todayStars ?? tileBuild?.trees[0].index.stars) !== meta.count) {
     keepAtlas("light");
-    loading.textContent = "The stars to stream could not be read. Opening Light…";
+    loading.textContent = "Streaming failed. Opening Light…";
     const q = new URLSearchParams(location.search); q.delete("atlas"); q.delete("stars"); q.delete("trees"); q.set("enter", "");
     location.replace(`${location.pathname}?${q.toString().replace(/=(&|$)/g, "$1")}`); return;
   }
@@ -1339,8 +1339,8 @@ async function main() {
         `<rect x="${x(a)}" y="${y}" width="${x(b) - x(a)}" height="10" rx="3" fill="#e8e8e8"/>` +
         `<text x="${anchor === "start" ? x(a) : x(b)}" y="${y - 18}" text-anchor="${anchor}" style="fill:#eee;font-size:12px">${label}</text>` +
         `<text x="${anchor === "start" ? x(a) : x(b)}" y="${y - 5}" text-anchor="${anchor}">${sub}</text>`;
-      out += span(1989.6, 1993.6, 60, "Hipparcos, 1989 to 1993", "792 stars here", "start");
-      out += span(2013.97, 2025.04, 60, "Gaia, 2013 to 2025", "16,711,976 stars here", "end");
+      out += span(1989.6, 1993.6, 60, "Hipparcos, 1989 to 1993", "836 stars in Light", "start");
+      out += span(2013.97, 2025.04, 60, "Gaia, 2013 to 2025", "16,711,918 stars in Light", "end");
       document.getElementById("fig-time")!.innerHTML = out;
     }
   }
@@ -1350,7 +1350,7 @@ async function main() {
   function certaintyLabel() {
     if (look.slider === "steps") return "";
     if (sliderPos >= 100) return "Every star with a positive parallax";
-    if (Math.abs(sliderPos - 90) < 0.25) return "Measured only: error up to 10%"; // owner's call 2026-12-19; the % since 1.1
+    if (Math.abs(sliderPos - 90) < 0.25) return "Distance error up to 10%"; // owner's call 2026-12-19; the % since 1.1
     const pct = relFromSlider(sliderPos) * 100;
     return `Distance error up to ${pct < 2 ? pct.toFixed(1) : Math.round(pct)}%`;
   }
@@ -1411,7 +1411,7 @@ async function main() {
       inp.oninput = () => { sliderPos = Number(inp.value); updateCertaintyCount(); };
       const c = document.createElement("span"); c.className = "count";
       // 1.1: what the slider keeps and how many, the slider, then its two ends
-      const e0 = document.createElement("span"); e0.className = "end"; e0.textContent = "Surest distances";
+      const e0 = document.createElement("span"); e0.className = "end"; e0.textContent = "Smallest errors";
       const e1 = document.createElement("span"); e1.className = "end"; e1.textContent = "Every star";
       box.append(lab, c, inp, e0, e1);
       // #42: a device that holds only the brightest part of the file says so on the landing page and when a search
@@ -1429,7 +1429,7 @@ async function main() {
   // is drawn in (markers are white). The everyday layers first, the rest under More.
   type Layer = [kind: "m", key: MarkerKey, name: string] | [kind: "s", key: Kind, name: string];
   const SHOW_MAIN: Layer[] = [["s", "const", "Constellations"], ["m", "labels", "Star names"], ["m", "rings", "Distance rings"],
-    ["s", "arms", "Spiral arms"], ["s", "bubble", "Local Bubble"], ["m", "centre", "Galactic centre"], ["m", "sun", "Sun"]];
+    ["s", "arms", "Spiral arms and bar"], ["s", "bubble", "Local Bubble"], ["m", "centre", "Galactic centre"], ["m", "sun", "Sun"]];
   const SHOW_MORE: Layer[] = [["s", "glob", "Globular clusters"], ["s", "open", "Open clusters"], ["s", "assoc", "Young associations"],
     ["s", "cloud", "Star-forming clouds"], ["s", "wave", "Radcliffe Wave"], ["s", "planet", "Stars with planets"],
     ["s", "wd", "White dwarfs"], ["s", "bh", "Black holes"], ["s", "pn", "Planetary nebulae"], ["m", "grid", "Longitude lines"]];
@@ -1491,7 +1491,7 @@ async function main() {
     inp.oninput = () => { const x = Math.pow(10, Number(inp.value)); if (speedScaled) cam.speed = x; else absSpeed = x; syncSpeed(); };
     const val = document.createElement("span"); val.className = "val";
     const tog = document.createElement("button"); tog.textContent = "Scale with distance";
-    tog.dataset.tip = "On: speed grows with distance from the Sun, and shrinks near the selected star. Off: the slider sets a fixed speed.";
+    tog.dataset.tip = "Speed rises as you move away from the Sun and falls near the selected star. Switch off for a fixed speed.";
     tog.onclick = () => { speedScaled = !speedScaled; syncSpeed(); };
     el.append(lab, inp, val, tog);
     speedInput = inp; speedLabel = val; speedToggle = tog;
@@ -1531,7 +1531,7 @@ async function main() {
     }
     if (look.key !== "C") { el.classList.add("hidden"); return; }
     el.classList.remove("hidden");
-    el.innerHTML = `Colour: how sure the distance is<div class="bar" style="background:linear-gradient(90deg,#3fcf6f,#e3d94a 57%,#ff4a3a)"></div>` +
+    el.innerHTML = `Distance error<div class="bar" style="background:linear-gradient(90deg,#3fcf6f,#e3d94a 57%,#ff4a3a)"></div>` +
       `<div style="display:flex;justify-content:space-between;width:180px"><span>0.1%</span><span>10%</span><span>300%</span></div>`;
   }
   function buildDials() {
@@ -1876,9 +1876,9 @@ async function main() {
   const counter = createCount(pool ? TILES_TIP : undefined, {
     at: () => atlasNow,
     tips: {
-      light: `Light: ${(meta.count / 1e6).toFixed(1)} million stars, each placed by its own parallax. ${lightMB} MB, read once.`,
-      measured: `Measured: ${(measuredStars / 1e6).toFixed(1)} million stars placed by their own parallax, streamed as you fly. ${DATA.measured}`,
-      full: `Full: ${(fullStars / 1e9).toFixed(1)} billion stars, the Measured ones and the Estimated ones, whose parallax alone is too unsure and whose distance is Bailer-Jones et al. 2021's estimate. ${DATA.full}`,
+      light: `Light includes ${(meta.count / 1e6).toFixed(1)} million stars, most placed by parallax. One download of ${lightMB} MB.`,
+      measured: `Measured streams ${(measuredStars / 1e6).toFixed(1)} million stars as you fly. Most distances come from parallax. ${DATA.measured}`,
+      full: `Full adds the Estimated layer for a total of ${(fullStars / 1e9).toFixed(1)} billion stars. Distances include estimates by Bailer-Jones et al. (2021) where parallax alone is too uncertain. ${DATA.full}`,
     },
     notes: { measured: `Measured ${NOTE.measured}`, full: `Full ${NOTE.full}` },
     pick: pickAtlas,
@@ -2298,8 +2298,8 @@ async function main() {
       row("BP − RP", r.bp_rp, undefined, "", 3);
       row("RUWE (fit quality)", r.ruwe, undefined, "", 2);
       row("Radial velocity", r.radial_velocity, r.radial_velocity_error, "km/s", 2);
-      row("Temperature, Gaia's own fit", r.teff, undefined, "K", 0);
-      row("Dust dimming in G, Gaia's estimate", r.ag, undefined, "mag (not used)", 2);
+      row("Temperature (Gaia fit)", r.teff, undefined, "K", 0);
+      row("Dust dimming in G (Gaia estimate)", r.ag, undefined, "mag (not used)", 2);
     }
     if (r.hip_plx !== undefined) {
       row("Hipparcos parallax", r.hip_plx, r.hip_e_plx, "mas", 2);
@@ -2327,26 +2327,26 @@ async function main() {
     const g = rangeOf(r);
     const kind = kindOf(r, g);
     out.push(["Distance", `${lyOf(f.d)} ly (${sig(f.d, 4)} pc)`, g?.estimated
-      ? `${r.estimate_from === "bailer_jones" ? "Bailer-Jones et al. 2021, photogeometric" : "The catalogue's"} estimate: the parallax alone is not sure enough to place it.`
-      : kind === "Uncertain" ? `1000 ÷ ${num(f.plx, 4)} mas. Uncertain: the parallax misses the atlas's bar of ten times its allowed error.`
+      ? `${r.estimate_from === "bailer_jones" ? "Bailer-Jones et al. 2021, photogeometric" : "The catalogue's"} estimate: parallax alone is too uncertain.`
+      : kind === "Uncertain" ? `1000 ÷ ${num(f.plx, 4)} mas. The parallax is less than ten times its allowed error.`
       : `1000 ÷ ${num(f.plx, 4)} mas.`]);
     // GLOSSARY.md, Distance range: one meaning, two routes
     const span = (a: number, b: number) => Number.isFinite(b) ? `${lyOf(a)} to ${lyOf(b)} ly` : `${lyOf(a)} ly, no far limit`;
-    if (g) out.push([g.estimated || kind === "Uncertain" ? "Distance range" : "Distance range the atlas vouches for", span(g.near, g.far), g.estimated
-      ? `The estimate's bounds, its 16th and 84th percentiles: the distance lies within them with about two chances in three.`
-      : `1000 ÷ (parallax ± allowed error): the distance lies within it with about two chances in three, as well as the atlas knows. Lopsided: the far end grows faster.${Number.isFinite(g.far) ? "" : " The parallax minus its allowed error is not positive, so nothing bounds it."}`]);
+    if (g) out.push([g.estimated || kind === "Uncertain" ? "Distance range" : "Distance range", span(g.near, g.far), g.estimated
+      ? `The bounds are the 16th and 84th percentiles. There is roughly a two-in-three chance the distance lies between them.`
+      : `1000 ÷ (parallax ± allowed error). There is roughly a two-in-three chance the distance lies in this range. The far end grows faster than the near end.${Number.isFinite(g.far) ? "" : " There is no upper limit when the allowed error equals or exceeds the parallax."}`]);
     if (!g?.estimated && r.distance_near_pc) out.push(["Range from the stated error alone", span(r.distance_near_pc, r.distance_far_pc ?? Infinity), `1000 ÷ (parallax ± stated error), one standard deviation.`]);
-    out.push(["How sure", `within ${pctStr(f.rel)}`, `Allowed error ÷ parallax. Drawn at the default slider when 10% or less.`]);
+    out.push(["Distance error", `within ${pctStr(f.rel)}`, `Allowed error ÷ parallax. The default filter includes errors up to 10%.`]);
     if (r.colour_index !== undefined) out.push(["Colour index", `${num(r.colour_index, 3)}`, `From ${esc(r.colour_from)}${r.colour_from === "bp_rp" ? " (Gaia BP − RP)" : ""}.`]);
-    if (r.temperature_k !== undefined) out.push(["Temperature", r.colour_from === "none" ? "N/A" : tempStr(r), r.colour_from === "none" ? `No colour was measured, so there is nothing to work it out from. Drawn in the Sun's colour.` : `From the colour index, by a colour-temperature fit; drawn as a black body at this temperature.`]);
+    if (r.temperature_k !== undefined) out.push(["Temperature", r.colour_from === "none" ? "N/A" : tempStr(r), r.colour_from === "none" ? `No measured colour. The map uses the Sun's colour and gives no temperature.` : `A colour–temperature fit converts the colour index to temperature. The map uses the black-body colour at that temperature.`]);
     if (r.v_mag !== undefined) out.push(["Brightness seen from the Sun", `V ${num(r.v_mag, 2)}`, `From ${esc(r.v_from)}${r.v_from === "g_and_colour" ? " (G converted with the colour)" : ""}. No dust correction.`]);
     if (r.abs_mag_v !== undefined) out.push(["Brightness at 10 pc", `V ${num(r.abs_mag_v, 2)}`, `V − 5 log₁₀(distance ÷ 10 pc).`]);
     const sz = starSize(r, T_of, f.rel);
-    if (sz.total) out.push(["Light it gives out", lumStr(sz.L), `All wavelengths: brightness at 10 pc plus the bolometric correction for its temperature (Torres 2010, from Flower 1996), against the Sun's 4.83.`]);
+    if (sz.total) out.push(["Luminosity", lumStr(sz.L), `Brightness at 10 pc plus the temperature-dependent bolometric correction (Torres 2010, from Flower 1996), relative to the Sun's 4.83. This covers all wavelengths.`]);
     out.push(["Size", sz.R === null ? "N/A" : `${sig(sz.R, 2)} × Sun`, sz.R === null
       ? `${sz.why}. Sized only between ${SIZE_T[0].toLocaleString("en")} and ${SIZE_T[1].toLocaleString("en")} K, within 20% distance error and 1,000 light-years, or from a published size.`
       : sz.pub ? `${esc(sz.why)}, so the size is ${esc(sz.pub.note[0].toLowerCase() + sz.pub.note.slice(1))}. ${esc(sz.pub.ref)}`
-      : `√(light) ÷ (temperature ÷ 5,772 K)², the radius a ball that hot needs to give out that much light.`]);
+      : `√(light) ÷ (temperature ÷ 5,772 K)², the radius for this luminosity and temperature.`]);
     out.push(["Placement", `x ${sig(r.x, 5)}, y ${sig(r.y, 5)}, z ${sig(r.z, 5)} pc`, `Sun-centred galactic: x toward the galaxy's centre, z toward its north pole. From position and distance.`]);
     return out;
   }
@@ -2374,8 +2374,8 @@ async function main() {
       <div class="head"><span class="dot" style="background:${swatch(r)}"></span><div><h2>${esc(f.title)}</h2>
       <div class="sub">${f.others.map(esc).join(", ")}</div></div></div>
       <div class="big">${lyOf(f.d)} light-years</div>
-      <div class="range">${lyOf(f.near)} to ${lyOf(f.far)} ly, sure within ${pctStr(f.rel)}</div>${certBar(f.rel)}
-      <h3>Derived, and how</h3>
+      <div class="range">${lyOf(f.near)} to ${lyOf(f.far)} ly, error within ${pctStr(f.rel)}</div>${certBar(f.rel)}
+      <h3>Calculated values</h3>
       ${sentences
         ? der.map(([l, v, how]) => `<p><b>${l}: ${v}.</b> <span class="how">${how}</span></p>`).join("")
         : `<table class="der">${der.map(([l, v, how]) => `<tr><td>${l}</td><td class="n">${v}</td></tr><tr class="how"><td colspan="2">${how}</td></tr>`).join("")}</table>`}
@@ -2390,7 +2390,7 @@ async function main() {
     return `<div class="t1"><span class="dot" style="background:${swatch(r)}"></span><b>${esc(f.title)}</b></div>
       <div class="t2">${lyOf(f.d)} ly, within ${pctStr(f.rel)}</div>
       <div class="t2">V ${num(r.v_mag, 1)}, ${tempStr(r)}</div>
-      <button class="more">More</button>`;
+      <button class="more">Details</button>`;
   }
   function story(r: Rec) {
     const f = facts(r);
@@ -2398,9 +2398,9 @@ async function main() {
     const name = f.iau ? `${esc(f.title)}${f.bayer[0] ? ` (${esc(f.bayer[0].label)})` : ""}` : esc(f.title);
     const t = Math.round(r.temperature_k ?? 0).toLocaleString("en");
     const vis = r.v_mag < 6.5 ? "bright enough to see without a telescope" : r.v_mag < 9 ? "visible in binoculars" : "visible only in a telescope";
-    const p1 = `<p class="lead">${name} is <b>${lyOf(f.d)} light-years</b> from the Sun. We're sure of that to within ${pctStr(f.rel)}: it lies between ${lyOf(f.near)} and ${lyOf(f.far)} light-years.</p>`;
+    const p1 = `<p class="lead">${name} is <b>${lyOf(f.d)} light-years</b> from the Sun. The estimated error is ${pctStr(f.rel)}. The likely range is between ${lyOf(f.near)} and ${lyOf(f.far)} light-years.</p>`;
     const p2 = `<p>${who} measured its parallax, the tiny shift in its position as Earth goes round the Sun, as ${num(r.parallax ?? f.plx, 3)} milliarcseconds${f.gaia && r.bias !== undefined ? `, and Gaia's own correction makes that ${num(f.plx, 3)}` : ""}. A parallax of one milliarcsecond means 1,000 parsecs, 3,262 light-years.</p>`;
-    const p3 = `<p>Its colour says its surface is about ${t} kelvin, so it is drawn in the colour of a body that hot. From the Sun it shines at magnitude ${num(r.v_mag, 1)}, ${vis}; set 10 parsecs away it would be magnitude ${num(r.abs_mag_v, 1)}.</p>`;
+    const p3 = `<p>Its colour suggests a surface temperature of about ${t} kelvin. The map shows the corresponding colour. Seen from the Sun, it has magnitude ${num(r.v_mag, 1)} (${vis}). At 10 parsecs it would have magnitude ${num(r.abs_mag_v, 1)}.</p>`;
     return `<button class="x" title="Close (Esc)">×</button><div class="srow"><span class="dot" style="background:${swatch(r)}"></span><div>${p1}${p2}${p3}</div></div>
       <details><summary>The record: ${esc(f.id)}</summary>${table3(published(r))}
       <table class="der">${derived(r, f).map(([l, v, how]) => `<tr><td>${l}</td><td class="n">${v}</td></tr><tr class="how"><td colspan="2">${how}</td></tr>`).join("")}</table>
@@ -2415,11 +2415,11 @@ async function main() {
   const lumStr = (L: number) => L >= 100 ? `${sig(L, 2)} × Sun` : L >= 1 ? `${L.toFixed(1)} × Sun` : `${sig(L, 2)} × Sun`;
 
   // the fly-to button: one markup for the small card, the Sun's card and the star sheet (#84)
-  const FLY_BTN = `<button class="fly" title="Fly to it (or double-click the star)"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/><path d="M8 0v3M8 13v3M0 8h3M13 8h3"/></svg></button>`;
+  const FLY_BTN = `<button class="fly" title="Fly to star (double-click)"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/><path d="M8 0v3M8 13v3M0 8h3M13 8h3"/></svg></button>`;
   function tagD(r: Rec) {
     const f = facts(r), g = rangeOf(r), kind = kindOf(r, g);
     const L = starSize(r, T_of, f.rel).L;
-    const eye = r.v_mag < 6.5 ? "seen by eye" : r.v_mag < 9 ? "binoculars" : "telescope";
+    const eye = r.v_mag < 6.5 ? "naked eye" : r.v_mag < 9 ? "binoculars" : "telescope";
     return `${'<button class="x" title="Close">×</button>'}<div class="t1"><span class="dot" style="background:${swatch(r)}"></span><b>${esc(f.title)}</b></div>
       ${f.others.length ? `<div class="t2 dimmer">${esc(f.others.slice(0, 2).join(", "))}</div>` : ""}
       <div class="t2 kind${kind === "Measured" ? "" : " est"}"${tip(KIND_TIP[kind])}>${kind}</div>
@@ -2428,7 +2428,7 @@ async function main() {
       <div class="t2">${tempStr(r)}${r.hip_sptype ? `, ${esc(String(r.hip_sptype).replace(/\.+$/, ""))}` : ""}</div>
       <div class="t2">${lumStr(L)}</div>
       <div class="t2 dimmer">${esc(r.catalogue)}${g?.estimated && r.estimate_from === "bailer_jones" ? ", distance from Bailer-Jones 2021" : ""}</div>
-      <div class="tagbtns"><button class="more">More</button>${FLY_BTN}</div>`;
+      <div class="tagbtns"><button class="more">Details</button>${FLY_BTN}</div>`;
   }
 
   let sheetRow = -1;
@@ -2441,7 +2441,7 @@ async function main() {
       <div class="t2">${SUN.T.toLocaleString("en")} K, ${SUN.TYPE}</div>
       <div class="t2">${num(SUN.AGE_MYR / 1000, 2)} billion years old</div>
       <div class="t2 dimmer">${lyOf(Math.hypot(R0, ZSUN))} ly from the galaxy's centre</div>
-      <div class="tagbtns"><button class="more">More</button>${FLY_BTN}</div>`;
+      <div class="tagbtns"><button class="more">Details</button>${FLY_BTN}</div>`;
   }
 
   // one tooltip for everything that carries data-tip, SVG parts included
@@ -2479,7 +2479,7 @@ async function main() {
     const el = document.getElementById("sinfo")!, f: Rec = h.facts ?? {};
     const num = (v: number, d: number) => Number(v).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
     const rows: [string, string][] = [];
-    if (f.v_mag !== undefined) rows.push(["Brightness seen from here", `V ${num(f.v_mag, 2)}`]);
+    if (f.v_mag !== undefined) rows.push(["Apparent brightness", `V ${num(f.v_mag, 2)}`]);
     if (f.sptype) rows.push(["Spectral type", f.sptype]);
     if (f.parallax !== undefined) rows.push(["Parallax", `${num(f.parallax, 2)} mas` + (f.parallax_error !== undefined ? ` \u00b1 ${num(f.parallax_error, 2)}` : "")]);
     if (f.ra !== undefined && f.dec !== undefined) rows.push(["In the sky", `RA ${num(f.ra, 2)}\u00b0, Dec ${num(f.dec, 2)}\u00b0`]);
@@ -2502,7 +2502,7 @@ async function main() {
     if (!selected) return;
     solar?.release();
     const r = selected.rec;
-    if (!r) { tagEl.className = "ui"; tagEl.innerHTML = `<div class="t2">Reading the record…</div>`; return; }
+    if (!r) { tagEl.className = "ui"; tagEl.innerHTML = `<div class="t2">Loading star data…</div>`; return; }
     if (r.error) { tagEl.className = "ui"; tagEl.innerHTML = `<div class="t2">${esc(r.error)}</div>`; return; }
     if (r.treeOnly) {
       // a star new in 1.4 (#99): its small card, and with More its sheet, as every other star's
@@ -2569,7 +2569,7 @@ async function main() {
   }
   function approachSelected() {
     // G: fly in to 10 radii, where the disc fills about a tenth of the view
-    if (!selected || !Number.isFinite(selected.pos[0]) || !selected.rec) { toast("Select a star first, then G flies close to it"); return; }
+    if (!selected || !Number.isFinite(selected.pos[0]) || !selected.rec) { toast("Pick a star, then press G to fly closer"); return; }
     const Rpc = radiusPc(selected.rec);
     if (!Number.isFinite(Rpc)) { toast("No size for this star"); return; }
     jumpTo(selected.pos, 10 * Rpc);
@@ -2640,8 +2640,8 @@ async function main() {
     const gyr = (v: number) => num(v, v < 1 ? 2 : 1), dex = (v: number) => `${v > 0 ? "+" : v < 0 ? "\u2212" : ""}${num(Math.abs(v), 2)}`;
     const age = r.age === null ? "" : `${gyr(r.age)} billion years${r.age_lo !== null && r.age_hi !== null ? ` (${gyr(r.age_lo)} to ${gyr(r.age_hi)})` : ""}`;
     // a value Gaia DR4 does not give is left out
-    return (age ? `<div class="t2" title="Gaia DR4, FLAME; in brackets where it lies with two chances in three">age ${age}</div>` : "") +
-      (r.mh === null ? "" : `<div class="t2" title="[M/H] against the Sun's, Gaia DR4${r.mh_from ? `, ${esc(r.mh_from)}` : ""}">metallicity ${dex(r.mh)} dex</div>`);
+    return (age ? `<div class="t2" title="Gaia DR4 (FLAME). The age has a two-in-three chance of falling in the range in brackets.">age ${age}</div>` : "") +
+      (r.mh === null ? "" : `<div class="t2" title="[M/H] relative to the Sun, Gaia DR4${r.mh_from ? `, ${esc(r.mh_from)}` : ""}">metallicity ${dex(r.mh)} dex</div>`);
   }
   const treeLink = (r: Rec) => r.source_id ? `https://gea.esac.esa.int/tap-server/tap/sync?REQUEST=doQuery&LANG=ADQL&FORMAT=csv&QUERY=${encodeURIComponent(`SELECT * FROM gaiadr4.gaia_source WHERE source_id = ${r.source_id}`)}` : "";
   // the line under the name: the cluster or galaxy it is in, else its layer, each with what its distance rests on
@@ -2656,7 +2656,7 @@ async function main() {
       <div class="t2">absolute magnitude ${num(r.abs_mag, 1)}</div>
       ${treeValues(r)}
       ${link ? `<div class="t2 dimmer"><a href="${link}" target="_blank" rel="noopener">Gaia DR4 record (ESA archive)</a></div>` : ""}
-      <div class="tagbtns"><button class="more">More</button>${FLY_BTN}</div>`;
+      <div class="tagbtns"><button class="more">Details</button>${FLY_BTN}</div>`;
   }
   /** The sheet of a star new in 1.4: what treeTag says, with charts (sheet.ts). */
   function treeSheet(r: Rec) {
@@ -2979,7 +2979,7 @@ async function main() {
     // #99: with the tiles, a star's row is in tile order and every star of the build is on hand, so a row past N is
     // no star past what this device holds; an Estimated star searched for turns its layer on
     if (pool) { if (pool.treeOf(h.row) === "e" && atlasNow !== "full") counter.request("full", () => openRow(h.row, "jump")); else openRow(h.row, "jump"); return; }
-    if (h.row >= N) { toast(`${h.label} is fainter than the ${(N / 1e6).toFixed(1)} million stars this device holds, so it is not drawn.`); openRow(h.row, "jump"); return; }
+    if (h.row >= N) { toast(`${h.label} is too faint to show. This device holds the brightest ${(N / 1e6).toFixed(1)} million stars.`); openRow(h.row, "jump"); return; }
     const to = widenTarget(h.row);
     if (to !== null) animateSlider(to);
     openRow(h.row, "jump");
@@ -3030,13 +3030,13 @@ async function main() {
     const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
     const k = (...ks: string[]) => ks.map((x) => `<kbd>${x}</kbd>`).join(" ");
     const rows: [string, string][] = touch
-      ? [["One finger", "Turn"], ["Pinch", "Move forward or back"], ["Two fingers", "Slide"], ["Tap", "Pick a star"], ["Double-tap", "Fly to it"], ["Light, Measured, Full", "Which stars, under the count. The atlas opens on the last one picked"]]
-      : [["Drag", "Look around, or circle the picked star"], ["Wheel", "Move toward the picked star"], [k("W", "A", "S", "D"), "Fly, with Shift for faster"],
-        [k("Q", "E"), "Down and up"], ["Click", "Pick a star"], ["Double-click", "Fly to it"], [k("1") + " to " + k("6"), "The six views"],
-        [k("/"), "Search"], [k("Esc"), "Let go"], ["Light, Measured, Full", "Which stars, under the count. The atlas opens on the last one picked"]];
+      ? [["One finger", "Turn"], ["Pinch", "Move forward or back"], ["Two fingers", "Slide"], ["Tap", "Pick a star"], ["Double-tap", "Fly to it"], ["Light, Measured, Full", "Choose stars below the count. The map remembers your choice"]]
+      : [["Drag", "Look around or orbit the selected star"], ["Wheel", "Move towards the selected star"], [k("W", "A", "S", "D"), "Fly (hold Shift to go faster)"],
+        [k("Q", "E"), "Down and up"], ["Click", "Pick a star"], ["Double-click", "Fly to it"], [k("1") + " to " + k("6"), "Switch views"],
+        [k("/"), "Search"], [k("Esc"), "Close panel or clear selection"], ["Light, Measured, Full", "Choose stars below the count. The map remembers your choice"]];
     ctlEl.innerHTML = `<button class="x" title="Close">×</button><h4>Controls</h4>` +
       `<dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>` +
-      `<p class="again">Open this again with <b>?</b> in the menu.</p>`;
+      `<p class="again">Find these controls under <b>?</b> in the menu.</p>`;
     closePanels(); ctlEl.classList.remove("hidden");
     // only the X closes it, and only the X counts it as seen: a first visit that never closes it sees it again
     ctlEl.querySelector<HTMLButtonElement>(".x")!.onclick = () => {
@@ -3059,33 +3059,33 @@ async function main() {
   // #65: grouped into regions, like the chapters of an atlas
   const REGIONS: [string, Place[]][] = [
     ["Near the Sun", [
-      { name: "Voyager 1", kind: "solar", line: "The farthest spacecraft, past the heliopause since 2012, about a light-day out" },
+      { name: "Voyager 1", kind: "solar", line: "The most distant spacecraft is about a light-day away. It crossed the heliopause in 2012" },
       { name: "Proxima Centauri", kind: "star", line: "The nearest star to the Sun, 4.2 light-years away" },
       { name: "Sirius", kind: "star", line: "The brightest star in the night sky, 8.6 light-years away" },
-      { name: "Hyades", kind: "open", line: "The nearest open cluster, the V of Taurus behind Aldebaran" },
+      { name: "Hyades", kind: "open", line: "The nearest open cluster forms the V in Taurus behind Aldebaran" },
       { name: "Pleiades", kind: "open", line: "The Seven Sisters, a cluster about 100 million years old" },
-      { name: "Praesepe", kind: "open", line: "The Beehive, a smudge to the eye in Cancer" },
+      { name: "Praesepe", kind: "open", line: "The Beehive looks like a faint patch in Cancer to the naked eye" },
     ]],
     ["Orion arm", [
       { name: "Polaris", kind: "star", line: "The North Star, almost straight above Earth's north pole" },
-      { name: "Betelgeuse", kind: "star", line: "A red supergiant at Orion's shoulder, one of the largest stars known" },
-      { name: "Orion", kind: "cloud", line: "The nearest big star-forming region, home of the Orion Nebula" },
-      { name: "Helix Nebula", kind: "pn", line: "The shell a dying Sun-like star threw off, one of the nearest planetary nebulae" },
+      { name: "Betelgeuse", kind: "star", line: "A red supergiant on Orion's shoulder and one of the largest known stars" },
+      { name: "Orion", kind: "cloud", line: "The nearest large star-forming region contains the Orion Nebula" },
+      { name: "Helix Nebula", kind: "pn", line: "One of the nearest planetary nebulae. A dying Sun-like star shed this shell" },
       { name: "Radcliffe Wave", kind: "wave", line: "A wave of gas and young stars about 9,000 light-years long" },
     ]],
     ["Black holes", [
-      { name: "Gaia BH21", kind: "bh", line: "The nearest one in the atlas, 650 light-years away, found in Gaia's 2026 data" },
-      { name: "Gaia BH1", kind: "bh", line: "The first quiet black hole Gaia found, with a star like the Sun circling it every 185 days" },
-      { name: "Gaia BH3", kind: "bh", line: "About 31 times the Sun's mass, one of the heaviest known to have formed from a star in the Milky Way" },
-      { name: "Cygnus X-1", kind: "bh", line: "The first black hole astronomers agreed on, about 21 times the Sun's mass, pulling gas off a blue supergiant" },
-      { name: "V404 Cygni", kind: "bh", line: "Quiet for 26 years, then in 2015 one of the brightest things in the X-ray sky" },
-      { name: "GRS 1915+105", kind: "bh", line: "Throws out jets so fast they seem to outrun light" },
-      { name: "Galactic centre", kind: "bh", line: "Sagittarius A*, the black hole at the heart of the galaxy" },
+      { name: "Gaia BH21", kind: "bh", line: "The nearest black hole on the map is 650 light-years away. It was found in Gaia's 2026 data" },
+      { name: "Gaia BH1", kind: "bh", line: "The first quiet black hole Gaia found. A Sun-like star orbits it every 185 days" },
+      { name: "Gaia BH3", kind: "bh", line: "At about 31 times the Sun's mass, it ranks among the heaviest black holes known to have formed from a star in the Milky Way" },
+      { name: "Cygnus X-1", kind: "bh", line: "The first black hole astronomers agreed on has about 21 times the Sun's mass. It draws gas from a blue supergiant" },
+      { name: "V404 Cygni", kind: "bh", line: "After 26 quiet years it became one of the brightest X-ray sources in the sky in 2015" },
+      { name: "GRS 1915+105", kind: "bh", line: "Its jets appear to move faster than light" },
+      { name: "Galactic centre", kind: "bh", line: "Sagittarius A*, the black hole at the centre of the Milky Way" },
     ]],
-    ["The halo", [
+    ["Halo", [
       { name: "Omega Centauri", kind: "glob", line: "The most massive globular cluster in the Milky Way, about 3.6 million times the Sun's mass" },
-      { name: "47 Tucanae", kind: "glob", line: "A globular cluster bright to the eye beside the Small Magellanic Cloud" },
-      { name: "M13", kind: "glob", line: "The great globular cluster in Hercules; the 1974 Arecibo message was aimed at it" },
+      { name: "47 Tucanae", kind: "glob", line: "A bright globular cluster visible to the naked eye beside the Small Magellanic Cloud" },
+      { name: "M13", kind: "glob", line: "The 1974 Arecibo message was aimed at this great globular cluster in Hercules" },
     ]],
   ];
   async function findPlace(p: Place): Promise<Rec | null> {
