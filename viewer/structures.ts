@@ -91,10 +91,18 @@ type Item = {
 
 // viewer/localgroup.json: a galaxy's centre and three semi-axes (pc), distance and size (pc: a disc's radius, else the
 // half-light radius along its major axis), absolute V magnitude, stars' mass (millions of Suns), whether the atlas draws
-// its stars at its distance
-type Galaxy = { name: string; also: string; type: string; c: V3; axes: V3[]; d: number; size: number; disc: boolean;
+// its stars at its distance, and the galaxy it orbits (MW, M31 or none)
+type Galaxy = { name: string; also: string; type: string; host: "MW" | "M31" | ""; c: V3; axes: V3[]; bulge: V3[] | null; d: number; size: number; disc: boolean;
   rh: number | null; mv: number | null; mass: number | null; famous: boolean; placed: boolean; ref: string };
 type LocalGroup = { source: string; galaxies: Galaxy[] };
+// Bland-Hawthorn & Gerhard 2016 (ARA&A 54, 529): a stellar disc about 15 kpc in radius, a bulge and bar about 2 kpc
+// across the plane, and some 50 billion Suns of stars. It fades in from MW_FAR[0] parsecs from the centre, where the
+// camera has left the stars' own light behind, and is whole by MW_FAR[1]
+const MW: Galaxy = { name: "Milky Way", also: "the Galaxy", type: "Barred spiral galaxy", host: "", c: [R0, 0, -ZSUN],
+  axes: [[15000, 0, 0], [0, 15000, 0], [0, 0, 1500]], bulge: [[2000, 0, 0], [0, 2000, 0], [0, 0, 1400]], d: R0, size: 15000,
+  disc: true, rh: null, mv: null, mass: 50000, famous: true, placed: false,
+  ref: "Bland-Hawthorn & Gerhard 2016 (ARA&A 54, 529), rough sizes" };
+const MW_FAR = [60000, 150000];
 
 type Data = {
   star_count: number;
@@ -314,6 +322,9 @@ export function createStructures(ctx: Ctx) {
     // the Milky Way's neighbours (viewer/localgroup.py): discs and ellipsoids at their real place, size and angle
     for (const g of (LOCAL_GROUP as unknown as LocalGroup).galaxies)
       items.push({ id: id++, kind: "gal", name: g.name, also: g.also, c: g.c, axes: g.axes, famous: g.famous, extra: { g } });
+    // the Milky Way as the others are drawn, for when the camera is far enough out that its stars are a few pixels
+    // (smoke test 2026-12-26): a thick disc and a bulge of rough size, in the plane the map draws (see MW_FAR)
+    items.push({ id: id++, kind: "gal", name: "Milky Way", also: "the Galaxy", c: [R0, 0, -ZSUN], axes: MW.axes, famous: true, extra: { g: MW } });
     // the galactic centre: a point, labelled and searchable
     items.push({ id: id++, kind: "arms", name: "Galactic centre", also: "Sagittarius A*", c: [R0, 0, -ZSUN], famous: true, extra: { centre: true } });
     // the bar, Wegg et al. 2015: half-length 5 kpc at about 30 degrees to the Sun-centre line, near end at positive longitude
@@ -411,13 +422,16 @@ export function createStructures(ctx: Ctx) {
       source = "Pelgrims et al. 2020, from the Lallement et al. 2019 dust map, CC0";
     } else if (it.kind === "gal") {
       const g: Galaxy = it.extra!.g;
-      facts.push(["Distance", ly(g.d)], g.disc ? ["Across", ly(2 * g.size)] : g.rh ? ["Half of light within", ly(g.rh)] : ["Across", ly(2 * g.size)]);
+      facts.push(["Distance", ly(g.d)]);
+      if (g.host) facts.push(["Orbits", g.host === "M31" ? "Andromeda" : "the Milky Way"]);
+      facts.push(g.disc ? ["Across", ly(2 * g.size)] : g.rh ? ["Half of light within", ly(g.rh)] : ["Across", ly(2 * g.size)]);
       if (g.mv !== null) facts.push(["Brightness at 10 pc", `V ${g.mv.toFixed(1)}`]);
       if (g.mass) facts.push(["Star mass", g.mass >= 1000 ? `${sig2(g.mass / 1000)} billion times the Sun` : g.mass >= 1 ? `${sig2(g.mass)} million times the Sun` : `${Math.round(g.mass * 1e6).toLocaleString("en")} times the Sun`]);
-      how = g.disc ? "A disc at the measured tilt and angle, out to where the light fades into the night sky."
+      how = g === MW ? "Seen from far out, the stars are too small and faint to show the shape, so a disc and a bulge of rough size stand in for them. The distance is to the centre."
+        : g.disc ? "A thick disc at the measured tilt and angle, out to where the light fades into the night sky." + (g.bulge ? " The bulge is drawn out to twice the radius that holds half of the bulge light." : "")
         : g.name === "Small Magellanic Cloud" ? "An ellipsoid stretched along the line of sight, as the stars are."
-        : "The ellipse holds half the light, at the measured shape and angle on the sky. The depth equals the width.";
-      if (g.placed) how += " The map draws the stars Gaia measured in it at the distance of the galaxy.";
+        : "The ellipsoid holds half the light, at the measured shape and angle on the sky. Nothing measures the depth, so it lies between the length and the width.";
+      if (g === MW) { /* nothing to add */ } else if (g.placed) how += " The map draws the stars Gaia measured in it at the distance of the galaxy.";
       else if (g.d > 270000) how += " It lies beyond the stars on the map, so only the shape is shown.";
       source = g.ref;
     } else if (it.kind === "bh") {
@@ -732,21 +746,48 @@ export function createStructures(ctx: Ctx) {
     }
 
     // ----- nearby galaxies: a soft glow in their shape, an outline, a name -----
+    // A galaxy is a volume: its glow is shells of its ellipsoid, each the screen ellipse of the ellipsoid at a smaller
+    // scale, stacked so the light gathers to the middle as a real one's does, and right from any side. A disc's inner
+    // shells keep more of their thickness, so its middle swells; a bulge is one more set of shells. Close up, rings
+    // through the axes show which way it lies as the camera goes round
+    const SHELLS = [[1, 0.45], [0.72, 0.3], [0.46, 0.3], [0.24, 0.35]];
+    const shells = (c: V3, axes: V3[], disc: boolean, alpha: number) => {
+      for (const [k, w] of SHELLS) {
+        const e = ellipse(c, disc ? [mul3(axes[0], k), mul3(axes[1], k), mul3(axes[2], Math.sqrt(k))] : axes.map((a) => mul3(a, k)));
+        if (e && e.rx >= 1.2) mid.push({ t: "ellipse", x: e.x, y: e.y, rx: e.rx, ry: Math.max(e.ry, 1), ang: e.ang, fill: G_GRAD.gal, alpha: alpha * w });
+      }
+    };
+    const mwFar = clamp01((len3(sub3(cam, MW.c)) - MW_FAR[0]) / (MW_FAR[1] - MW_FAR[0]));
     if (on.gal) for (const it of items) if (it.kind === "gal") {
-      const F = focus(it);
+      const F = focus(it), g: Galaxy = it.extra!.g;
+      const fade = g === MW ? mwFar : 1;
+      if (fade <= 0) continue;
       if (insideEll(it.c, it.axes!)) continue;   // inside one, its stars are all round: no shape, no name
       const e = ellipse(it.c, it.axes!); if (!e || offscreen(e.x, e.y, e.rx)) continue;
-      const big = e.rx, g: Galaxy = it.extra!.g;
+      const big = e.rx;
       // a glow that fades as it fills the view, so it never washes out the stars drawn in it
-      const glow = (F ? 1 : 0.7) * Math.min(1, 300 / Math.max(big, 1)) * (g.disc || g.size > 1000 ? 0.9 : 0.6);
-      if (big >= 1.5) mid.push({ t: "ellipse", x: e.x, y: e.y, rx: big, ry: Math.max(e.ry, 1), ang: e.ang, fill: G_GRAD.gal, alpha: glow });
-      if (zones === "A" || F) {
-        if (big >= 3) mid.push({ t: "ellipse", x: e.x, y: e.y, rx: big, ry: Math.max(e.ry, 1), ang: e.ang, stroke: `rgba(${COL.gal},${F ? 0.8 : 0.35})`, width: 0.8 });
-        else front.push({ t: "circle", x: e.x, y: e.y, r: 1.6, fill: `rgba(${COL.gal},${F ? 1 : 0.7})` });
+      const glow = fade * (F ? 1 : 0.7) * Math.min(1, 300 / Math.max(big, 1)) * (g.disc || g.size > 1000 ? 1.8 : 1.2) * (g.placed ? 0.5 : 1);   // where its stars are drawn, they carry most of the light
+      if (big >= 1.5) {
+        shells(it.c, it.axes!, g.disc, glow);
+        if (g.bulge) shells(it.c, g.bulge, false, glow * 1.2);
       }
-      labels.push({ it, x: e.x, y: e.y + Math.max(e.ry, 4) + 12, prio: (it.famous ? 60 : 22) + Math.min(big, 40) * 0.3, anchor: "middle", size: 11, alpha: 1,
-        caps: zones === "B", px: Math.max(big, it.famous ? 40 : 12) });
-      hits.push({ it, x: e.x, y: e.y, r: Math.max(8, Math.min(big, 60)) });
+      if (zones === "A" || F) {
+        const line = (op: number) => `rgba(${COL.gal},${((F ? 0.8 : 0.35) * op * fade).toFixed(3)})`;
+        if (big >= 3) mid.push({ t: "ellipse", x: e.x, y: e.y, rx: big, ry: Math.max(e.ry, 1), ang: e.ang, stroke: line(1), width: 0.8 });
+        else front.push({ t: "circle", x: e.x, y: e.y, r: 1.6, fill: `rgba(${COL.gal},${(F ? 1 : 0.7) * fade})` });
+        if (big >= 40) {
+          // a disc: its plane at half and at the full radius; else the ellipsoid's three great rings
+          const [a, b, c] = it.axes!, op = clamp01((big - 40) / 60) * 0.6;
+          const rings = g.disc ? [ring(it.c, mul3(a, 0.5), mul3(b, 0.5)), ring(it.c, a, b)] : [ring(it.c, a, b), ring(it.c, a, c), ring(it.c, b, c)];
+          mid.push({ t: "path", d: rings.map(poly).join(""), stroke: line(op), width: 0.7, dash: [2, 4] });
+        }
+      }
+      // Andromeda's thirty-odd dwarfs crowd round it from afar: each is named once it is a few pixels across, and
+      // gives way to the Milky Way's
+      const sat = g.host === "M31" && !it.famous;
+      if (!sat || big >= 5 || F) labels.push({ it, x: e.x, y: e.y + Math.max(e.ry, 4) + 12, prio: (it.famous ? 60 : sat ? 12 : 22) + Math.min(big, 40) * 0.3,
+        anchor: "middle", size: 11, alpha: fade, caps: zones === "B", px: Math.max(big, it.famous ? 40 : 12) });
+      if (fade > 0.5) hits.push({ it, x: e.x, y: e.y, r: Math.max(8, Math.min(big, 60)) });
     }
 
     // ----- clouds: label only -----

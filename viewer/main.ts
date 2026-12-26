@@ -774,15 +774,16 @@ function qFromRel(rel: number) {
 const STEPS = [1, 2, 5, 10, Infinity];
 // the Neighbourhood view (1.1): where the camera goes and what it looks at, in parsecs from the Sun
 const NEAR_FROM: V3 = [1221, -662, 576], NEAR_AT: V3 = [-250, 150, -40];
-// the Galactic neighbourhood view (smoke test 2026-12-26, Full only): 1.4 million light-years from the Sun, on the far
-// side of the Milky Way from Andromeda and a little off the line, so the disc, the Magellanic Clouds and the dwarf
-// galaxies out to Leo I fill the view, with Andromeda and Triangulum small behind them
+// the Local Group view (smoke test 2026-12-26, Full only; the owner's name, was Galactic neighbourhood): 1.4 million
+// light-years from the Sun, on the far side of the Milky Way from Andromeda and a little off the line, so the disc, the
+// Magellanic Clouds and the dwarf galaxies out to Leo I fill the view, with Andromeda and Triangulum small behind them
 const GROUP_FROM: V3 = [304416, -143018, 261046], GROUP_AT: V3 = [-38083, 74760, -34566];
-// how far out the camera may go, in parsecs: 4,000,000 light-years from the Sun, past Andromeda (2.6 million) and
-// Triangulum (2.6 million), so the Milky Way's neighbours can be flown to and the Local Group seen whole (smoke test
-// 2026-12-26). It was 1,000,000 (past Leo I, the farthest galaxy the trees draw), before that 200,000. The Galaxy, Top
-// and Side views sit at 50,000 light-years, well inside it
-const MAX_FROM_SUN = 4000000 / PC_IN_LY;
+// how far out the camera may go, in parsecs: 5,000,000 light-years from the Sun, past Andromeda (2.6 million),
+// Triangulum (2.6 million) and Andromeda XVIII (4.4 million, the farthest of Andromeda's satellites), so the Milky
+// Way's neighbours can be flown to and the Local Group seen whole (smoke test 2026-12-26). It was 4,000,000 before
+// Andromeda's satellites, 1,000,000 (past Leo I, the farthest galaxy the trees draw), before that 200,000. The Galaxy,
+// Top and Side views sit at 50,000 light-years, well inside it
+const MAX_FROM_SUN = 5000000 / PC_IN_LY;
 
 async function main() {
   const canvas = document.getElementById("gpu") as HTMLCanvasElement;
@@ -1944,7 +1945,7 @@ async function main() {
     notes: { measured: `Measured ${NOTE.measured}`, full: `Full ${NOTE.full}` },
     pick: pickAtlas,
   });
-  // the Galactic neighbourhood view is Full's alone (the owner, 2026-12-26)
+  // the Local Group view is Full's alone (the owner, 2026-12-26)
   function showGroupView() { document.querySelector("#views button[data-view=group]")?.classList.toggle("hidden", atlasNow !== "full"); }
   showGroupView();
   function pickAtlas(a: Atlas) {
@@ -3111,7 +3112,7 @@ async function main() {
     const rows: [string, string][] = touch
       ? [["One finger", "Turn"], ["Pinch", "Move forward or back"], ["Two fingers", "Slide"], ["Tap", "Pick a star"], ["Double-tap", "Fly to it"], ["Light, Measured, Full", "Choose stars below the count. The map remembers the choice"]]
       : [["Drag", "Look around or orbit the selected star"], ["Wheel", "Move towards the selected star"], [k("W", "A", "S", "D"), "Fly (hold Shift to go faster)"],
-        [k("Q", "E"), "Down and up"], ["Click", "Pick a star"], ["Double-click", "Fly to it"], [k("1") + " to " + k("6"), "Switch views"],
+        [k("Q", "E"), "Down and up"], ["Click", "Pick a star"], ["Double-click", "Fly to it"], [k("1") + " to " + k("6"), "Switch views"], [k("7"), "Local Group view, in Full"],
         [k("/"), "Search"], [k("Esc"), "Close panel or clear selection"], ["Light, Measured, Full", "Choose stars below the count. The map remembers the choice"]];
     ctlEl.innerHTML = `<button class="x" title="Close">×</button><h4>Controls</h4>` +
       `<dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>` +
@@ -3165,6 +3166,15 @@ async function main() {
       { name: "Omega Centauri", kind: "glob", line: "The most massive globular cluster in the Milky Way, about 3.6 million times the mass of the Sun" },
       { name: "47 Tucanae", kind: "glob", line: "A bright globular cluster visible to the naked eye beside the Small Magellanic Cloud" },
       { name: "M13", kind: "glob", line: "The 1974 Arecibo message was aimed at this great globular cluster in Hercules" },
+      { name: "M4", kind: "glob", line: "One of the nearest globular clusters, about 6,000 light-years away, just beside Antares in the sky" },
+    ]],
+    ["Nearby galaxies", [
+      { name: "Sagittarius Dwarf", kind: "gal", line: "The Milky Way is tearing this galaxy apart, 86,000 light-years away. The globular cluster M54 sits at the heart" },
+      { name: "Large Magellanic Cloud", kind: "gal", line: "The largest galaxy orbiting the Milky Way, 160,000 light-years away" },
+      { name: "Small Magellanic Cloud", kind: "gal", line: "The smaller partner of the Large Cloud, 200,000 light-years away. The pull between the two has stretched it along the line of sight" },
+      { name: "Fornax Dwarf", kind: "gal", line: "A dwarf galaxy 480,000 light-years away with six globular clusters" },
+      { name: "Leo I", kind: "gal", line: "One of the farthest companions of the Milky Way, 830,000 light-years away, just north of Regulus in the sky" },
+      { name: "Andromeda Galaxy", kind: "gal", line: "The nearest large spiral, 2.6 million light-years away, with more than 30 dwarf galaxies around it" },
     ]],
   ];
   async function findPlace(p: Place): Promise<Rec | null> {

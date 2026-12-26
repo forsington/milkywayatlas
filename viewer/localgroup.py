@@ -1,13 +1,15 @@
-"""The Milky Way's neighbours, as structures (smoke test 2026-12-26): its satellite galaxies, Andromeda, Triangulum and
-Andromeda's two bright companions, each a rough shape at its real place, size and angle.
+"""The Milky Way's neighbours, as structures (smoke test 2026-12-26): its satellite galaxies, Andromeda and its
+satellites, and Triangulum, each a rough shape at its real place, size and angle.
 
 Run from pipeline/:  uv run ../viewer/localgroup.py [members.json]    (writes viewer/localgroup.json, bundled by Vite)
 
 Where each comes from:
   - McConnachie 2012 (AJ 144, 4; VizieR J/AJ/144/4), the catalogue of the Local Group: every galaxy of its Milky Way
     subgroup that has a half-light radius (Canis Major, which may be no galaxy at all, and Bootes III, which has none,
-    are left out), and Andromeda, M32, NGC 205 (M110) and Triangulum. Position, distance, half-light radius along the
-    major axis, ellipticity, position angle, absolute V magnitude, stellar mass, type.
+    are left out), and every galaxy of its Andromeda subgroup: Andromeda, its satellites (M32, NGC 205, NGC 147,
+    NGC 185, IC 10, LGS 3 and the Andromedas it lists up to XXIX; XXX was found later), Andromeda XVIII and XXVIII,
+    which it files with the rest of the Local Group but which lie round Andromeda, and Triangulum. Position, distance,
+    half-light radius along the major axis, ellipticity, position angle, absolute V magnitude, stellar mass, type.
   - pipeline/clusters.py's GALAXIES: for a galaxy whose stars the atlas moves to its distance, its centre and distance
     from there, so the shape sits on its stars; and the four found since 2012 (Crater II, Antlia II, Reticulum II,
     Tucana II), drawn round: their half-light radius from there, no shape.
@@ -15,9 +17,11 @@ Where each comes from:
     whose half-light radius says little about how they look.
 
 A dwarf is an ellipsoid: on the sky its half-light ellipse (semi-major axis the half-light radius, at its position
-angle; semi-minor that times 1 - ellipticity), and along the line of sight as deep as it is wide. A disc is a flat
-ellipsoid: radius R across its line of nodes on the sky, tilted by its inclination about that line, the near side as
-given, THICK thick. Axes are in Sun-centred galactic parsecs, the atlas's frame.
+angle; semi-minor that times 1 - ellipticity), and along the line of sight the middle of the two, their geometric mean
+(nothing measures a dwarf's depth; the owner asked for 3D shapes, smoke test 2026-12-26). A disc is a thick one: radius
+R across its line of nodes on the sky, tilted by its inclination about that line, the near side as given, and
+DISC_H times R either side of its plane. A disc with a measured bulge has it too, a smaller, rounder ellipsoid in the
+same plane. Axes are in Sun-centred galactic parsecs, the atlas's frame.
 """
 import json
 import pathlib
@@ -42,14 +46,18 @@ NAMES = {
     "Sculptor": "Sculptor Dwarf", "Sextans (I)": "Sextans Dwarf", "Ursa Major (I)": "Ursa Major I", "Carina": "Carina Dwarf",
     "Hercules": "Hercules Dwarf", "Fornax": "Fornax Dwarf", "Canes Venatici (I)": "Canes Venatici I",
     "Andromeda": "Andromeda Galaxy", "Triangulum": "Triangulum Galaxy", "NGC 205": "M110",
+    "LGS 3 (Local Group Suspect 3)": "LGS 3",
 }
 ALSO = {"Andromeda Galaxy": "M31", "Triangulum Galaxy": "M33", "M110": "NGC 205", "M32": "NGC 221",
-        "Large Magellanic Cloud": "LMC", "Small Magellanic Cloud": "SMC", "Sagittarius Dwarf": "Sgr dSph"}
+        "Large Magellanic Cloud": "LMC", "Small Magellanic Cloud": "SMC", "Sagittarius Dwarf": "Sgr dSph",
+        "LGS 3": "Pisces Dwarf", "NGC 147": "Caldwell 17", "NGC 185": "Caldwell 18", "IC 10": "Caldwell 51"}
 SKIP = {"The Galaxy", "Canis Major", "Bootes III"}
-OTHERS = {"Andromeda", "M32", "NGC 205", "Triangulum"}
+# Andromeda's satellites the catalogue files under the rest of the Local Group: Andromeda XVIII, behind Andromeda,
+# and XXVIII, far from it on the sky
+OTHERS = {"Andromeda XVIII", "Andromeda XXVIII"}
 TYPES = {"dSph": "Dwarf spheroidal galaxy", "dSph?": "Dwarf spheroidal galaxy", "Irr": "Irregular galaxy",
          "dIrr": "Dwarf irregular galaxy", "Sb": "Spiral galaxy", "Sc": "Spiral galaxy", "cE": "Compact elliptical galaxy",
-         "dE/dSph": "Dwarf elliptical galaxy"}
+         "dE/dSph": "Dwarf elliptical galaxy", "dIrr/dSph": "Dwarf irregular galaxy"}
 FAMOUS = {"Large Magellanic Cloud", "Small Magellanic Cloud", "Andromeda Galaxy", "Triangulum Galaxy", "Sagittarius Dwarf"}
 
 # The galaxies whose stars the 1.4 build draws at their distance (its members.json, 2026-12-26: purity 0.8 or more, and
@@ -59,7 +67,7 @@ PLACED = {"Large Magellanic Cloud", "Small Magellanic Cloud", "Sagittarius Dwarf
 
 # Discs and blobs: radius (kpc), inclination and position angle of the line of nodes (degrees, east of north), near side
 # +1 when the side past the line of nodes at PA + 90 is the far one; for the SMC an ellipsoid of three semi-axes instead
-THICK = 600.0
+DISC_H = 0.1      # half the thickness, as a share of the radius: a disc seen edge on is a tenth as thick as it is wide
 DISCS = {
     # van der Marel & Cioni 2001 (AJ 122, 1807): inclination 34.7, line of nodes 122.5, the north-east side nearer.
     # RC3's 25th-magnitude radius, 323 arcminutes
@@ -70,8 +78,9 @@ DISCS = {
                                    ref="Scowcroft et al. 2016 (ApJ 816, 49), depth along the line of sight"),
     # RC3's 25th-magnitude radius (95 arcminutes), Corbelli et al. 2010 (A&A 511, A89): inclination 77, angle 38,
     # the north-west side nearer
-    "Andromeda Galaxy": dict(r_arcmin=95.3, inc=77.0, pa=38.0, near=1,
-                             ref="Corbelli et al. 2010 (A&A 511, A89), tilt and angle; RC3, size"),
+    # its bulge: Courteau et al. 2011 (ApJ 739, 20), half its light within about 1 kpc; drawn out to twice that
+    "Andromeda Galaxy": dict(r_arcmin=95.3, inc=77.0, pa=38.0, near=1, bulge_kpc=(2.0, 1.4),
+                             ref="Corbelli et al. 2010 (A&A 511, A89), tilt and angle; RC3, size; Courteau et al. 2011 (ApJ 739, 20), bulge"),
     # RC3 (35 arcminutes), Corbelli & Schneider 1997 (ApJ 479, 244): inclination 56, angle 23
     "Triangulum Galaxy": dict(r_arcmin=35.4, inc=56.0, pa=23.0, near=1,
                               ref="Corbelli & Schneider 1997 (ApJ 479, 244), tilt and angle; RC3, size"),
@@ -90,6 +99,11 @@ def fetch_catalogue():
         except Exception as e:  # noqa: BLE001
             print("  ", host, e)
     raise SystemExit("VizieR unreachable for J/AJ/144/4")
+
+
+def also_of(name):
+    """Andromeda XIV is And XIV too."""
+    return "And " + name.split()[1] if name.startswith("Andromeda ") else ""
 
 
 def num(s):
@@ -129,12 +143,21 @@ def axes_of(ra, dec, d_pc, g, disc):
         r = disc["r_kpc"] * 1000 if "r_kpc" in disc else d_pc * np.radians(disc["r_arcmin"] / 60)
         second = np.cos(i) * p + disc["near"] * np.sin(i) * los      # the side at PA + 90 tilted away (near = 1)
         normal = np.cross(m, second)
-        return [m * r, second * r, normal * THICK / 2], r
+        return [m * r, second * r, normal * r * DISC_H], r
     rh = d_pc * np.radians(g["rh"] / 60)
     t = np.radians(g["pa"] or 0.0)
     m, p = np.cos(t) * north + np.sin(t) * east, -np.sin(t) * north + np.cos(t) * east
     b = rh * (1 - (g["ell"] or 0.0))
-    return [m * rh, p * b, los * b], rh
+    return [m * rh, p * b, los * np.sqrt(rh * b)], rh
+
+
+def bulge_of(axes, disc):
+    """A disc's bulge: across, in the disc's plane, and up, along its axis; None without one."""
+    if not disc or "bulge_kpc" not in disc:
+        return None
+    across, up = (1000 * x for x in disc["bulge_kpc"])
+    unit = [a / np.linalg.norm(a) for a in axes]
+    return [unit[0] * across, unit[1] * across, unit[2] * up]
 
 
 def main():
@@ -147,7 +170,7 @@ def main():
         placed = {n for n, v in gal.items() if v["purity"] >= clusters.PURITY_MIN or n in ("Large Magellanic Cloud", "Small Magellanic Cloud")}
     out = []
     for r in fetch_catalogue():
-        if r["Name"] in SKIP or not (r["SubG"] == "MW" or r["Name"] in OTHERS):
+        if r["Name"] in SKIP or not (r["SubG"] in ("MW", "M31") or r["Name"] in OTHERS):
             continue
         name = NAMES.get(r["Name"], r["Name"])
         g = dict(rh=num(r["R1"]), pa=num(r["PA"]), ell=num(r["Ell"]))
@@ -157,20 +180,22 @@ def main():
         ra, dec, d_pc = sexagesimal(r["RAJ2000"], True), sexagesimal(r["DEJ2000"], False), num(r["D"]) * 1000
         if name in ours:                                       # on its stars, as the atlas draws them
             ra, dec, d_pc = ours[name][1], ours[name][2], ours[name][3] * 1000
-        out.append(dict(name=name, mtype=r["MType"], ra=ra, dec=dec, d=d_pc, g=g, disc=disc, mv=num(r["VMag"]),
+        host = "" if name in ("Andromeda Galaxy", "Triangulum Galaxy") else "MW" if r["SubG"] == "MW" else "M31"
+        out.append(dict(name=name, host=host, mtype=r["MType"], ra=ra, dec=dec, d=d_pc, g=g, disc=disc, mv=num(r["VMag"]),
                         mass=num(r["Mass"]), ref=SOURCE + (f"; {disc['ref']}" if disc else "")))
     have = {o["name"] for o in out}
     for name, ra, dec, dkpc, _, rh, *_ in clusters.GALAXIES:
         if name not in have and rh:
-            out.append(dict(name=name, mtype="dSph", ra=ra, dec=dec, d=dkpc * 1000, g=dict(rh=rh, pa=None, ell=None), disc=None,
+            out.append(dict(name=name, host="MW", mtype="dSph", ra=ra, dec=dec, d=dkpc * 1000, g=dict(rh=rh, pa=None, ell=None), disc=None,
                             mv=None, mass=None, ref="pipeline/clusters.py (discovery papers since 2015), round: no shape given"))
     gals = []
     for o in sorted(out, key=lambda o: o["d"]):
         c = recipe.placement(o["ra"], o["dec"], o["d"])
         axes, size = axes_of(o["ra"], o["dec"], o["d"], o["g"], o["disc"])
         gals.append(dict(
-            name=o["name"], also=ALSO.get(o["name"], ""), type=TYPES.get(o["mtype"], "Galaxy"),
+            name=o["name"], also=ALSO.get(o["name"], also_of(o["name"])), type=TYPES.get(o["mtype"], "Galaxy"), host=o["host"],
             c=[round(float(v), 1) for v in c], axes=[[round(float(v), 1) for v in a] for a in axes],
+            bulge=[[round(float(v), 1) for v in a] for a in bulge] if (bulge := bulge_of(axes, o["disc"])) else None,
             d=round(o["d"]), size=round(float(size)), disc=bool(o["disc"]) and "axes_kpc" not in o["disc"],
             rh=round(float(o["d"] * np.radians(o["g"]["rh"] / 60))) if o["g"]["rh"] else None,
             mv=o["mv"], mass=o["mass"], famous=o["name"] in FAMOUS, placed=o["name"] in placed, ref=o["ref"]))

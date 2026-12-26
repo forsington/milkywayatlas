@@ -19,14 +19,20 @@
 // out as it does for Star type, whose dust it uses, so Star type's file comes too. The files come from
 // pipeline/value_maps.py, a byte a star, 0 for no value: with stars.bin /values/values.json, mh.bin and age.bin; with
 // the tiles the build's maps.json and each tile's side files, .m and .a, beside its .t.
+//
+// 1.4 (smoke test 2026-12-26): Height above the plane, the same kind of map with no file. Its pass works the place on the
+// scale out from the star's position, so it needs nothing beyond Star type's file (for a box on the chart) and runs on
+// stars.bin and the tiles alike. The plane is the one the atlas draws, ZSUN below the Sun; the scale is logarithmic either
+// side of it, so the thin disc, the thick disc and the halo each get a stretch of colour.
 
 import { dataUrl, local } from "./data";
 import { openBuild, perSlab, slotted, type Pool, type Slab } from "./tiles";
 type Chart = { nx: number; ny: number; c0: number; c1: number; m0: number; m1: number; d: Uint8Array; t: Uint8Array };
 type Box = [number, number, number, number];   // colour from, to; absolute V from, to
 type Info = { count: number; types: Record<string, number>; reddest: number; dimPerRed: number; chart: Chart };
-type Kind = "temp" | "type" | "mh" | "age";
+type Kind = "temp" | "type" | "mh" | "age" | "z";
 type ValKey = "mh" | "age";
+type Scaled = ValKey | "z";   // the maps on a scale: the two with files, and height, worked out in the shader
 type ValInfo = { count: number; scale: { kind: "linear" | "log"; lo: number; hi: number }; hist: number[]; cells: Uint8Array; median: number };
 type Vals = { count: number; chart: { d: Uint8Array }; mh: ValInfo; age: ValInfo };
 
@@ -54,6 +60,18 @@ const VALUES: Record<ValKey, { name: string; tip: string; unit: string; ticks: n
     stops: [[0.326, "#ffd23a"], [0.548, "#ff4f6a"], [0.72, "#d84dff"], [0.887, "#6a4dff"]],   // 0.5, 1.5, 3.5 and 8 Gyr
   },
 };
+// Height above the plane, in light-years: below it on the left. A logarithm either side of the plane, 100 light-years to
+// 100,000, so the thin disc (about 1,000 light-years thick), the thick disc and the halo each get a stretch. Neither end
+// is a colour Temperature, Star type or the other maps use for the same idea: cyan below, white in the plane, magenta above
+const LY = 3.26156, ZSUN = 20.8;
+const HEIGHT = {
+  name: "Height above the plane",
+  tip: "How far each star is above or below the plane of the Milky Way, which runs about 70 light-years below the Sun. Young stars keep close to the plane, old ones range farther, and stars of the halo are far from it either way.",
+  unit: "ly", h0: 100, hmax: 100000, ticks: [-10000, -1000, 0, 1000, 10000], sun: ZSUN * LY,
+  stops: [[0.251, "#2fd0ff"], [0.5, "#f4eef4"], [0.5, "#f4eef4"], [0.749, "#ff3ad8"]] as [number, string][],   // 3,000 light-years below, the plane, 3,000 above
+};
+const zPlace = (h: number) => Math.max(0, Math.min(1, 0.5 + 0.5 * Math.sign(h) * Math.log1p(Math.abs(h) / HEIGHT.h0) / Math.log1p(HEIGHT.hmax / HEIGHT.h0)));
+const zAt = (t: number) => Math.sign(t - 0.5) * HEIGHT.h0 * Math.expm1(Math.abs(2 * t - 1) * Math.log1p(HEIGHT.hmax / HEIGHT.h0));
 const place = (s: ValInfo["scale"], v: number) => Math.max(0, Math.min(1, s.kind === "log" ? Math.log(v / s.lo) / Math.log(s.hi / s.lo) : (v - s.lo) / (s.hi - s.lo)));
 const valueAt = (s: ValInfo["scale"], t: number) => s.kind === "log" ? s.lo * (s.hi / s.lo) ** t : s.lo + t * (s.hi - s.lo);
 const linear = (hex: string) => [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
@@ -145,8 +163,7 @@ fn valStar(j: u32, M: f32, ci: u32) -> ValStar {
 }
 `;
 // three sums per pixel: the light of stars with a value, that light times the place on the scale, and the light of the rest
-const VALUE_HOOKS = {
-  bindings: VSTAR + /* wgsl */`
+const VWRITE = /* wgsl */`
 var<private> valT: f32;
 var<private> valOn: bool;
 fn mapWrite(x: i32, y: i32, rgb: vec3f, salt: u32) -> bool {
@@ -160,7 +177,9 @@ fn mapWrite(x: i32, y: i32, rgb: vec3f, salt: u32) -> bool {
   } else { atomicAdd(&light[k + 2u], u); }
   return true;
 }
-`,
+`;
+const VALUE_HOOKS = {
+  bindings: VSTAR + VWRITE,
   star: /* wgsl */`
   let vs = valStar(i, M, ci);
   valT = vs.t; valOn = vs.on;
@@ -170,6 +189,28 @@ fn mapWrite(x: i32, y: i32, rgb: vec3f, salt: u32) -> bool {
   add: /* wgsl */`if (mapWrite(x, y, rgb, salt)) { return; }`,
 };
 const VALUE_PICK_HOOKS = { bindings: VSTAR, star: /* wgsl */`if (!valStar(i, M, (st.packed >> 16u) & 0xffu).on) { return 0.0; }` };
+// height: the place on the scale from the star's position, Sun-centred galactic parsecs (see HEIGHT)
+const ZSTAR = STAR + VSET + /* wgsl */`
+@group(0) @binding(10) var<uniform> valSet: ValSet;
+struct ValStar { has: bool, t: f32, on: bool };
+fn zStar(p: vec3f, typeOn: bool) -> ValStar {
+  let h = (p.z + ${ZSUN}) * ${LY};
+  let t = clamp(0.5 + 0.5 * sign(h) * log(1.0 + abs(h) / ${HEIGHT.h0}.0) / log(1.0 + ${HEIGHT.hmax}.0 / ${HEIGHT.h0}.0), 0.0, 1.0);
+  let inRange = valSet.range.z == 0.0 || (t >= valSet.range.x && t <= valSet.range.y);
+  return ValStar(true, t, inRange && typeOn);
+}
+`;
+const HEIGHT_HOOKS = {
+  bindings: ZSTAR + VWRITE,
+  star: /* wgsl */`
+  let vs = zStar(st.pos, mapStar(i, M, ci).on);
+  valT = vs.t; valOn = vs.on;
+  rgb = vec3f(select(valSet.rest, 1.0, vs.on));
+  fsun *= pow(10.0, 0.4 * valSet.even * clamp(M - valSet.pivot, -8.0, 14.0)) * valSet.gain * select(1.0, valSet.lift, vs.on && valSet.range.w > 0.0);
+`,
+  add: /* wgsl */`if (mapWrite(x, y, rgb, salt)) { return; }`,
+};
+const HEIGHT_PICK_HOOKS = { bindings: ZSTAR, star: /* wgsl */`if (!zStar(st.pos, mapStar(i, M, (st.packed >> 16u) & 0xffu).on).on) { return 0.0; }` };
 const TONE_VALUES = VSET + /* wgsl */`
 @group(0) @binding(1) var<storage, read> light: array<u32>;
 @group(0) @binding(2) var<uniform> valSet: ValSet;
@@ -292,6 +333,8 @@ export function createMaps(h: Host) {
   let kind: Kind = "temp", vals: Vals | null = null, range: [number, number] | null = null;
   const valBufs: Partial<Record<ValKey, GPUBuffer>> = {};
   const valOf = () => (kind === "mh" || kind === "age" ? kind : null);
+  const scaled = (): Scaled | null => valOf() ?? (kind === "z" ? "z" : null);
+  const ready = (k: Scaled) => k === "z" ? !!ofBuf : !!valBufs[k];
   let loading: number | null = null;                    // the share of star-types.bin that is in, while it downloads
   const tune = { even: 0.5, pivot: 2, rest: 0.03, reach: 7, region: 0.85, sharp: 6, gain: 3 };
   const vtune = { even: 0.5, pivot: 2, rest: 0.03, none: 0.35, reach: 7, region: 0.85, gain: 3 };
@@ -299,9 +342,11 @@ export function createMaps(h: Host) {
   // ---------- on the GPU ----------
   const setBuf = device.createBuffer({ label: "value maps", size: 128, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const valBuf = device.createBuffer({ label: "value maps", size: 128, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-  let valSplat: GPUComputePipeline | null = null, valTone: GPURenderPipeline | null = null;
-  let valBG: { key: ValKey; g: Groups } | null = null, valToneBG: GPUBindGroup | null = null, valAtlas: GPUBuffer | null = null;
-  let valPicks: { key: ValKey; ps: { pipe: GPUComputePipeline; bg: Groups }[] } | null = null;
+  let valTone: GPURenderPipeline | null = null;
+  const splats: Partial<Record<"val" | "z", GPUComputePipeline>> = {};
+  const splatOf = (k: Scaled) => k === "z" ? splats.z ??= compute(hooked(h.splat, HEIGHT_HOOKS)) : splats.val ??= compute(hooked(h.splat, VALUE_HOOKS));
+  let valBG: { key: Scaled; p: GPUComputePipeline; g: Groups } | null = null, valToneBG: GPUBindGroup | null = null, valAtlas: GPUBuffer | null = null;
+  let valPicks: { key: Scaled; ps: { pipe: GPUComputePipeline; bg: Groups }[] } | null = null;
   let ofBuf: GPUBuffer | null = null, light: GPUBuffer | null = null, atlasLight: GPUBuffer | null = null;
   let typeSplat: GPUComputePipeline | null = null, typeTone: GPURenderPipeline | null = null, boxSplat: GPUComputePipeline | null = null;
   // a pass's bind group, or with the tiles one a slab (#100)
@@ -318,9 +363,9 @@ export function createMaps(h: Host) {
     : group(p, { 0: frame, 1: h.stars, 2: to, 3: h.colours, 4: h.hues, 5: sprites, 6: ofBuf!, 7: setBuf });
   // the value maps read their own bytes and settings (stars.bin only)
   const EXT: Record<ValKey, string> = { mh: ".m", age: ".a" };   // the tiles' side files
-  const valGroup = (p: GPUComputePipeline, key: ValKey, to: GPUBuffer, frame = h.frame, sprites = h.sprites): Groups => h.pool
-    ? perSlab((s) => group(p, { 0: frame, 1: s.stars, 2: to, 3: h.colours, 4: h.hues, 5: sprites, 6: s.types!, 7: setBuf, 8: s.list, 9: s.side[EXT[key]], 10: valBuf }))
-    : group(p, { 0: frame, 1: h.stars, 2: to, 3: h.colours, 4: h.hues, 5: sprites, 6: ofBuf!, 7: setBuf, 9: valBufs[key]!, 10: valBuf });
+  const valGroup = (p: GPUComputePipeline, key: Scaled, to: GPUBuffer, frame = h.frame, sprites = h.sprites): Groups => h.pool
+    ? perSlab((s) => group(p, { 0: frame, 1: s.stars, 2: to, 3: h.colours, 4: h.hues, 5: sprites, 6: s.types!, 7: setBuf, 8: s.list, ...(key === "z" ? {} : { 9: s.side[EXT[key]] } as Record<number, GPUBuffer>), 10: valBuf }))
+    : group(p, { 0: frame, 1: h.stars, 2: to, 3: h.colours, 4: h.hues, 5: sprites, 6: ofBuf!, 7: setBuf, ...(key === "z" ? {} : { 9: valBufs[key]! } as Record<number, GPUBuffer>), 10: valBuf });
   // set a pass up; with the tiles, also dispatch it over the slabs
   const run = (cp: GPUComputePassEncoder, p: GPUComputePipeline, g: Groups) => {
     if (typeof g === "function") h.pool!.dispatch(cp, p, g);
@@ -344,12 +389,12 @@ export function createMaps(h: Host) {
   }
 
   function sendVal() {
-    const key = valOf();
+    const key = scaled();
     if (!key) return;
     const b = new ArrayBuffer(128), f = new Float32Array(b);
     f.set([range?.[0] ?? 0, range?.[1] ?? 1, range ? 1 : 0, range || box ? 1 : 0], 0);
     f.set([range || box ? 1.5 : 1, vtune.rest, vtune.even, vtune.pivot, vtune.reach, vtune.region, vtune.gain * Math.max(1, devicePixelRatio), vtune.none], 4);
-    VALUES[key].stops.forEach(([at, hex], i) => f.set([...linear(hex), at], 12 + i * 4));
+    (key === "z" ? HEIGHT : VALUES[key]).stops.forEach(([at, hex], i) => f.set([...linear(hex), at], 12 + i * 4));
     device.queue.writeBuffer(valBuf, 0, b);
   }
 
@@ -430,6 +475,7 @@ export function createMaps(h: Host) {
     if (k === "type" && !(await need())) return;
     // a value map needs Star type's file as well, for a box on the chart
     if ((k === "mh" || k === "age") && !((await need()) && (await needVal(k)))) return;
+    if (k === "z" && !(await need())) return;
     kind = k; on = k !== "temp"; range = null;
     if (k !== "type") only = null;
     box = null;
@@ -459,6 +505,7 @@ export function createMaps(h: Host) {
     const choice = el("div", "mchoice"); panel.append(choice);
     const kinds: [string, Kind, string][] = [["Temperature", "temp", ""], ["Star type", "type", ""]];
     if (vals) kinds.push([VALUES.mh.name, "mh", VALUES.mh.tip], [VALUES.age.name, "age", VALUES.age.tip]);
+    kinds.push([HEIGHT.name, "z", HEIGHT.tip]);
     for (const [name, k, tip] of kinds) {
       const b = click(el("button", "mrow" + (kind === k && !h.errorColours() ? " on" : "")), () => { void colourBy(k); });
       b.append(el("span", "radio"), el("span", "", name));
@@ -468,6 +515,7 @@ export function createMaps(h: Host) {
     }
     const vk = valOf();
     if (vk && vals) { panel.append(valueKey(vk, vals[vk]), chart(info.chart)); return; }
+    if (kind === "z") { panel.append(valueKey("z", null), chart(info.chart)); return; }
     if (on) {
       const list = el("div", "mtypes");
       TYPES.forEach((t, i) => {
@@ -504,7 +552,7 @@ export function createMaps(h: Host) {
         const vb = V ? V.cells[k] : 0, vt = (vb - 1) / 254;
         const lit = (box ? c >= box[0] && c <= box[1] && m >= box[2] && m <= box[3] : V ? true : only === null || q.t[k] === only)
           && (!V || !range || (vb > 0 && vt >= range[0] && vt <= range[1]));
-        img.data.set(V ? (vb ? vink!(vt) : [110, 110, 110]) : on ? inks[q.t[k]] : warm[x], k * 4);
+        img.data.set(V ? (vb ? vink!(vt) : [110, 110, 110]) : kind === "type" ? inks[q.t[k]] : warm[x], k * 4);
         img.data[k * 4 + 3] = dens[k] ? 255 * (0.3 + 0.7 * (dens[k] / 255) ** 1.3) * (lit ? 1 : 0.2) * (V && !vb ? 0.5 : 1) : 0;
       }
       cg.putImageData(img, 0, 0);
@@ -545,8 +593,8 @@ export function createMaps(h: Host) {
   }
 
   // ---------- a value map's key and chart (1.4 prototype) ----------
-  const inkOf = (key: ValKey) => {
-    const stops = VALUES[key].stops.map(([at, hex]) => [at, linear(hex)] as const);
+  const inkOf = (key: Scaled) => {
+    const stops = (key === "z" ? HEIGHT : VALUES[key]).stops.map(([at, hex]) => [at, linear(hex)] as const);
     return (t: number) => {
       let c = stops[0][1];
       for (let i = 1; i < stops.length; i++) if (t > stops[i - 1][0]) {
@@ -556,32 +604,34 @@ export function createMaps(h: Host) {
       const top = Math.max(...c); return c.map((v) => shown(v / top));
     };
   };
-  const tick = (key: ValKey, v: number) => key === "mh" ? (v > 0 ? `+${v}` : v < 0 ? `\u2212${-v}` : "0") : `${v}`;
+  const tick = (key: Scaled, v: number) => key === "mh" || key === "z" ? (v > 0 ? `+${v.toLocaleString("en-US")}` : v < 0 ? `\u2212${(-v).toLocaleString("en-US")}` : "0") : `${v}`;
   // the scale, low on the left: how many stars are at each place on it, in the map's colours; drag along it to single a stretch out
-  function valueKey(key: ValKey, I: ValInfo) {
-    const V = VALUES[key], ink = inkOf(key);
+  // height has no file, so no count at each place: only the scale
+  function valueKey(key: Scaled, I: ValInfo | null) {
+    const V = key === "z" ? HEIGHT : VALUES[key], ink = inkOf(key);
+    const at_ = (v: number) => I ? place(I.scale, v) : zPlace(v);
     const wrap = el("div", "mkey"), cv = document.createElement("canvas"), foot = el("div", "mfoot");
-    const w = 336, hh = 74, top = 6, bars = 40, strip = 52, labels = 70;
+    const w = 336, band = I ? 5 : 10, bars = I ? 40 : 14, top = 6, strip = top + bars + 6, labels = strip + 18, hh = labels + 4;
     cv.width = w * 2; cv.height = hh * 2;
     const g = cv.getContext("2d")!; g.scale(2, 2);
-    const max = Math.max(...I.hist), n = I.hist.length, bw = w / n;
+    const hist = I?.hist ?? [], max = Math.max(...hist), n = hist.length, bw = w / n;
     const draw = () => {
       g.clearRect(0, 0, w, hh);
-      I.hist.forEach((c, i) => {
+      hist.forEach((c, i) => {
         const t = (i + 0.5) / n, lit = !range || (t >= range[0] && t <= range[1]);
         const [r, gg, b] = ink(t); g.fillStyle = `rgba(${r},${gg},${b},${lit ? 1 : 0.22})`;
         const y = top + bars * (1 - c / max); g.fillRect(i * bw, y, Math.max(1, bw - 0.6), top + bars - y);
       });
-      for (let x = 0; x < w; x++) { const [r, gg, b] = ink((x + 0.5) / w); g.fillStyle = `rgb(${r},${gg},${b})`; g.fillRect(x, strip - 5, 1, 5); }
+      for (let x = 0; x < w; x++) { const [r, gg, b] = ink((x + 0.5) / w); g.fillStyle = `rgb(${r},${gg},${b})`; g.fillRect(x, strip - band, 1, band); }
       if (range) { g.strokeStyle = "#fff"; g.lineWidth = 1; g.strokeRect(range[0] * w + 0.5, top - 3, (range[1] - range[0]) * w - 1, strip - top + 3); }
       g.font = "11px Oxanium, sans-serif"; g.fillStyle = "#c8c8c8"; g.textBaseline = "alphabetic";
       V.ticks.forEach((v, i) => {
-        const x = place(I.scale, v) * w;
+        const x = at_(v) * w;
         g.fillRect(Math.round(x) - 0.5, strip + 1, 1, 4);
         g.textAlign = i === 0 && x < 8 ? "left" : i === V.ticks.length - 1 && x > w - 12 ? "right" : "center";
         g.fillText(i === V.ticks.length - 1 ? `${tick(key, v)} ${V.unit}` : tick(key, v), x, labels);
       });
-      const sx = place(I.scale, V.sun) * w;
+      const sx = at_(V.sun) * w;
       g.fillStyle = "rgba(255,255,255,0.75)"; g.fillRect(Math.round(sx) - 0.5, top + 4, 1, strip - top - 4);
       g.textAlign = "left"; g.fillText("Sun", sx + 4, top + 9);
     };
@@ -599,16 +649,23 @@ export function createMaps(h: Host) {
       from = null;
       singleRange(range && range[1] - range[0] >= 0.01 ? range : null);   // a click lets go of it
     };
-    cv.title = range ? `${fmt(key, I, range[0])} to ${fmt(key, I, range[1])} ${V.unit}` : `Median ${fmt(key, I, place(I.scale, I.median))} ${V.unit}`;
-    const none = el("div", "mnone"), sw = el("i");
-    none.append(sw, el("span", "", "No value, dimmed"), el("span", "mn", said(vals!.count - I.count)));
-    none.title = `${said(I.count)} of ${said(vals!.count)} stars have a ${V.name.toLowerCase()}`;
+    cv.title = range ? `${fmt(key, I, range[0])} to ${fmt(key, I, range[1])} ${V.unit}` : I ? `Median ${fmt(key, I, place(I.scale, I.median))} ${V.unit}` : "";
     if (range) foot.append(el("span", "", `${fmt(key, I, range[0])} to ${fmt(key, I, range[1])} ${V.unit}`), click(el("button", "", "Show every star"), () => singleRange(null)));
     else foot.append(el("span", "", "Drag on the scale to select a range"));
-    wrap.append(cv, foot, none);
+    wrap.append(cv, foot);
+    if (I) {
+      const none = el("div", "mnone"), sw = el("i");
+      none.append(sw, el("span", "", "No value, dimmed"), el("span", "mn", said(vals!.count - I.count)));
+      none.title = `${said(I.count)} of ${said(vals!.count)} stars have a ${V.name.toLowerCase()}`;
+      wrap.append(none);
+    }
     return wrap;
   }
-  const fmt = (key: ValKey, I: ValInfo, t: number) => {
+  const fmt = (key: Scaled, I: ValInfo | null, t: number) => {
+    if (!I) {
+      const v = zAt(t), a = Math.abs(v), r = a < 1000 ? Math.round(a / 10) * 10 : Math.round(a / 100) * 100;
+      return r === 0 ? "0" : (v > 0 ? "+" : "\u2212") + r.toLocaleString("en-US");
+    }
     const v = valueAt(I.scale, t);
     return key === "mh" ? (v >= 0 ? "+" : "\u2212") + Math.abs(v).toFixed(2) : v < 1 ? v.toFixed(2) : v.toFixed(1);
   };
@@ -643,9 +700,9 @@ export function createMaps(h: Host) {
     off() { on = false; kind = "temp"; only = null; range = null; changed(); },
     /** Before a frame's passes. atlas: the light buffer the atlas's own shaders use. */
     begin(enc: GPUCommandEncoder, w: number, hh: number, atlas: GPUBuffer) {
-      const vk = valOf();
-      if (vk && valBufs[vk]) {
-        valSplat ??= compute(hooked(h.splat, VALUE_HOOKS));
+      const vk = scaled();
+      if (vk && ready(vk)) {
+        const sp = splatOf(vk);
         if (!valTone) {
           const module = device.createShaderModule({ code: h.common + TONE_VALUES });
           valTone = device.createRenderPipeline({ layout: "auto", vertex: { module, entryPoint: "vs" },
@@ -658,7 +715,7 @@ export function createMaps(h: Host) {
             typeBG = toneBG = null;
           }
           valAtlas = atlas;
-          valBG = { key: vk, g: valGroup(valSplat, vk, light) }; valToneBG = group(valTone, { 0: h.frame, 1: light, 2: valBuf, 3: atlas });
+          valBG = { key: vk, p: sp, g: valGroup(sp, vk, light) }; valToneBG = group(valTone, { 0: h.frame, 1: light, 2: valBuf, 3: atlas });
         }
         enc.clearBuffer(light);
         return;
@@ -690,26 +747,27 @@ export function createMaps(h: Host) {
     },
     /** Set up the pass that adds up the stars' light. False: the atlas uses its own. */
     splat(cp: GPUComputePassEncoder) {
-      const vk = valOf();
-      if (vk) { if (!valBufs[vk] || !valBG) return false; run(cp, valSplat!, valBG.g); return true; }
+      const vk = scaled();
+      if (vk) { if (!ready(vk) || valBG?.key !== vk) return false; run(cp, valBG.p, valBG.g); return true; }
       if (!ofBuf || !(on || box)) return false;
       run(cp, on ? typeSplat! : boxSplat!, on ? typeBG! : boxBG!);
       return true;
     },
     tone(rp: GPURenderPassEncoder) {
-      if (valOf()) { if (!valToneBG) return false; rp.setPipeline(valTone!); rp.setBindGroup(0, valToneBG); rp.draw(3); return true; }
+      if (scaled()) { if (!valToneBG) return false; rp.setPipeline(valTone!); rp.setBindGroup(0, valToneBG); rp.draw(3); return true; }
       if (!ofBuf || !on) return false;
       rp.setPipeline(typeTone!); rp.setBindGroup(0, toneBG!); rp.draw(3);
       return true;
     },
     /** What the map shows now, as a word that changes when it does. */
-    shows: () => valOf() ? [kind, range, box, !!valBufs[valOf()!]].join() : !ofBuf || !(on || box) ? "" : [on, only, box, tune.reach].join(),
+    shows: () => scaled() ? [kind, range, box, ready(scaled()!)].join() : !ofBuf || !(on || box) ? "" : [on, only, box, tune.reach].join(),
     /** #76: the map for a picture of the sky all round, or null when the atlas's own shaders draw it. */
     round(enc: GPUCommandEncoder, to: { N: number; frame: GPUBuffer; light: GPUBuffer; sprites: GPUBuffer }) {
-      const vk = valOf();
+      const vk = scaled();
       if (vk) {
         // the value maps' own pass and tone, for the other frame
-        if (!valSplat || !valTone || !valBufs[vk]) return null;
+        const valSplat = splats[vk === "z" ? "z" : "val"];
+        if (!valSplat || !valTone || !ready(vk)) return null;
         if (side?.by !== valSplat || (side as any).key !== vk) {
           side?.light?.destroy();
           const light = device.createBuffer({ label: "value maps", size: to.N * to.N * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
@@ -739,14 +797,14 @@ export function createMaps(h: Host) {
     },
     /** With some stars singled out a click finds only those. */
     pick(cp: GPUComputePassEncoder, gx: number, gy: number) {
-      const vk = valOf();
+      const vk = scaled();
       if (vk) {
-        if (!(range || box) || !valBufs[vk] || !ofBuf) return false;
+        if (!(range || box) || !ready(vk) || !ofBuf) return false;
         if (valPicks?.key !== vk) {
-          const code = hooked(h.pick, VALUE_PICK_HOOKS);
+          const code = hooked(h.pick, vk === "z" ? HEIGHT_PICK_HOOKS : VALUE_PICK_HOOKS);
           valPicks = { key: vk, ps: ["best", "which"].map((e) => { const pipe = compute(code, e);
-            return { pipe, bg: h.pool ? perSlab((s) => group(pipe, { 0: h.frame, 1: s.stars, 2: h.pickAt, 3: h.pickOut, 6: s.types!, 7: setBuf, 8: s.list, 9: s.side[EXT[vk]], 10: valBuf }))
-              : group(pipe, { 0: h.frame, 1: h.stars, 2: h.pickAt, 3: h.pickOut, 6: ofBuf!, 7: setBuf, 9: valBufs[vk]!, 10: valBuf }) }; }) };
+            return { pipe, bg: h.pool ? perSlab((s) => group(pipe, { 0: h.frame, 1: s.stars, 2: h.pickAt, 3: h.pickOut, 6: s.types!, 7: setBuf, 8: s.list, ...(vk === "z" ? {} : { 9: s.side[EXT[vk]] } as Record<number, GPUBuffer>), 10: valBuf }))
+              : group(pipe, { 0: h.frame, 1: h.stars, 2: h.pickAt, 3: h.pickOut, 6: ofBuf!, 7: setBuf, ...(vk === "z" ? {} : { 9: valBufs[vk]! } as Record<number, GPUBuffer>), 10: valBuf }) }; }) };
         }
         for (const p of valPicks.ps) { run(cp, p.pipe, p.bg); if (!h.pool) cp.dispatchWorkgroups(gx, gy); }
         return true;
@@ -762,6 +820,6 @@ export function createMaps(h: Host) {
       return true;
     },
     // for headless checks
-    colourBy, single, singleRange, get state() { return { on, only, box, kind, range, ready: valOf() ? !!valBufs[valOf()!] : !!ofBuf }; },
+    colourBy, single, singleRange, get state() { return { on, only, box, kind, range, ready: scaled() ? ready(scaled()!) : !!ofBuf }; },
   };
 }
