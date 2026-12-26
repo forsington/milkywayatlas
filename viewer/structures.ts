@@ -543,7 +543,8 @@ export function createStructures(ctx: Ctx) {
     if (!picked) { infoEl.classList.add("hidden"); return; }
     infoEl.classList.remove("hidden");
     const canFly = picked.kind !== "const" && picked.kind !== "bubble";
-    infoEl.innerHTML = `<button class="x" title="Close (Esc)">×</button>${infoHtml(picked)}` + (canFly ? `<div class="btns"><button class="fly" title="Fly there (double-click)">${FLY}<span>Fly there</span></button></div>` : "");
+    // the head stays at the top as the panel scrolls, the close button in it (the owner, 2026-12-26)
+    infoEl.innerHTML = infoHtml(picked).replace('<div class="sh-head">', '<div class="sh-head"><button class="x" title="Close (Esc)">×</button>') + (canFly ? `<div class="btns"><button class="fly" title="Fly there (double-click)">${FLY}<span>Fly there</span></button></div>` : "");
     infoEl.querySelector<HTMLButtonElement>(".x")!.onclick = unpick;
     infoEl.querySelector<HTMLButtonElement>(".fly")?.addEventListener("click", fly);
   }

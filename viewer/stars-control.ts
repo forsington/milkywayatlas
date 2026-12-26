@@ -63,7 +63,8 @@ css(`
 #starsctl col.lab { width: 30%; }
 #starsctl th, #starsctl td { padding: 3px 3px; text-align: right; font-weight: 400; white-space: nowrap; }
 #starsctl th:first-child, #starsctl td:first-child { text-align: left; color: #9a9a9a; }
-#starsctl thead th { padding: 2px 2px 6px; }
+#starsctl thead th { padding: 2px 4px 6px; }
+#starsctl thead th:first-child { padding-left: 0; } #starsctl thead th:last-child { padding-right: 0; }
 #starsctl thead th button.pick { width: 100%; font: inherit; font-size: 12.5px; color: #ddd; background: none; border: 1px solid rgba(255,255,255,0.42); border-radius: 999px;
   padding: 4px 0 5px; cursor: pointer; }
 #starsctl thead th button.pick:hover { color: #fff; border-color: #fff; background: rgba(255,255,255,0.1); }

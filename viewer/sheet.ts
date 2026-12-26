@@ -434,8 +434,8 @@ export function createSheet(ctx: SheetCtx) {
 
   const row = (label: string, value: string, chart: string, t = "") => `<section class="sh-row"><div class="sh-v"${tip(t)}><span>${label}</span><b>${value}</b></div>${chart}</section>`;
   // the head: the name, and at its right the small card's fly-to button (#84)
-  const head = (col: string, title: string, sub: string) => `<button class="x" title="Close (Esc)">×</button>
-      <div class="sh-head"><span class="dot" style="background:${col}"></span><div><h2>${esc(title)}</h2>${sub}</div>${ctx.fly}</div>`;
+  // the head stays at the top as the sheet scrolls, the close button in it (the owner, 2026-12-26)
+  const head = (col: string, title: string, sub: string) => `<div class="sh-head"><span class="dot" style="background:${col}"></span><div><h2>${esc(title)}</h2>${sub}</div>${ctx.fly}<button class="x" title="Close (Esc)">×</button></div>`;
 
   function html(r: Rec) {
     const k = read(r), { f } = k;

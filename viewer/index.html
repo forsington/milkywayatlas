@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" sizes="any" href="./favicon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="A 3D map of the Milky Way: 1.11 billion stars, 111.7 million of them placed by parallax.">
+<meta name="description" content="A 3D map of the Milky Way: 1.11 billion stars.">
 <link rel="stylesheet" href="./font.css">
 <link rel="stylesheet" href="./landing.css">
 <script>
@@ -131,10 +131,16 @@
   #placesbtn { order: 2; } #mapsbtn { order: 3; } #meterbtn { order: 4; } #menubtn { order: 5; }
   #search .sico { position: absolute; left: 9px; top: 9px; color: var(--dim); pointer-events: none; }
   #search .sico .ico { width: 16px; height: 16px; }
+  /* the search sits between the dock's top edge and the line over the views: their borders are its top and bottom */
   #search input { width: 100%; box-sizing: border-box; height: 34px; padding: 0 10px 0 32px; font: inherit; font-size: 14px; color: var(--ink);
     background: none; border: 1px solid rgba(255,255,255,0.22); border-radius: 10px; outline: none; }
   #search input::placeholder { color: var(--dim); }
   #search input:focus { border-color: rgba(255,255,255,0.6); }
+  @media (min-width: 701px) {
+    #dock { padding-top: 0; row-gap: 0; }
+    #search input { height: 44px; border-width: 0 1px; border-radius: 0; }
+    #search .sico { top: 14px; }
+  }
   #search .list { position: absolute; bottom: 100%; left: 0; width: 280px; margin-bottom: 10px; padding: 4px; overflow-y: auto;
     max-height: calc(100dvh - var(--dock-h, 120px) - 40px);
     background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
@@ -330,7 +336,12 @@
 
   /* 1.1 star sheet (sheet.ts): the star next to the Sun, then one column, every chart the same width */
   #card.sheet { color: #d8d8d8; }
-  #card .sh-head { display: flex; gap: 10px; align-items: flex-start; padding-right: 28px; }
+  #card .sh-head { display: flex; gap: 10px; align-items: flex-start; }
+  /* the head of a sheet or a structure panel stays at the top as it scrolls, the close button in it */
+  #card.sheet .sh-head, #sinfo .sh-head { position: sticky; z-index: 2; background: #060606; }
+  #card.sheet .sh-head { top: -18px; margin: -18px -20px 0; padding: 18px 12px 10px 20px; }   /* top: less the padding */
+  #sinfo .sh-head { top: -14px; margin: -14px -16px 0; padding: 14px 8px 8px 16px; }
+  #card .sh-head > .x, #sinfo .sh-head > .x { position: static; order: 9; flex: none; margin-top: -4px; }
   #card .sh-head .dot { margin-top: 5px; }
   #card .sh-head h2 { color: #fff; line-height: 1.25; }
   #card .sh-sub { color: var(--dim); font-size: 12px; margin-top: 2px; }
@@ -389,7 +400,7 @@
 
   /* the structure panel: name, kind, the facts in one column, how it is drawn, the source */
   #sinfo { width: 300px; padding: 14px 16px; }
-  #sinfo .sh-head { display: flex; gap: 10px; align-items: flex-start; padding-right: 24px; }
+  #sinfo .sh-head { display: flex; gap: 10px; align-items: flex-start; }
   #sinfo .sh-head .dot { margin-top: 3px; }
   #sinfo h2 { margin: 0; font-size: 17px; font-weight: 600; color: #fff; line-height: 1.25; }
   #sinfo .sh-sub { color: var(--dim); font-size: 12px; margin-top: 2px; }
@@ -454,7 +465,7 @@
   <img class="sky" src="./landing.webp" alt="View towards the galactic centre using stars from the map" fetchpriority="high">
   <div class="door">
     <h1><img src="./logo.svg" alt="" width="56" height="56">Milky Way Atlas</h1>
-    <p class="what">A 3D map of the Milky Way: 1.11 billion stars, 111.7 million of them placed by parallax.</p>
+    <p class="what">A 3D map of the Milky Way: 1.11 billion stars.</p>
     <div class="act"></div>
   </div>
   <a class="credits" href="/credits.html">Credits</a>

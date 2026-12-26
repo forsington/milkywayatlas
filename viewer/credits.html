@@ -32,9 +32,19 @@
 </head>
 <body>
 <main>
-<nav><a href="/">Back to map</a></nav>
+<nav><a href="/" id="back">Back to map</a></nav>
+<script>
+  // come from the map: back to it as it was (the back/forward cache, or the view the map put in its address), never
+  // the landing page; come straight here: the landing page
+  try {
+    const from = document.referrer ? new URL(document.referrer) : null;
+    if (from && from.origin === location.origin && from.pathname === "/" && history.length > 1)
+      document.getElementById("back").addEventListener("click", (e) => { e.preventDefault(); history.back(); });
+  } catch { /* the plain link */ }
+</script>
 
 <h1>Credits</h1>
+<p><b>Source code:</b> <a href="https://github.com/forsington/milkywayatlas">github.com/forsington/milkywayatlas</a>, MIT licence.</p>
 <p class="lead">The list covers the catalogues and datasets,
   the authors and the terms. The MIT licence for the Milky Way Atlas covers only the code.
   Each dataset keeps a separate licence.</p>
