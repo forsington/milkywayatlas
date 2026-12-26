@@ -1174,6 +1174,27 @@ async function main() {
     const body = least > 0 && (!!so || hole !== null || !sp);
     return onScreen(at, canvas.clientWidth / Math.max(1, canvas.clientHeight), body ? 0.7 * least / d : 0) ? { at, d, least, body } : null;
   }
+  // Never through the selected star, whatever moved the camera since the last frame (the wheel, the keys, a flight, a
+  // drag): a move that ends nearer than 1.5 radii, where the wheel stops, is held there, and one that crosses the star's
+  // disc stops where it came within 1.5 radii. The keys at full speed went straight through one (owner's smoke test,
+  // 2026-12-26). Already nearer than that, the camera may only move away
+  let keptRel: null | { row: number; rel: V3 } = null;
+  function keepOut() {
+    const s = selected, R = s?.rec && Number.isFinite(s.pos[0]) ? radiusPc(s.rec) : NaN;
+    if (!s || !(R > 0)) { keptRel = null; return; }
+    const b = off(s.pos), a = keptRel?.row === s.row ? keptRel.rel : null, least = 1.5 * R;
+    if (a) {
+      const la = len3(a), lb = len3(b), dv = sub3(b, a), A = dot3(dv, dv);
+      const t = A > 0 ? Math.max(0, Math.min(1, -dot3(a, dv) / A)) : 0, close = len3(add3(a, mul3(dv, t)));
+      if (la < least * (1 - 1e-9)) { if (lb < la) placeCam(s.pos, lb > 0 ? mul3(b, la / lb) : a); }
+      else if (close < R) {
+        // where the way in first reaches 1.5 radii
+        const B = 2 * dot3(a, dv), C = la * la - least * least, h = (-B - Math.sqrt(Math.max(0, B * B - 4 * A * C))) / (2 * A);
+        placeCam(s.pos, add3(a, mul3(dv, Math.max(0, Math.min(1, h)))));
+      } else if (lb < least * (1 - 1e-9)) placeCam(s.pos, mul3(b, least / lb));
+    }
+    keptRel = { row: s.row, rel: off(s.pos) };
+  }
   // Round a point by an angle about the galaxy's north and an angle up: the camera turns by both, then goes to where the
   // point is as far right, up and ahead of it as before. So the point keeps its place on the screen, wherever that is.
   // Moving by the two angles and then turning by them is the same only for a point in the middle of the screen: off
@@ -1595,7 +1616,7 @@ async function main() {
       await pubReady;
       const r: Rec = row === SUN_ROW ? SUN_REC : selected?.row === row && selected.rec ? selected.rec : await (await fetch(`/api/card?row=${row}${ROWS}`)).json();
       if (r.error) throw new Error(r.error);
-      const s = drawnSize(r, T_of, r.sun ? 0 : facts(r).rel);
+      const s = drawnOf(r);
       // what the splat pass makes of its brightness and colour. A known size keeps the hand-over it was tuned with
       const plain = Math.sqrt(lumOf(r.abs_mag_v ?? 5)) * (5772 / T_of(r.colour_index ?? 0.8)) ** 2;
       return { pos: r.sun ? [0, 0, 0] : [r.x, r.y, r.z], R: s.R, T: s.T, seen: s.known ? 1 : s.R / plain };
@@ -1990,6 +2011,7 @@ async function main() {
         if (ahead) nearer(P, ahead);
       } else moveCam(mv);
     }
+    keepOut();
     // never farther than 200,000 light-years from the Sun (owner, 2026-12-20). Every way of moving (wheel, pinch, keys,
     // a drag round a star, a flight, a view) ends here before the frame is drawn, so the camera stops at the limit:
     // a step outward there comes back to the same place, and a step along it slides round the Sun
@@ -2574,9 +2596,13 @@ async function main() {
     flight = { t0: performance.now(), dur: 600, target, fromPos: [...cam.pos] as V3, toPos: [...cam.pos] as V3, fromLook, lookRel: add3(off(target), mul3(forward(), d < 0.05 ? d : Math.max(1, d))), fov0: cam.fov, fov1: cam.fov, move: false };
   }
   const RSUN_PC = 2.2546e-8;
+  // the size star.ts draws a star at. A star of a tree past v (#99) has no distance error to size it by: it is drawn at
+  // the size its brightness and colour suggest
+  function drawnOf(r: Rec) { return drawnSize(r, T_of, r.sun ? 0 : r.treeOnly ? Infinity : facts(r).rel); }
   function radiusPc(r: Rec): number {
-    // the size star.ts draws it at: every distance to a star goes by it
-    return r.sun ? RSUN_PC : r.distance_pc ? drawnSize(r, T_of, facts(r).rel).R * RSUN_PC : NaN;
+    // every distance to a star goes by it. A tree star's card has no distance_pc: it went without a size, so the wheel
+    // and the keys flew straight through it (owner's smoke test, 2026-12-26)
+    return r.sun ? RSUN_PC : !r.error && (r.distance_pc || r.treeOnly) ? drawnOf(r).R * RSUN_PC : NaN;
   }
   function approachSelected() {
     // G: fly in to 10 radii, where the disc fills about a tenth of the view
@@ -2642,7 +2668,9 @@ async function main() {
     if (!c) return { catalogue: "?", tree: name, error: `This ${name.toLowerCase()} star's card could not be read.` };
     const dist = Math.hypot(c.x, c.y, c.z);
     const member = await memberOf(c.x, c.y, c.z, c.near, c.far).catch(() => null);
-    return { treeOnly: true, tree: name, member, x: c.x, y: c.y, z: c.z, dist, abs_mag: (c.p & 0xffff) / 1000 - 15, colour_byte: (c.p >>> 16) & 255,
+    // abs_mag_v and colour_index as the splat pass reads them from the same record: the size it is drawn at up close
+    const M = (c.p & 0xffff) / 1000 - 15, ci = (c.p >>> 16) & 255;
+    return { treeOnly: true, tree: name, member, x: c.x, y: c.y, z: c.z, dist, abs_mag: M, colour_byte: ci, abs_mag_v: M, colour_index: ci / 255 * 5.6 - 0.6,
       source_id: c.id, hip: c.hip, range: c.near > 0 ? { near: c.near, d: dist, far: c.far, estimated: tree !== "v" } : null,
       ...(c.values ? { mh: c.values.mh, mh_from: c.values.mhFrom, age: c.values.age, age_lo: c.values.ageLo, age_hi: c.values.ageHi } : {}) };
   }
