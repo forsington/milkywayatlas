@@ -98,6 +98,7 @@ body.proto-ctl #count .ct-atlas { display: none; }
 /** One control for the slider and the three positions, take a, b or c, under the counts at the top right. */
 export function createCtl(variant: "a" | "b" | "c", env: CtlEnv) {
   const pill = document.querySelector<HTMLElement>("#count .ct-atlas"); if (pill) pill.style.display = "none";
+  const old = document.getElementById("certainty"); if (old) old.style.display = "none";   // the menu's slider: this one instead
   const box = document.createElement("div"); box.id = "pctl";
   document.getElementById("count")!.append(box);
   let pending: { a: Atlas; s: number } | null = null;
@@ -136,7 +137,7 @@ export function createCtl(variant: "a" | "b" | "c", env: CtlEnv) {
       const e = between(C.e, q0, q1);
       cols.push({ m, e, u, s0 }); peak = Math.max(peak, m + u + e);
     }
-    const hgt = (v: number) => v <= 0 ? 0 : Math.max(1.5, Math.log10(1 + v) / Math.log10(1 + peak) * Hh);
+    const hgt = (v: number) => v <= 0 ? 0 : Math.max(1.5, Math.pow(v / peak, 0.3) * Hh);
     cols.forEach((c, i) => {
       const x = i / n * W, w = W / n - 0.6, on = c.s0 < s;
       const mh = hgt(c.m + c.u), eh = hgt(c.m + c.u + c.e) - mh;
@@ -155,7 +156,7 @@ export function createCtl(variant: "a" | "b" | "c", env: CtlEnv) {
       <div class="row"><span>Distance sure within <b>${pctOf(s)}</b></span><span><b>${said(total(a, s))}</b></span></div>
       <div class="strip"><svg viewBox="0 -3 ${W} ${Hh + 10}" preserveAspectRatio="none">${bars}</svg><input type="range" min="0" max="100" step="0.5" value="${s}"></div>
       <div class="ends"><span>1%</span><span style="margin-left:52%">10%</span><span>any</span></div>
-      <div class="what">${drawnSentence(a, s)}${a !== "full" && s > 90 && kinds("full", s).estimated > 0 ? `<br><span class="dim">Full would add ${said(kinds("full", s).estimated)} placed by a model (outlined)</span>` : ""}</div>
+      <div class="what">${drawnSentence(a, s)}${a !== "full" && s > 90 && kinds("full", s).estimated > 0 ? `<br><span class="dim">Full would add ${said(kinds("full", s).estimated)} placed by a model (outlined)</span>` : a === "full" && s <= 90 ? `<br><span class="dim">Past 10%: ${said(kinds("full", 100).estimated)} placed by a model</span>` : ""}</div>
       <div class="row dim"><span>${env.cost[a]}</span></div>${askHtml()}`;
     void k;
     box.querySelectorAll<HTMLButtonElement>(".seg button").forEach((b) => b.onclick = () => go(b.dataset.a as Atlas, b.dataset.a === "light" ? Math.min(env.pos(), 100) : env.pos()));
