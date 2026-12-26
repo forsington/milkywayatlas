@@ -46,6 +46,9 @@ jobs:
       - name: Tile tests
         run: uv run test_tiles.py
         working-directory: pipeline
+      - name: Glow cell tests
+        run: uv run test_map_cells.py
+        working-directory: pipeline
       - name: Bailer-Jones fetch tests
         run: uv run test_fetch_bailer_jones_all.py
         working-directory: pipeline

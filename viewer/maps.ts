@@ -88,7 +88,7 @@ struct MapSet {
   mask: u32, boxOn: u32, reddest: f32, dimPerRed: f32,
   lift: f32, rest: f32, even: f32, pivot: f32,       // singled out: times this; the others: times this. Evening out: see star
   reach: f32, region: f32, sharp: f32, gain: f32,    // the pixels around: how far, how much; how clearly the largest share wins; all light times this
-  hues: array<vec4f, 4>,                             // luminance 1
+  hues: array<vec4f, 4>,                             // luminance 1; hues[0].w: the light maps carry the types' light
 };
 `;
 const STAR = SET + /* wgsl */`
@@ -195,6 +195,8 @@ const VALUE_HOOKS = {
 };
 const VALUE_PICK_HOOKS = { bindings: VSTAR, star: /* wgsl */`if (!valStar(i, M, (st.packed >> 16u) & 0xffu).on) { return 0.0; }` };
 // height: the place on the scale from a position, Sun-centred galactic parsecs (see HEIGHT); the light maps' cells use it too
+/** The size of the maps' table for the light maps, in vec4f (lightmap.ts MapGlow). */
+export const GLOW_ENTRIES = 528;
 export const HEIGHT_PLACE = /* wgsl */`
 fn heightPlace(p: vec3f) -> f32 {
   let h = (p.z + ${ZSUN}) * ${LY};
@@ -308,8 +310,13 @@ ${FINISH}
   let at = vec2i(pos.xy);
   let here = sums(at);
   let ka = (u32(at.y) * u32(frame.screen.x) + u32(at.x)) * 3u;
-  let maps = vec3f(f32(atlas[ka]), f32(atlas[ka + 1u]), f32(atlas[ka + 2u])) / 4096.0 * mapSet.gain;
-  let L = total(here);
+  var maps = vec3f(f32(atlas[ka]), f32(atlas[ka + 1u]), f32(atlas[ka + 2u])) / 4096.0 * mapSet.gain;
+  // the light maps' light by type (main sequence, subgiants, giants), when they carry it: it joins the stars' light,
+  // and the type with the largest share of both colours the pixel, so the glow and the stars do not mix to grey
+  var glow = vec4f(0.0);
+  if (mapSet.hues[0].w > 0.5) { glow = vec4f(maps, 0.0); maps = vec3f(0.0); }
+  let drawn = total(here);
+  let L = drawn + total(glow);
   let sum = L + lum(maps);
   if (L <= 0.0) { return finish(maps, 0.0, sum, log2(1.0 + 25.0 * sum) / log2(26.0)); }
   // the light around, each pixel counting about the same however bright, so one star does not speak for a region
@@ -322,7 +329,8 @@ ${FINISH}
   }
   near /= 24.0;
   let crowd = smoothstep(0.3, 0.8, total(near));
-  var share = mix(here / L, near / max(total(near), 1e-6), crowd * mapSet.region);
+  var share = mix(here / max(drawn, 1e-20), near / max(total(near), 1e-6), crowd * mapSet.region);
+  share = mix(share, glow / max(total(glow), 1e-20), total(glow) / L);
   share = pow(share, vec4f(mapSet.sharp));
   share /= total(share);
   var c = mapSet.hues[0].rgb * share.x + mapSet.hues[1].rgb * share.y + mapSet.hues[2].rgb * share.z + mapSet.hues[3].rgb * share.w;
@@ -411,6 +419,7 @@ export function createMaps(h: Host) {
     f[8] = singled() ? 1.5 * 10 ** (0.24 * Math.max(0, M - 4)) : 1;
     f.set([tune.rest, tune.even, tune.pivot, tune.reach, tune.region, tune.sharp, tune.gain * Math.max(1, devicePixelRatio)], 9);   // a star's light spreads thinner on a phone's finer pixels
     TYPES.forEach((t, i) => { const c = linear(t.colour), L = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; f.set(c.map((v) => v / L), 16 + i * 4); });
+    f[19] = glowing && kind === "type" ? 1 : 0;   // the light maps carry the types' light (sendGlow)
     device.queue.writeBuffer(setBuf, 0, b);
   }
 
@@ -420,7 +429,10 @@ export function createMaps(h: Host) {
   // colour, each with its stars' light (the chart's density times the light of its brightness, evened out as the stars'
   // is), type and mean place on the scale. The part singled out is drawn as the stars are, the rest dimmed and grey. Height has no chart: its table
   // runs along the scale, read at each cell's own height. Temperature with a box keeps the look's colours, dimmed.
-  const glowBuf = device.createBuffer({ label: "value maps", size: 256 * 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  // Star type, Metallicity and Age colour each cell by its own stars once they have come (lightmap.ts, by count of
+  // stars, pipeline/map_cells.py): the table's second part, by the cell's mean place and by type, with the box's share
+  // of each bin's light. Until a cell's stars come, it is coloured by bin as before.
+  const glowBuf = device.createBuffer({ label: "value maps", size: GLOW_ENTRIES * 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   let glowing = false;
   const lumOf = (c: number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   const unit = (c: number[]) => { const L = lumOf(c) || 1; return c.map((v) => v / L); };   // luminance 1
@@ -466,21 +478,24 @@ export function createMaps(h: Host) {
   function sendGlow() {
     const vk = scaled();
     glowing = !!h.pool && !!info && (vk ? ready(vk) && (vk === "z" || !!vals) : !!ofBuf && (on || box !== null));
+    // TONE_TYPES: the light maps carry the types' light (MapSet hues[0].w)
+    device.queue.writeBuffer(setBuf, 76, new Float32Array([glowing && kind === "type" ? 1 : 0]));
     if (!glowing) return;
-    const q = info!.chart, B = h.pool!.trees[0].index.bins, out = new Float32Array(256 * 4);
+    const q = info!.chart, B = h.pool!.trees[0].index.bins, out = new Float32Array(GLOW_ENTRIES * 4);
     const M = box ? Math.min(Math.max((box[2] + box[3]) / 2, 0), 14) : only === null ? 0 : TYPES[only].M;
     const lift = vk ? (range || box ? 1.5 : 1) : singled() ? 1.5 * 10 ** (0.24 * Math.max(0, M - 4)) : 1;
     const rest = vk ? vtune.rest : tune.rest, none = noneNow();
     const V = vk && vk !== "z" ? vals! : null, I = V ? V[vk as ValKey] : null;
     const n = V ? starsOf(V.chart.d, V.count) : starsOf(q.d, info!.count), stretch = I ? inStretch(I) : () => 1;
-    // per bin of colour index: [all, singled out, out, without a value, t times singled out, the types' light (4)]
-    const bins = Array.from({ length: B }, () => new Float64Array(9));
+    // per bin of colour index: [all, singled out, out, without a value, t times singled out, the types' light (4), in the box]
+    const bins = Array.from({ length: B }, () => new Float64Array(10));
     for (let y = 0, k = 0; y < q.ny; y++) for (let x = 0; x < q.nx; x++, k++) {
       if (!n[k]) continue;
       const c = q.c0 + (x + 0.5) / q.nx * (q.c1 - q.c0), m = q.m0 + (y + 0.5) / q.ny * (q.m1 - q.m0);
       const bin = Math.floor(Math.max(0, Math.min(255, (c + 0.6) / 5.6 * 255)) * B / 256), L = n[k] * 10 ** (-0.4 * m + 0.4 * tune.even * Math.max(-8, Math.min(14, m - tune.pivot))), s = bins[bin];
       const picked = (!box || (c >= box[0] && c <= box[1] && m >= box[2] && m <= box[3])) && (only === null || q.t[k] === only);
       s[0] += L;
+      if (!box || (c >= box[0] && c <= box[1] && m >= box[2] && m <= box[3])) s[9] += L;
       if (I) {
         const vb = I.cells[k];
         if (!vb) { s[3] += L; continue; }
@@ -505,13 +520,21 @@ export function createMaps(h: Host) {
         let c: number[];
         if (ramp) c = ramp(s[1] > 0 ? s[4] / s[1] : 0.5).map((v, j) => (v * s[1] * lift + white[j] * (s[2] * rest + s[3] * none)) / s[0]);
         else if (kind === "type") {
-          // the types' light as drawn, its colour by the largest share as the tone step picks it
-          const w = [5, 6, 7, 8].map((i) => s[i] * lift), W = w.reduce((a, v) => a + v, 0) || 1, sharp = w.map((v) => (v / W) ** tune.sharp), S = sharp.reduce((a, v) => a + v, 0) || 1;
-          const hue = unit(TYPES.reduce((a, t, i) => a.map((v, j) => v + linear(t.colour)[j] * sharp[i] / S), [0, 0, 0]));
-          c = hue.map((v) => v * W / s[0]);
+          // the types' light as drawn, as r, g, b: main sequence (and white dwarfs), subgiants, giants. TONE_TYPES colours
+          // it by the largest share around, as it does the stars
+          const w = [5, 6, 7, 8].map((i) => s[i] * lift);
+          c = [w[0] + w[3], w[1], w[2]].map((v) => v / s[0]);
         } else { out.set([0, 0, 0, (s[1] * lift + s[2] * rest) / s[0]], at * 4); return; }   // Temperature with a box: the look's colour, weighed
         out.set([...c, 0], at * 4);
       });
+    }
+    if (vk !== "z") {
+      // by the cells' own stars: the scale's colour at a cell's mean place and the share of its stars in the stretch
+      if (vk) { const ramp = rampOf(vk); for (let i = 0; i < 256; i++) out.set([...ramp(i / 255), stretch(i / 255)], (256 + i) * 4); }
+      bins.forEach((s, b) => out.set([s[0] > 0 ? s[9] / s[0] : 1, 0, 0, 0], (512 + b) * 4));
+      TYPES.forEach((t, i) => out.set([...unit(linear(t.colour)), only === null || only === i ? lift : rest], (520 + i) * 4));
+      out.set([lift, rest, none, vk === "age" ? 1 : 0], 524 * 4);
+      if (kind !== "temp") h.pool!.glowCells(vk === "mh" ? ".gm" : vk === "age" ? ".ga" : ".gt");
     }
     device.queue.writeBuffer(glowBuf, 0, out);
   }
@@ -888,7 +911,7 @@ export function createMaps(h: Host) {
       return true;
     },
     /** The light maps' colours while a map is on (lightmap.ts), or null: drawn neutral. */
-    glow: () => glowing ? { table: glowBuf, height: kind === "z" } : null,
+    glow: () => glowing ? { table: glowBuf, height: kind === "z", cells: kind === "type" ? "type" as const : valOf() ? "value" as const : null } : null,
     /** What the map shows now, as a word that changes when it does. */
     shows: () => scaled() ? [kind, range, box, ready(scaled()!)].join() : !ofBuf || !(on || box) ? "" : [on, only, box, tune.reach].join(),
     /** #76: the map for a picture of the sky all round, or null when the atlas's own shaders draw it. */
