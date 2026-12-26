@@ -206,10 +206,25 @@ export type Tree = { name: string; dir: string; index: Index };
 export const TREE_NAMES: Record<string, string> = { v: "Measured", e: "Estimated" };
 export type Build = { base: string; trees: Tree[]; types: boolean; todayStars: number | null };
 let build: Promise<Build> | null = null;
+let pointer: Promise<any> | null = null;
+/** tiles.json, read once: the build and how many stars each of its layers has. */
+const readPointer = () => pointer ??= fetch("/tiles.json", { cache: "no-cache" }).then((r) => {
+  if (!r.ok) throw new Error(`/tiles.json: HTTP ${r.status}`);
+  return r.json();
+});
+/** How many stars Measured and Full have, from tiles.json alone (the landing page, and Light, which reads no tiles);
+ *  null when there is no build to read. */
+export async function atlasCounts(): Promise<{ measured: number; full: number } | null> {
+  try {
+    const t = await readPointer(), layers = t.layers && typeof t.layers === "object" ? Object.values(t.layers) as { stars: number }[] : [];
+    const measured = Number(t.layers?.v?.stars ?? t.stars), full = layers.length ? layers.reduce((n, l) => n + Number(l.stars), 0) : measured;
+    return measured > 0 && full >= measured ? { measured, full } : null;
+  } catch { return null; }
+}
 /** The current build (tiles.json) and the index of every tree it names (trees, v alone when it names none). */
 export function openBuild(): Promise<Build> {
   return build ??= (async () => {
-    const t = await (await fetch("/tiles.json", { cache: "no-cache" })).json();
+    const t = await readPointer();
     if (!/^stars-[0-9a-f]{16}$/.test(t.build)) throw new Error("tiles.json names no build");
     const names: string[] = Array.isArray(t.trees) ? t.trees : ["v"];
     if (names[0] !== "v" || names.some((n) => !/^[a-z]$/.test(n))) throw new Error(`tiles.json names trees ${names.join(", ")}: the first must be v`);

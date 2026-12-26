@@ -9,7 +9,8 @@
 <link rel="icon" type="image/svg+xml" sizes="any" href="./favicon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="A map of 16.7 million measured stars, each placed by its own parallax.">
+<meta name="description" content="A map of 1.11 billion stars, 111.7 million of them placed by their own parallax.">
+<link rel="stylesheet" href="./font.css">
 <link rel="stylesheet" href="./landing.css">
 <style>
   /* 1.1 design (#38, take S3): black and white; colour only on what is drawn in space, each layer in its own colour.
@@ -451,7 +452,7 @@
   <img class="sky" src="./landing.webp" alt="The Milky Way toward the galactic centre, drawn from the atlas's own stars" fetchpriority="high">
   <div class="door">
     <h1><img src="./logo.svg" alt="" width="56" height="56">Milky Way Atlas</h1>
-    <p class="what">A map of 16.7 million measured stars, each placed by its own parallax.</p>
+    <p class="what">A map of 1.11 billion stars, 111.7 million of them placed by their own parallax.</p>
     <div class="act"></div>
   </div>
   <a class="credits" href="/credits.html">Credits</a>
@@ -527,11 +528,11 @@
 
   <section>
     <h3>Light, Measured and Full</h3>
-    <p>The switch under the star count picks the stars. Light, where the first visit starts, is today’s
+    <p>The switch under the star count picks the stars. Light, where the first visit starts, is
       <span class="n">16.7 million</span> stars, read once (255 MB). After that the atlas opens on the stars you picked last;
       if streaming fails on this device, it goes back to Light.</p>
-    <p>Measured streams <span class="n">111.7 million</span> stars from Gaia DR4, each placed by its own parallax, as you fly:
-      about 0.6 GB as it opens, then 0.1 to 0.2 GB a flight. Full adds <span class="n">983 million</span> Estimated stars,
+    <p>Measured streams <span class="n" id="info-measured">111.7 million</span> stars from Gaia DR4, each placed by its own parallax, as you fly:
+      about 0.6 GB as it opens, then 0.1 to 0.2 GB a flight. Full adds <span class="n" id="info-estimated">1 billion</span> Estimated stars,
       whose parallax alone is too unsure. Their distance is Bailer-Jones et al. 2021’s estimate, made with a model of the
       galaxy, and each card shows the range it may lie in. Full streams about 0.6 GB as it opens, then 0.1 to 0.5 GB a flight, the long ones the most.
       A long session of flying around can use 3 GB or more in Measured, 5 GB or more in Full.</p>

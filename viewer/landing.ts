@@ -4,6 +4,7 @@
 // so the film can be seen on a machine that could run the atlas.
 import { beginLoading, starsThatFit, STARS_IN_FILE } from "./loading";
 import { dataUrl } from "./data";
+import { atlasCounts } from "./tiles";
 
 export const MESSAGE = "The Milky Way Atlas needs WebGPU. It works in Chrome and Edge on Windows and macOS, Chrome on Android 12 " +
   "or later, Safari 26 on Mac, iPhone and iPad, and Firefox on Windows and on Apple Silicon Macs.";
@@ -56,8 +57,17 @@ function showVideo(landing: HTMLElement) {
   v.play().catch(() => {});
 }
 
+/** Stars in words, as the landing page says them: 1.11 billion, 111.7 million. */
+export const starsInWords = (n: number) => n >= 1e9 ? `${+(n / 1e9).toFixed(2)} billion` : `${+(n / 1e6).toFixed(1)} million`;
+/** The landing page's line, for the atlas as a whole: every star in Full, and how many of them are Measured. */
+export const whatLine = (c: { measured: number; full: number }) => c.full > c.measured
+  ? `A map of ${starsInWords(c.full)} stars, ${starsInWords(c.measured)} of them placed by their own parallax.`
+  : `A map of ${starsInWords(c.measured)} stars, each placed by its own parallax.`;
+
 export async function enter(): Promise<void> {
   const landing = document.getElementById("landing")!;
+  // the page says the build's own counts (tiles.json); the line in index.html stands until they come, or if they do not
+  void atlasCounts().then((c) => { const what = landing.querySelector(".what"); if (c && what) what.textContent = whatLine(c); });
   const act = landing.querySelector(".act")!;
   const fits = await canRun();
   if (!fits) {

@@ -1,6 +1,4 @@
 /* The front door (#26) and the loading bar (#32). Sits above the atlas until the stars are in. */
-/* Oxanium, the atlas's typeface (1.1, #38): SIL Open Font License 1.1, self-hosted, Latin subset */
-@font-face { font-family: "Oxanium"; src: url("./fonts/oxanium.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
 #landing { position: fixed; inset: 0; z-index: 40; background: #000; color: #d8dce4; transition: opacity 0.9s ease;
   font-family: Oxanium, -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
 #landing.gone { opacity: 0; pointer-events: none; }

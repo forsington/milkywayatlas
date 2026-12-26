@@ -5,7 +5,7 @@
 // Hacks are fine here. Nothing in this file is meant to survive into the build.
 // Ticket #19: structure markers live in structures.ts; the floating bar now cycles their zone variants (?zones=A|B|C).
 import { createStructures, KIND_COLOUR, type Kind, type MarkerLabel } from "./structures";
-import { enter, MESSAGE } from "./landing";
+import { enter, MESSAGE, starsInWords } from "./landing";
 import { createSheet, drawnSize, pubReady, starSize, SIZE_T, SUN, sunLightMinutes } from "./sheet";
 import { loadStars, starsThatFit, tilesBar } from "./loading";
 import { createDrawBudget } from "./budget";
@@ -62,7 +62,7 @@ import { createMaps } from "./maps";
 import { createBlackHoles } from "./blackhole";
 import { AU_PC, LIGHT_HOUR_AU } from "./ephem";
 import { dataUrl } from "./data";
-import { type Atlas, keepAtlas, TILES, ROWS, TREE_NAMES, openBuild, createPool, pagedSplat, pagedPick, perSlab, starCard, type Slab } from "./tiles";
+import { type Atlas, keepAtlas, TILES, ROWS, TREE_NAMES, openBuild, atlasCounts, createPool, pagedSplat, pagedPick, perSlab, starCard, type Slab } from "./tiles";
 import { createLightMap } from "./lightmap";
 import { createStill, type Rest } from "./still";
 import { kindOf, rangeOf, rangeSvg } from "./range";
@@ -1863,14 +1863,18 @@ async function main() {
   // which a pool keeps (its slabs only grow). The camera, the star picked and its open sheet go along in the address
   let atlasNow: Atlas = !pool ? "light" : pool.treesOn.includes("e") ? "full" : "measured";
   const hasE = !!pool?.trees.some((t) => t.name === "e");
-  // the counts: the build's when streaming; in Light, which reads no tiles, 1.4's (layers-1.4/all)
-  const measuredStars = tileBuild ? tileBuild.trees[0].index.stars : 111_684_560;
-  const fullStars = tileBuild && hasE ? tileBuild.trees.reduce((n, t) => n + t.index.stars, 0) : 111_684_560 + 983_524_718;
+  // the counts: the build's when streaming; in Light, which reads no tiles, the build's from tiles.json alone, or
+  // 1.4's (layers-1.4/all-farstars) if that cannot be read in a moment
+  const light = tileBuild ? null : await Promise.race([atlasCounts(), new Promise<null>((r) => setTimeout(() => r(null), 2000))]);
+  const measuredStars = tileBuild ? tileBuild.trees[0].index.stars : light?.measured ?? 111_684_569;
+  const fullStars = tileBuild && hasE ? tileBuild.trees.reduce((n, t) => n + t.index.stars, 0) : light?.full ?? 111_684_569 + 1_000_759_836;
+  document.getElementById("info-measured")!.textContent = starsInWords(measuredStars);
+  document.getElementById("info-estimated")!.textContent = starsInWords(fullStars - measuredStars);
   const lightMB = Math.round(N * 16 / 2 ** 20);   // as the landing page says it
   const counter = createCount(pool ? TILES_TIP : undefined, {
     at: () => atlasNow,
     tips: {
-      light: `Light: today's ${(meta.count / 1e6).toFixed(1)} million stars, each placed by its own parallax. ${lightMB} MB, read once.`,
+      light: `Light: ${(meta.count / 1e6).toFixed(1)} million stars, each placed by its own parallax. ${lightMB} MB, read once.`,
       measured: `Measured: ${(measuredStars / 1e6).toFixed(1)} million stars placed by their own parallax, streamed as you fly. ${DATA.measured}`,
       full: `Full: ${(fullStars / 1e9).toFixed(1)} billion stars, the Measured ones and the Estimated ones, whose parallax alone is too unsure and whose distance is Bailer-Jones et al. 2021's estimate. ${DATA.full}`,
     },
