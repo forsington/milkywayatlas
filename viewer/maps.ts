@@ -358,6 +358,9 @@ export function createMaps(h: Host) {
   let loading: number | null = null;                    // the share of star-types.bin that is in, while it downloads
   const tune = { even: 0.5, pivot: 2, rest: 0.03, reach: 7, region: 0.85, sharp: 6, gain: 3 };
   const vtune = { even: 0.5, pivot: 2, rest: 0.03, none: 0.35, reach: 7, region: 0.85, gain: 3 };
+  // stars without a value: dimmed while nothing is singled out; while something is, as dim as the others left out
+  // (owner, smoke test 2026-12-26), points and glow alike
+  const noneNow = () => range || box ? vtune.rest : vtune.none;
 
   // ---------- on the GPU ----------
   const setBuf = device.createBuffer({ label: "value maps", size: 128, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -467,7 +470,7 @@ export function createMaps(h: Host) {
     const q = info!.chart, B = h.pool!.trees[0].index.bins, out = new Float32Array(256 * 4);
     const M = box ? Math.min(Math.max((box[2] + box[3]) / 2, 0), 14) : only === null ? 0 : TYPES[only].M;
     const lift = vk ? (range || box ? 1.5 : 1) : singled() ? 1.5 * 10 ** (0.24 * Math.max(0, M - 4)) : 1;
-    const rest = vk ? vtune.rest : tune.rest, none = vtune.none;
+    const rest = vk ? vtune.rest : tune.rest, none = noneNow();
     const V = vk && vk !== "z" ? vals! : null, I = V ? V[vk as ValKey] : null;
     const n = V ? starsOf(V.chart.d, V.count) : starsOf(q.d, info!.count), stretch = I ? inStretch(I) : () => 1;
     // per bin of colour index: [all, singled out, out, without a value, t times singled out, the types' light (4)]
@@ -518,7 +521,7 @@ export function createMaps(h: Host) {
     if (!key) return;
     const b = new ArrayBuffer(128), f = new Float32Array(b);
     f.set([range?.[0] ?? 0, range?.[1] ?? 1, range ? 1 : 0, range || box ? 1 : 0], 0);
-    f.set([range || box ? 1.5 : 1, vtune.rest, vtune.even, vtune.pivot, vtune.reach, vtune.region, vtune.gain * Math.max(1, devicePixelRatio), vtune.none], 4);
+    f.set([range || box ? 1.5 : 1, vtune.rest, vtune.even, vtune.pivot, vtune.reach, vtune.region, vtune.gain * Math.max(1, devicePixelRatio), noneNow()], 4);
     (key === "z" ? HEIGHT : VALUES[key]).stops.forEach(([at, hex], i) => f.set([...linear(hex), at], 12 + i * 4));
     device.queue.writeBuffer(valBuf, 0, b);
   }
