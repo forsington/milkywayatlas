@@ -91,8 +91,8 @@ type Item = {
 
 // viewer/localgroup.json: a galaxy's centre and three semi-axes (pc), distance and size (pc: a disc's radius, else the
 // half-light radius along its major axis), absolute V magnitude, stars' mass (millions of Suns), whether the atlas draws
-// its stars at its distance
-type Galaxy = { name: string; also: string; type: string; c: V3; axes: V3[]; d: number; size: number; disc: boolean;
+// its stars at its distance, and the galaxy it orbits (MW, M31 or none)
+type Galaxy = { name: string; also: string; type: string; host: "MW" | "M31" | ""; c: V3; axes: V3[]; d: number; size: number; disc: boolean;
   rh: number | null; mv: number | null; mass: number | null; famous: boolean; placed: boolean; ref: string };
 type LocalGroup = { source: string; galaxies: Galaxy[] };
 
@@ -411,7 +411,9 @@ export function createStructures(ctx: Ctx) {
       source = "Pelgrims et al. 2020, from the Lallement et al. 2019 dust map, CC0";
     } else if (it.kind === "gal") {
       const g: Galaxy = it.extra!.g;
-      facts.push(["Distance", ly(g.d)], g.disc ? ["Across", ly(2 * g.size)] : g.rh ? ["Half of light within", ly(g.rh)] : ["Across", ly(2 * g.size)]);
+      facts.push(["Distance", ly(g.d)]);
+      if (g.host) facts.push(["Orbits", g.host === "M31" ? "Andromeda" : "the Milky Way"]);
+      facts.push(g.disc ? ["Across", ly(2 * g.size)] : g.rh ? ["Half of light within", ly(g.rh)] : ["Across", ly(2 * g.size)]);
       if (g.mv !== null) facts.push(["Brightness at 10 pc", `V ${g.mv.toFixed(1)}`]);
       if (g.mass) facts.push(["Star mass", g.mass >= 1000 ? `${sig2(g.mass / 1000)} billion times the Sun` : g.mass >= 1 ? `${sig2(g.mass)} million times the Sun` : `${Math.round(g.mass * 1e6).toLocaleString("en")} times the Sun`]);
       how = g.disc ? "A disc at the measured tilt and angle, out to where the light fades into the night sky."
@@ -744,8 +746,11 @@ export function createStructures(ctx: Ctx) {
         if (big >= 3) mid.push({ t: "ellipse", x: e.x, y: e.y, rx: big, ry: Math.max(e.ry, 1), ang: e.ang, stroke: `rgba(${COL.gal},${F ? 0.8 : 0.35})`, width: 0.8 });
         else front.push({ t: "circle", x: e.x, y: e.y, r: 1.6, fill: `rgba(${COL.gal},${F ? 1 : 0.7})` });
       }
-      labels.push({ it, x: e.x, y: e.y + Math.max(e.ry, 4) + 12, prio: (it.famous ? 60 : 22) + Math.min(big, 40) * 0.3, anchor: "middle", size: 11, alpha: 1,
-        caps: zones === "B", px: Math.max(big, it.famous ? 40 : 12) });
+      // Andromeda's thirty-odd dwarfs crowd round it from afar: each is named once it is a few pixels across, and
+      // gives way to the Milky Way's
+      const sat = g.host === "M31" && !it.famous;
+      if (!sat || big >= 5 || F) labels.push({ it, x: e.x, y: e.y + Math.max(e.ry, 4) + 12, prio: (it.famous ? 60 : sat ? 12 : 22) + Math.min(big, 40) * 0.3,
+        anchor: "middle", size: 11, alpha: 1, caps: zones === "B", px: Math.max(big, it.famous ? 40 : 12) });
       hits.push({ it, x: e.x, y: e.y, r: Math.max(8, Math.min(big, 60)) });
     }
 
