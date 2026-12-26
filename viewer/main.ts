@@ -7,7 +7,7 @@
 import { createStructures, KIND_COLOUR, type Kind, type MarkerLabel } from "./structures";
 import { enter, MESSAGE, starsInWords } from "./landing";
 import { createSheet, drawnSize, pubReady, starSize, SIZE_T, SUN, sunLightMinutes } from "./sheet";
-import { loadStars, starsThatFit, switchBar, tilesBar } from "./loading";
+import { loadStars, starsThatFit, switchBar, tilesBar, barOf } from "./loading";
 import { createDrawBudget } from "./budget";
 import { clippedPath } from "./clip";
 import { createOverlay, type Op, type Shade } from "./overlay";
@@ -1435,7 +1435,7 @@ async function main() {
     return n;
   }
   function updateCertaintyCount() {
-    starsCtl?.update();
+    if (starsCtl) { starsCtl.update(); barOf(total(atlasNow, sliderPos)); }   // the loading bar says the counter's total too (atlasNow is set by then)
     const infoDrawn = document.getElementById("info-drawn");
     if (infoDrawn) infoDrawn.textContent = drawnCount().toLocaleString("en-US");
     const infoLimit = document.getElementById("info-limit");
@@ -1970,7 +1970,7 @@ async function main() {
     open: { light: `${pool ? 255 : lightMB} MB`, measured: "0.6 GB", full: "0.6 GB" },
     flight: { light: "none", measured: "up to 0.2 GB", full: "up to 0.5 GB" },
   });
-  starsCtl.sync();
+  starsCtl.sync(); barOf(total(atlasNow, sliderPos));
   function pickAtlas(a: Atlas) {
     if (a === atlasNow) return;
     keepAtlas(a);   // the next visit opens on it
@@ -1978,7 +1978,7 @@ async function main() {
       pool.setTree("e", true); atlasNow = "full"; updateCertaintyCount(); showGroupView();
       const q = new URLSearchParams(location.search); q.delete("stars"); q.delete("trees"); q.set("atlas", "full");
       history.replaceState(null, "", "?" + q.toString().replace(/=(&|$)/g, "$1"));
-      fillBar = switchBar(fullStars);   // the Estimated pages come in under the same bar a new page shows
+      fillBar = switchBar(total("full", sliderPos));   // the Estimated pages come in under the same bar a new page shows
       return;
     }
     leave(addressFor(a));
@@ -2019,6 +2019,17 @@ async function main() {
     }
     return location.pathname + "?" + p.toString().replace(/=(&|$)/g, "$1");
   }
+  // to Credits from the map: the address takes this view first, so Back comes to it, not the landing page, also when
+  // the page has to load again; back from the back/forward cache the address keeps the position alone again
+  for (const a of document.querySelectorAll<HTMLAnchorElement>('a[href="/credits.html"]'))
+    a.addEventListener("click", () => history.replaceState(null, "", addressFor(atlasNow)));
+  addEventListener("pageshow", (e) => {
+    if (!e.persisted) return;
+    const p = new URLSearchParams(location.search);
+    for (const k of ["cam", "star", "trow", "sheet", "enter"]) p.delete(k);
+    const q = p.toString().replace(/=(&|$)/g, "$1");
+    history.replaceState(null, "", q ? "?" + q : location.pathname);
+  });
   /** At the start: the camera, star and sheet a change of position carried over (addressFor); then the address keeps
    *  the position alone. */
   async function restoreFromAddress() {
@@ -2513,7 +2524,7 @@ async function main() {
   const starSheet = createSheet({ facts, published, provenance, derived, esc, num, sig, lyOf, pctStr, swatch, T_of, R0, fly: FLY_BTN });
   const SUN_REC = { sun: true };
   function sunTag() {
-    return smallCard({ title: "Sun", dot: swatch({ colour_index: 0.82 }), main: "1 AU", mainTip: `${num(sunLightMinutes(), 1)} light-minutes from the Earth`,
+    return smallCard({ title: "Sun", dot: swatch({ colour_index: 0.82 }), main: "Origin", mainTip: `Every distance on the map is from the Sun. ${num(sunLightMinutes(), 1)} light-minutes from the Earth`,
       kind: SUN.TYPE, kindTip: `${lyOf(Math.hypot(R0, ZSUN))} ly from the galactic centre`,
       facts: [["Brightness", `V ${num(SUN.V, 2)}`, `Absolute magnitude ${num(SUN.MV, 2)}`], ["Temperature", `${SUN.T.toLocaleString("en")} K`], ["Age", `${num(SUN.AGE_MYR / 1000, 2)} billion years`]],
       buttons: `<button class="more">Details</button>${FLY_BTN}` });
@@ -2636,7 +2647,8 @@ async function main() {
     const d = Math.hypot(...selected.pos), k = g && g.d > 0 ? d / g.d : 1;
     return { row: selected.row, name, pos: [...selected.pos] as [number, number, number], near: g ? g.near * k : d, d, far: g ? g.far * k : d };
   }
-  function meterPick() { if (!meter.active()) return; const st = meterStar(); if (st) meter.picked(st); }
+  let meterArmed = false;
+  function meterPick() { if (!meterArmed || !meter.active()) return; const st = meterStar(); if (st) meter.picked(st); }
   function selectSun(jump: boolean) {
     structs?.escape();
     selected = { row: SUN_ROW, pos: [0, 0, 0], rec: SUN_REC }; more = false; renderCard();
@@ -2772,22 +2784,25 @@ async function main() {
         ["Brightness", `V ${num(r.v_mag, 1)}`, `Magnitude seen from here, ${eye}`],
         ["Temperature", r.colour_from === "none" ? "N/A" : `${Math.round(r.temperature_k ?? 0).toLocaleString("en")} K`, `Surface temperature, from the colour${r.hip_sptype ? `; type ${String(r.hip_sptype).replace(/\.+$/, "")}` : ""}`],
         ["Light", lumStr(L), "Light given out, compared with the Sun"]],
-      buttons: `<button class="more">Details</button>${FLY_BTN}` });
+      buttons: `<button class="more">Details</button>${recLink(r)}${FLY_BTN}` });
+  }
+  // the star's record: Gaia DR4 in the ESA archive, else Hipparcos (the new reduction) in VizieR, else none
+  function recLink(r: Rec) {
+    const gaia = treeLink(r), url = gaia || (r.hip ? `https://vizier.cfa.harvard.edu/viz-bin/VizieR-5?-source=I/311/hip2&HIP=${r.hip}` : "");
+    return url ? `<a class="rec" href="${url}" target="_blank" rel="noopener" title="${gaia ? "Gaia DR4 record in the ESA archive" : "Hipparcos record, new reduction (VizieR)"}">Record ↗</a>` : "";
   }
   function treeTag(r: Rec) {
     const id = r.source_id ? `Gaia DR4 ${r.source_id}` : r.hip ? `HIP ${r.hip}` : "A star";
-    const link = treeLink(r);
     const gyr = (v: number) => num(v, v < 1 ? 2 : 1), dex = (v: number) => `${v > 0 ? "+" : v < 0 ? "\u2212" : ""}${num(Math.abs(v), 2)}`;
     const fs: Fact[] = [["Abs. magnitude", num(r.abs_mag, 1), "How bright it would be 10 parsecs away"]];
     if ("mh" in r) {
       fs.push(["Age", r.age === null ? null : `${gyr(r.age)} Gyr`, `Gaia DR4, FLAME${r.age !== null && r.age_lo !== null && r.age_hi !== null ? `: ${gyr(r.age_lo)} to ${gyr(r.age_hi)} billion years, two chances in three` : ""}`]);
       fs.push(["Metallicity", r.mh === null ? null : `${dex(r.mh)} dex`, `[M/H] compared with the Sun, Gaia DR4${r.mh_from ? `, ${r.mh_from}` : ""}`]);
     }
-    const rec = link ? `<a class="rec" href="${link}" target="_blank" rel="noopener" title="Gaia DR4 record in the ESA archive">Record ↗</a>` : "";
     return smallCard({ title: id, main: `${lyOf(r.dist)} ly`,
       kind: r.member ? `In ${r.member.name}` : r.tree, kindEst: !!r.member || r.tree !== TREE_NAMES.v,
       kindTip: r.member ? MEMBER_TIP[r.member.kind] ?? MEMBER_TIP.galaxy : r.tree === TREE_NAMES.v ? CARD_TIP.m : CARD_TIP.e,
-      range: r.range ? rangeRow(r.range) : "", facts: fs, buttons: `<button class="more">Details</button>${rec}${FLY_BTN}` });
+      range: r.range ? rangeRow(r.range) : "", facts: fs, buttons: `<button class="more">Details</button>${recLink(r)}${FLY_BTN}` });
   }
 
   function widenTarget(row: number): number | null {
@@ -3341,7 +3356,9 @@ async function main() {
   }
   go("sun"); anim!.dur = 1; // start just behind the Sun looking at Orion, the Sun dead centre and selected
   selected = { row: SUN_ROW, pos: [0, 0, 0], rec: SUN_REC }; renderCard();
-  void restoreFromAddress();
+  // the meter takes picks only once the page has put back what it had: the Sun selected at the start and the star a
+  // change of position carried over are not picks, and would end a measurement kept across it
+  void restoreFromAddress().finally(() => { meterArmed = true; });
   requestAnimationFrame(frame);
 }
 

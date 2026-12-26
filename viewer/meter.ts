@@ -45,7 +45,14 @@ export function createMeter(env: { dock: HTMLElement; deselect: () => void; fram
   env.dock.insertBefore(btn, document.getElementById("menubtn"));
   const el = document.createElement("div"); el.id = "meter"; el.className = "hidden"; document.body.append(el);
   let on = false, A: MeterStar | null = null, B: MeterStar | null = null;
+  // kept for the tab, so a change of position (a new page, or Measured to Full in this one) keeps the measurement
+  const KEY = "mw-meter";
+  try { const k = JSON.parse(sessionStorage.getItem(KEY) ?? "null"); if (k) ({ on, A, B } = k); } catch { /* none kept */ }
+  const keep = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ on, A, B })); } catch { /* not kept */ } };
+  // the same star, in this position or another (its row differs between them): within a thousandth of a parsec
+  const same = (s: MeterStar, t: MeterStar | null) => !!t && Math.hypot(s.pos[0] - t.pos[0], s.pos[1] - t.pos[1], s.pos[2] - t.pos[2]) < 1e-3;
   const render = () => {
+    keep();
     btn.classList.toggle("on", on); el.classList.toggle("hidden", !on); document.body.classList.toggle("metering", on);
     if (!on) return;
     const line = (k: string, s: MeterStar | null, now: boolean) => `<span>${k}</span><span class="${now ? "now" : ""}">${s ? esc(s.name) : now ? "click a star, or search for one" : ""}</span>`;
@@ -75,13 +82,13 @@ export function createMeter(env: { dock: HTMLElement; deselect: () => void; fram
     if (e.key === "l" && !e.metaKey && !e.ctrlKey && !e.altKey) set(!on);
     else if (e.key === "Escape" && on) { e.stopImmediatePropagation(); set(false); }
   }, true);
+  render();
   return {
     active: () => on,
     /** a star was picked and its record read */
     picked(s: MeterStar) {
       if (!on) return;
-      if (A && A.row === s.row) return;
-      if (B && B.row === s.row) return;
+      if (same(s, A) || same(s, B)) return;   // also the star picked again after a change of position
       if (!A) A = s; else if (!B) { B = s; setTimeout(frame, 0); } else { A = s; B = null; }
       render();
     },

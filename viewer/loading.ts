@@ -44,8 +44,10 @@ const switching = () => document.documentElement.classList.contains("switching")
 function counter(landing: HTMLElement | null, stay = switching()): Bar {
   if (!stay) document.documentElement.classList.add("filling");
   if (landing) { if (stay) landing.remove(); else landingGone(landing); }
-  const box = el("div"), count = el("div", "n", `0 of ${inAll(FIRST_VIEW_STARS)} stars`), line = el("div", "line"), fill = el("i");
-  let all: number | null = null;
+  const box = el("div"), count = el("div", "n", "0 stars"), line = el("div", "line"), fill = el("i");
+  let all: number | null = null, inNow = 0;
+  // the line says the stars in of all the stars: the counter's total (stars-control.ts), never more in than in all
+  const say = () => { count.textContent = all === null ? `${millions(inNow)} million stars` : `${millions(Math.min(inNow, all))} million of ${inAll(all)} stars`; };
   box.id = "fill";
   line.append(fill);
   box.append(count, line);
@@ -53,11 +55,11 @@ function counter(landing: HTMLElement | null, stay = switching()): Bar {
   return {
     progress(b, total) {
       fill.style.width = `${(100 * b / total).toFixed(2)}%`;
-      count.textContent = `${millions(b / 16)} million of ${inAll(all ?? total / 16)} stars`;
+      inNow = b / 16; say();
     },
     // #100: with the tiles the line says of how many stars in all (the counter's in all, #119); it fills toward the
     // stars the atlas opens on
-    of(stars) { all = stars; count.textContent = `0 of ${inAll(stars)} stars`; },
+    of(stars) { all = stars; say(); },
     done() {
       document.documentElement.classList.remove("filling");
       box.classList.add("gone");
@@ -85,6 +87,9 @@ export function switchBar(all: number) {
     get over() { return over; },
   };
 }
+
+/** The bar's stars in all: the counter's total for the position at the slider, so the two say the same. */
+export function barOf(stars: number) { bar?.of(stars); }
 
 /** Swap the Enter button for the chosen bar, at 0. Called on Enter, before the atlas has started. */
 export function beginLoading() {
