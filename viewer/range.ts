@@ -4,6 +4,8 @@
 //              to distance, with the stated error widened as pipeline/recipe.py's allowed_error widens it
 //   estimated  the catalogue's own bounds, its 16th and 84th percentiles (pipeline/build_sample.py writes them into
 //              distance_near_pc and distance_far_pc)
+// A member of a cluster or galaxy is drawn at its object's distance, and its range is the object's distance and depth
+// (pipeline/light_members.py writes them into member_near_pc and member_far_pc), whatever its own parallax says.
 // The card and the star sheet draw it the same way: a line from the Sun, at the left end, to twice the distance, at
 // the right end. The distance is always in the middle, so the band's width is how sure the distance is. A farther
 // bound past the right end, or none at all (the parallax minus its error is not positive), runs the band off the
@@ -20,7 +22,9 @@ const PC_IN_LY = 3.2615637771674333;
 export function rangeOf(r: Rec): Range | null {
   const d = r.distance_pc, estimated = r.placement === "estimated";
   let near: number, far: number;
-  if (estimated) {
+  if (r.member_near_pc > 0) {
+    near = r.member_near_pc; far = r.member_far_pc;
+  } else if (estimated) {
     near = r.distance_near_pc;
     far = r.distance_far_pc === null || r.distance_far_pc === undefined ? Infinity : Number(r.distance_far_pc);
   } else {
