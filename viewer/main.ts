@@ -10,7 +10,7 @@ import { createSheet, drawnSize, pubReady, starSize, SIZE_T, SUN, sunLightMinute
 import { loadStars, starsThatFit, switchBar, tilesBar } from "./loading";
 import { createDrawBudget } from "./budget";
 import { clippedPath } from "./clip";
-import { createOverlay, type Op } from "./overlay";
+import { createOverlay, type Op, type Shade } from "./overlay";
 import { createSpeed } from "./speed";
 import { createCount, TILES_TIP } from "./count";
 // The atlas switch's data use (the owner, 2026-12-23), measured on layers-1.4/all in Edge with an empty cache, 1440 x 900:
@@ -1734,8 +1734,33 @@ async function main() {
     }
     { const a = solar!.at(); if (a && !tagEl.classList.contains("hidden")) placeTag([a.x, a.y], a.r); }   // a picked planet's card, the same way
     const tP = performance.now();
-    overlay.draw(out, solar!.holes());
+    overlay.draw(out, solar!.holes(), holeShade());
     ovlMs.paint = ovlMs.paint * 0.95 + (performance.now() - tP) * 0.05; ovlMs.ops = out.length;
+  }
+
+  // A black hole's shadow on screen, where the overlay is wiped out: the lines, rings, markers and names showed through
+  // it (owner's smoke test, 2026-12-26). Everything the overlay marks is behind the hole: a shadow a pixel across, at the
+  // narrowest view, is seen from under 0.03 AU off a star's hole and 5,000 AU off Sagittarius A*, and what the overlay
+  // marks is farther off than that (a companion star, AU away; clusters and clouds, light-years). The shadow is the cone
+  // of rays that fall in, sin a = (3 sqrt 3 / 2) sqrt(1 - 1/d) / d with d in Rs; seen
+  // off centre its outline is an ellipse. Wiped whole inside it (and a little past its soft edge), then less and less
+  // out to the ring a point straight behind the hole becomes: inside that ring all the sky seen is from behind the
+  // hole, bent round it, and nothing there is where the overlay would mark it
+  const SHADE = 1.15;
+  function holeShade(): Shade[] {
+    const n = bh?.near(); if (!n || n.rs < 3) return [];
+    const sa = 2.598 * Math.sqrt(1 - 1 / n.rs) / n.rs, dark = Math.asin(Math.min(1, sa)) * SHADE;
+    const a = Math.min(Math.PI / 2, Math.max(dark, Math.sqrt(2 / n.rs)));
+    const { f, r, u } = basis(), to = mul3(n.rel, -1 / len3(n.rel));
+    const th = Math.acos(Math.max(-1, Math.min(1, dot3(to, f)))), focus = canvas.clientHeight / 2 / Math.tan(cam.fov / 2);
+    if (th - a >= Math.PI / 2 - 1e-3 || Math.tan(a) * focus < 0.5) return [];
+    const phi = Math.atan2(dot3(to, u), dot3(to, r)), big = 1e5;
+    // near and far edge along the line from the middle of the screen through the hole, and the width across it
+    const near = focus * Math.tan(th - a), far = th + a < Math.PI / 2 - 1e-3 ? Math.min(big, focus * Math.tan(th + a)) : big;
+    const c2 = Math.cos(th) ** 2 - Math.sin(a) ** 2, across = c2 > 1e-6 ? Math.min(big, focus * Math.sin(a) / Math.sqrt(c2)) : big;
+    const mid = (near + far) / 2;
+    return [{ x: canvas.clientWidth / 2 + mid * Math.cos(phi), y: canvas.clientHeight / 2 - mid * Math.sin(phi), rx: (far - near) / 2, ry: across,
+      ang: -phi * 180 / Math.PI, inner: Math.min(1, Math.tan(dark) / Math.tan(a)) }];
   }
 
   // the tag never covers its star: beside it, right or left, else below or above, whichever fits on screen whole.
