@@ -477,17 +477,17 @@ export function createStructures(ctx: Ctx) {
       main = lyS(d); facts = [["Half-mass radius", lyS(it.r1!)], ["Tidal radius", lyS(it.r2!)]];
     } else if (it.kind === "open") {
       main = lyS(d);
-      facts = [["Members", it.extra?.n ? Number(it.extra.n).toLocaleString("en") : null], ["Age", it.extra?.age ? `${Number(it.extra.age).toLocaleString("en")} Myr` : null, "About this many million years"],
+      facts = [["Members", it.extra?.n ? Number(it.extra.n).toLocaleString("en") : null], ["Age", it.extra?.age ? `${Number(it.extra.age).toLocaleString("en")} Myr` : null, "Million years, roughly"],
         ["Half the members within", lyS(it.r1!)]];
     } else if (it.kind === "assoc") {
       const ax = it.axes!.map((a) => len3(a) * 2).sort((a, b) => b - a);
-      main = lyS(d); facts = [["Size", `${ax.map((a) => Math.round(a * PC_IN_LY)).join(" × ")} ly`, "Its spread to one standard deviation"]];
+      main = lyS(d); facts = [["Size", `${ax.map((a) => Math.round(a * PC_IN_LY)).join(" × ")} ly`, "Spread to one standard deviation"]];
     } else if (it.kind === "cloud") {
       main = lyS(d);
     } else if (it.kind === "wave") {
       main = "8,800 ly long"; mainTip = "2.7 kpc"; facts = [["Height", "up to 500 ly", "Above and below the plane"]];
     } else if (it.kind === "bubble") {
-      main = "250 to 1,000 ly"; mainTip = "Its inner edge, from the Sun";
+      main = "250 to 1,000 ly"; mainTip = "Inner edge, from the Sun";
     } else if (it.kind === "bh") {
       const b = it.extra?.bh, wide = ctx.holeWide(it.name);
       if (it.extra?.sgr) { main = lyS(d); facts = [["Mass", "4.1 million × Sun"]]; }
@@ -500,18 +500,18 @@ export function createStructures(ctx: Ctx) {
     } else if (it.kind === "pn") {
       const n = it.extra!.pn;
       main = lyS(n.d); range = relRange(n.d, n.rel);
-      if (n.r) facts = [["Radius", lyS(n.r)], ["On the sky", n.rang >= 60 ? `${(n.rang / 60).toFixed(1)} arcmin` : `${Math.round(n.rang)} arcsec`, "Its radius on the sky"]];
+      if (n.r) facts = [["Radius", lyS(n.r)], ["On the sky", n.rang >= 60 ? `${(n.rang / 60).toFixed(1)} arcmin` : `${Math.round(n.rang)} arcsec`, "Radius on the sky"]];
     } else if (it.kind === "gal") {
       const g: Galaxy = it.extra!.g;
       const ms = !g.mass ? null : g.mass >= 1000 ? `${sig2(g.mass / 1000)} billion × Sun` : g.mass >= 1 ? `${sig2(g.mass)} million × Sun` : `${Math.round(g.mass * 1e6).toLocaleString("en")} × Sun`;
       main = lyS(g.d);
-      facts = [g.disc || !g.rh ? ["Across", lyS(2 * g.size)] : ["Half its light within", lyS(g.rh)], ["Brightness at 10 pc", g.mv !== null ? `V ${g.mv.toFixed(1)}` : null], ["Its stars' mass", ms]];
+      facts = [g.disc || !g.rh ? ["Across", lyS(2 * g.size)] : ["Half of light within", lyS(g.rh)], ["Brightness at 10 pc", g.mv !== null ? `V ${g.mv.toFixed(1)}` : null], ["Star mass", ms]];
     } else if (it.extra?.centre) {
       main = lyS(d); facts = [["Mass", "4.1 million × Sun"]];
     } else if (it.name === "Bar") {
-      main = "16,000 ly"; mainTip = "Half its length"; facts = [["Angle", "about 30°", "To the line from the Sun to the centre"]];
+      main = "16,000 ly"; mainTip = "Half the length"; facts = [["Angle", "about 30°", "To the line from the Sun to the centre"]];
     } else {
-      main = `about ${lyS(it.extra!.width * 1000)}`; mainTip = "Its width";
+      main = `about ${lyS(it.extra!.width * 1000)}`; mainTip = "Width";
     }
     return smallCard({ ...base, main, mainTip, range, facts });
   }
@@ -1061,7 +1061,9 @@ export function createStructures(ctx: Ctx) {
     letGo() { hovered = null; ctx.canvas.style.cursor = ""; tipEl.classList.add("hidden"); },
     escape(): boolean { if (!picked) return false; unpick(); return true; },
     // the black hole whose small card is up
-    held: (): { name: string; c: V3; hole: boolean } | null => picked && !more ? { name: picked.name, c: picked.c, hole: picked.kind === "bh" } : null,
+    // the small card's anchor; a constellation gives its stars too, so the card sits by the part of the figure in view
+    held: (): { name: string; c: V3; hole: boolean; pts?: V3[] } | null => picked && !more ? { name: picked.name, c: picked.c, hole: picked.kind === "bh",
+      pts: picked.kind === "const" && picked.lines && data ? [...new Set(picked.lines.flat())].map((h) => data!.constellation_stars[h]).filter(Boolean).map((s) => [s[1], s[2], s[3]] as V3) : undefined } : null,
     refreshInfo() { if (picked) renderInfo(); },
     // the picked structure's centre: dragging orbits round it, like a picked star
     // how close the wheel may bring the camera to the picked structure: its core, never through its centre

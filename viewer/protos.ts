@@ -55,7 +55,7 @@ const keep = (s: number) => { try { sessionStorage.setItem(KEY, String(s)); } ca
 export function css(text: string) { const el = document.createElement("style"); el.textContent = text; document.head.append(el); }
 
 css(`
-#pctl { margin: 10px 0 0 auto; width: 320px; text-align: left; font-size: 13px; line-height: 17px; color: #ddd; background: rgba(6,6,6,0.6);
+#pctl { margin: 10px 0 0 auto; width: 320px; text-align: left; font-size: 13px; line-height: 17px; color: #ddd; background: var(--panel);
   border: 1px solid rgba(255,255,255,0.22); border-radius: 12px; padding: 8px 10px 10px; font-family: Oxanium, sans-serif; white-space: normal; }
 #pctl table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; table-layout: fixed; }
 #pctl col.lab { width: 30%; }
@@ -106,15 +106,15 @@ export function createCtl(env: CtlEnv) {
   box.innerHTML = `<table><colgroup><col class="lab"><col><col><col></colgroup>
     <thead><tr><th><button class="caret" aria-expanded="${open}" title="Stars by kind"><svg width="9" height="9" viewBox="0 0 10 10"><path d="M3 1.5L7 5 3 8.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Stars</button></th>
       ${PS.map((p) => `<th><button class="pick" role="radio" data-a="${p}">${NAMES[p]}</button></th>`).join("")}</tr></thead><tbody>
-      <tr data-k="measured" class="first"><td title="Placed by their own parallax, sure within 10%">Measured</td>${cells()}</tr>
-      <tr data-k="uncertain"><td title="Placed by their own parallax, which is less sure than 10%">Unsure parallax</td>${cells()}</tr>
+      <tr data-k="measured" class="first"><td title="Placed by parallax, sure within 10%">Measured</td>${cells()}</tr>
+      <tr data-k="uncertain"><td title="Placed by parallax, less sure than 10%">Unsure parallax</td>${cells()}</tr>
       <tr data-k="estimated"><td title="The parallax alone is too uncertain: Bailer-Jones et al. (2021) estimated the distance. The slider goes by how sure the parallax is.">Model-placed</td>${cells()}</tr>
       <tr data-k="all" class="sum"><td>All</td>${cells()}</tr>
       <tr class="cost" data-k="open"><td>To start</td>${PS.map((p) => `<td>${env.open[p]}</td>`).join("")}</tr>
       <tr class="cost" data-k="flight"><td>Per flight</td>${PS.map((p) => `<td>${env.flight[p]}</td>`).join("")}</tr>
     </tbody></table>
     <div class="row"><span>Parallax sure within <b class="pct"></b></span><b class="n"></b></div>
-    <input type="range" min="0" max="100" step="0.5" aria-label="How sure a star's parallax must be">
+    <input type="range" min="0" max="100" step="0.5" aria-label="How sure a parallax must be">
     <div class="ends"><span style="left:0">1%</span><span style="right:${100 - x10}%;margin-right:6px">10%</span><span style="right:0">any</span></div>
     <div class="ask hidden"><p style="margin:0"></p><div class="acts"><button class="no"></button><button class="go">Switch</button></div></div>`;
   document.getElementById("count")!.append(box);
@@ -170,7 +170,7 @@ export function createCtl(env: CtlEnv) {
 export function rangeHtml(g: { near: number; d: number; far: number }, lyOf: (pc: number) => string) {
   const W = 200, hi = 2 * g.d, X = (pc: number) => 1 + Math.min(1, Math.max(0, pc / hi)) * (W - 2);
   const x0 = X(g.near), x1 = Number.isFinite(g.far) ? X(g.far) : W - 1, xd = X(g.d);
-  const t = `Its distance lies between ${lyOf(g.near)} and ${Number.isFinite(g.far) ? lyOf(g.far) + " ly" : "no far limit"}, with about two chances in three`;
+  const t = `Distance lies between ${lyOf(g.near)} and ${Number.isFinite(g.far) ? lyOf(g.far) + " ly" : "no far limit"}, with about two chances in three`;
   return `<div class="pc-range"${tipAttr(t)}><span>${lyOf(g.near)}</span><svg viewBox="0 0 ${W} 9" preserveAspectRatio="none"><line x1="1" x2="${W - 1}" y1="4.5" y2="4.5" stroke="#555" vector-effect="non-scaling-stroke"/>
     <rect x="${x0.toFixed(1)}" y="2.5" width="${Math.max(1.5, x1 - x0).toFixed(1)}" height="4" fill="#cfcfcf"/><line x1="${xd.toFixed(1)}" x2="${xd.toFixed(1)}" y1="0" y2="9" stroke="#fff" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><span>${Number.isFinite(g.far) ? lyOf(g.far) : "no limit"}</span></div>`;
 }
@@ -260,7 +260,7 @@ export function createMeter(env: { dock: HTMLElement; deselect: () => void; fram
     let res = "";
     if (A && B) {
       const r = separation(A, B);
-      res = `<div class="d">${lyStr(r.d)}</div><div class="r">${lyStr(r.near)} to ${lyStr(r.far)}, from both stars' distance ranges</div>
+      res = `<div class="d">${lyStr(r.d)}</div><div class="r">${lyStr(r.near)} to ${lyStr(r.far)}, from the distance ranges of both stars</div>
         <div class="acts"><button class="both">Show both</button><button class="swap">New B</button><button class="again">Start over</button></div>`;
     }
     el.innerHTML = `<button class="x" title="Close (Esc)">×</button><div class="ab">${line("A", A, !A)}${line("B", B, !!A && !B)}</div>${res}`;
@@ -300,7 +300,7 @@ export function createMeter(env: { dock: HTMLElement; deselect: () => void; fram
 const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 
 css(`
-#tag { min-width: 236px; }
+#tag { min-width: 236px; max-width: 320px; }
 #tag .pc-also { margin-top: 0; }
 #tag .pc-d { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; margin-top: 5px; }
 #tag .pc-d .big { font-size: 18px; line-height: 22px; color: #fff; }
@@ -308,8 +308,9 @@ css(`
 #tag .pc-d .kind.est { color: var(--ink); }
 #tag .pc-range { display: flex; align-items: center; gap: 7px; font-size: 11px; color: #8a8a8a; margin: 4px 0 2px; cursor: default; }
 #tag .pc-range svg { flex: 1; height: 9px; min-width: 60px; }
-#tag .pc-facts { display: flex; justify-content: space-between; gap: 10px; margin-top: 7px; font-size: 12.5px; color: #e4e4e4; }
-#tag .pc-facts div { cursor: default; white-space: nowrap; }
+#tag .pc-facts { display: flex; justify-content: space-between; gap: 12px; margin-top: 7px; font-size: 12.5px; color: #e4e4e4; }
+#tag .pc-facts div { cursor: default; white-space: nowrap; min-width: 0; }
+#tag .pc-facts div:last-child:not(:first-child) { text-align: right; }
 #tag .pc-facts span { display: block; font-size: 10.5px; line-height: 13px; color: #7c7c7c; }
 #tag .tagbtns { margin-top: 8px; }
 #tag a.rec { font-size: 12px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; text-decoration: none; color: #ddd; display: inline-flex; align-items: center; }
@@ -328,6 +329,23 @@ css(`
 @media (max-width: 700px) { #meterbtn { order: 4; } #menubtn { order: 5; } }
 /* no dark band along the bottom: the control panel alone has a background, sized to it (owner, 2026-12-26) */
 #fade { display: none; }
-#dock { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 6px 10px 4px; box-sizing: border-box; }
-@media (max-width: 700px) { #dock { left: 6px; right: 6px; padding: 6px 6px 2px; } }
+/* anchored to the bottom edge (owner, 2026-12-26); what opens from it (Places, Maps, Menu, the search's list) ends above
+   it, its height kept in --dock-h, and scrolls inside */
+#dock { bottom: 0 !important; background: var(--panel); border: 1px solid var(--line); border-bottom: 0; border-radius: 14px 14px 0 0;
+  padding: 6px 10px max(6px, env(safe-area-inset-bottom)); box-sizing: border-box; }
+.panel, #controls { bottom: calc(var(--dock-h, 120px) + 10px) !important; max-height: calc(100dvh - var(--dock-h, 120px) - 30px) !important; overflow-y: auto; }
+#search .list { max-height: calc(100dvh - var(--dock-h, 120px) - 40px); overflow-y: auto; }
+@media (max-width: 700px) {
+  #dock { left: 0; right: 0; border-left: 0; border-right: 0; padding: 6px 6px max(4px, env(safe-area-inset-bottom)); }
+  .panel, #controls, #sinfo { bottom: calc(var(--dock-h, 110px) + 8px) !important; }
+  #info { bottom: calc(var(--dock-h, 110px) + 8px) !important; }
+}
 `);
+
+// the dock's height, for what must end above it
+{
+  const set = () => { const d = document.getElementById("dock"); if (d) document.documentElement.style.setProperty("--dock-h", `${Math.ceil(d.getBoundingClientRect().height)}px`); };
+  const start = () => { const d = document.getElementById("dock"); if (!d) return; new ResizeObserver(set).observe(d); set(); };
+  if (document.readyState === "loading") addEventListener("DOMContentLoaded", start); else start();
+  addEventListener("resize", set);
+}

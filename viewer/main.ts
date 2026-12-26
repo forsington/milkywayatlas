@@ -1793,14 +1793,20 @@ async function main() {
   const tagName = () => tagEl.querySelector(".t1")?.textContent ?? "";
   function tagMoved(): boolean {
     if (!tagHeld || tagHeld.name !== tagName()) { tagHeld = null; return false; }
-    const x = Math.max(4, Math.min(tagHeld.x, canvas.clientWidth - tagEl.offsetWidth - 4)), y = Math.max(4, Math.min(tagHeld.y, canvas.clientHeight - tagEl.offsetHeight - 110));   // clear of the dock
+    const x = Math.max(4, Math.min(tagHeld.x, canvas.clientWidth - tagEl.offsetWidth - 4)), y = Math.max(4, Math.min(tagHeld.y, canvas.clientHeight - tagEl.offsetHeight - (document.getElementById("dock")?.offsetHeight ?? 100) - 10));   // clear of the dock
     tagEl.style.left = `${x}px`; tagEl.style.top = `${y}px`;
     return true;
   }
   // a picked black hole's small card: beside its bent light and its disc where there is room, else in the corner its
   // panel opens in. Every frame, since up close the overlay is not drawn
   function placeHoleTag() {
-    const h = tagEl.classList.contains("hidden") ? null : structs!.held(), q = h && screenAt(h.c);
+    const h = tagEl.classList.contains("hidden") ? null : structs!.held();
+    let q = h && screenAt(h.c);
+    // a constellation: by the star of its figure in view nearest the middle of the screen
+    if (h?.pts) {
+      const W = canvas.clientWidth, H = canvas.clientHeight; let best = Infinity;
+      for (const p of h.pts) { const s = screenAt(p); if (!s || s[0] < 0 || s[1] < 0 || s[0] > W || s[1] > H) continue; const e = Math.hypot(s[0] - W / 2, s[1] - H / 2); if (e < best) { best = e; q = s; } }
+    }
     if (!h || !q) return;
     const s = h.hole ? bh!.shape(h.name) : { wide: 14, tall: 14 };
     if (placeTag(q, s.wide, s.tall) || tagMoved()) return;
@@ -2527,7 +2533,7 @@ async function main() {
   const SUN_REC = { sun: true };
   function sunTag() {
     return smallCard({ title: "Sun", dot: swatch({ colour_index: 0.82 }), main: "1 AU", mainTip: `${num(sunLightMinutes(), 1)} light-minutes from the Earth`,
-      kind: SUN.TYPE, kindTip: `${lyOf(Math.hypot(R0, ZSUN))} ly from the galaxy's centre`,
+      kind: SUN.TYPE, kindTip: `${lyOf(Math.hypot(R0, ZSUN))} ly from the galactic centre`,
       facts: [["Brightness", `V ${num(SUN.V, 2)}`, `Absolute magnitude ${num(SUN.MV, 2)}`], ["Temperature", `${SUN.T.toLocaleString("en")} K`], ["Age", `${num(SUN.AGE_MYR / 1000, 2)} billion years`]],
       buttons: `<button class="more">Details</button>${FLY_BTN}` });
   }
@@ -2804,8 +2810,8 @@ async function main() {
       range: g ? rangeRow(g) : "",
       facts: [
         ["Brightness", `V ${num(r.v_mag, 1)}`, `Magnitude seen from here, ${eye}`],
-        ["Temperature", r.colour_from === "none" ? "N/A" : `${Math.round(r.temperature_k ?? 0).toLocaleString("en")} K`, `Its surface, from its colour${r.hip_sptype ? `; type ${String(r.hip_sptype).replace(/\.+$/, "")}` : ""}`],
-        ["Light", lumStr(L), "The light it gives out, against the Sun's"]],
+        ["Temperature", r.colour_from === "none" ? "N/A" : `${Math.round(r.temperature_k ?? 0).toLocaleString("en")} K`, `Surface temperature, from the colour${r.hip_sptype ? `; type ${String(r.hip_sptype).replace(/\.+$/, "")}` : ""}`],
+        ["Light", lumStr(L), "Light given out, compared with the Sun"]],
       buttons: `<button class="more">Details</button>${FLY_BTN}` });
   }
   function treeTagProto(r: Rec) {
@@ -2815,9 +2821,9 @@ async function main() {
     const fs: Fact[] = [["Abs. magnitude", num(r.abs_mag, 1), "How bright it would be 10 parsecs away"]];
     if ("mh" in r) {
       fs.push(["Age", r.age === null ? null : `${gyr(r.age)} Gyr`, `Gaia DR4, FLAME${r.age !== null && r.age_lo !== null && r.age_hi !== null ? `: ${gyr(r.age_lo)} to ${gyr(r.age_hi)} billion years, two chances in three` : ""}`]);
-      fs.push(["Metallicity", r.mh === null ? null : `${dex(r.mh)} dex`, `[M/H] against the Sun's, Gaia DR4${r.mh_from ? `, ${r.mh_from}` : ""}`]);
+      fs.push(["Metallicity", r.mh === null ? null : `${dex(r.mh)} dex`, `[M/H] compared with the Sun, Gaia DR4${r.mh_from ? `, ${r.mh_from}` : ""}`]);
     }
-    const rec = link ? `<a class="rec" href="${link}" target="_blank" rel="noopener" title="Its Gaia DR4 record in ESA's archive">Record ↗</a>` : "";
+    const rec = link ? `<a class="rec" href="${link}" target="_blank" rel="noopener" title="Gaia DR4 record in the ESA archive">Record ↗</a>` : "";
     return smallCard({ title: id, main: `${lyOf(r.dist)} ly`,
       kind: r.member ? `In ${r.member.name}` : r.tree, kindEst: !!r.member || r.tree !== TREE_NAMES.v,
       kindTip: r.member ? MEMBER_TIP[r.member.kind] ?? MEMBER_TIP.galaxy : r.tree === TREE_NAMES.v ? CARD_TIP.m : CARD_TIP.e,
