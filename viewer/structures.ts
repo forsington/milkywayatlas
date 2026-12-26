@@ -2,6 +2,7 @@ import { clippedPath } from "./clip";
 import { CAPS_SPACING, OVERLAY_FONT, type Linear, type Op, type Radial } from "./overlay";
 import { objectsReady, type Objects } from "./objects";
 import LOCAL_GROUP from "./localgroup.json";
+import { smallCard, rangeHtml, type Fact } from "./smallcard";
 // PROTOTYPE (ticket #19, throwaway): how are structures labelled, and how are their zones drawn?
 // Three variants on the floating bar (?zones=A|B|C, ← →):
 //   A Outlines  every zone drawn as a thin wireframe, every label on (crowding culled)
@@ -474,20 +475,67 @@ export function createStructures(ctx: Ctx) {
   const tipEl = document.getElementById("stip")!, infoEl = document.getElementById("sinfo")!;
   const FLY = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/><path d="M8 0v3M8 13v3M0 8h3M13 8h3"/></svg>`;
   let more = false;   // a black hole's panel instead of its small card
-  function holeTag(it: Item) {
-    const b = it.extra?.bh, line = (t: string, dim = "") => `<div class="t2${dim}">${t}</div>`;
-    const mass = it.extra?.sgr ? "4.1 million" : b?.mass ? sig2(b.mass) : null, wide = ctx.holeWide(it.name);
-    return `<button class="x" title="Close">×</button><div class="t1"><span class="dot" style="background:rgb(${KIND_COLOUR.bh})"></span><b>${esc(it.name)}</b></div>` +
-      line("Black hole", " dimmer") + line(`${ly(it.extra?.sgr ? len3(it.c) : b.d)} from the Sun`) + (mass ? line(`${mass} times the mass of the Sun`) : "") + (wide ? line(`${wide} across`) : "") +
-      `<div class="tagbtns"><button class="more">Details</button><button class="fly" title="Fly there (double-click)">${FLY}</button></div>`;
+  // every structure's small card, in the star card's layout; Details opens its panel
+  const lyN = (pc: number) => { const v = pc * PC_IN_LY; return (v >= 1000 ? Math.round(v / 100) * 100 : v >= 100 ? Math.round(v / 10) * 10 : v >= 10 ? Math.round(v) : +v.toFixed(1)).toLocaleString("en"); };
+  const lyS = (pc: number) => `${lyN(pc)} ly`;
+  const relRange = (d: number, rel: number) => rel > 0 && rel < 1 ? rangeHtml({ near: d * (1 - rel), d, far: d * (1 + rel) }, lyN) : "";
+  function smallTag(it: Item) {
+    const d = len3(it.c), canFly = it.kind !== "const" && it.kind !== "bubble";
+    const buttons = `<button class="more">Details</button>${canFly ? `<button class="fly" title="Fly there (double-click)">${FLY}</button>` : ""}`;
+    const base = { title: it.name, dot: `rgb(${COL[it.kind]})`, also: it.also && !it.extra?.centre ? it.also : undefined, kind: kindOne(it), buttons };
+    let main: string | undefined, mainTip: string | undefined, range = "", facts: Fact[] = [];
+    if (it.kind === "const") {
+      const s = constStats(it);
+      main = `${s.stars} stars`; facts = [["Lines", String(s.segs)]];
+    } else if (it.kind === "glob") {
+      main = lyS(d); facts = [["Half-mass radius", lyS(it.r1!)], ["Tidal radius", lyS(it.r2!)]];
+    } else if (it.kind === "open") {
+      main = lyS(d);
+      facts = [["Members", it.extra?.n ? Number(it.extra.n).toLocaleString("en") : null], ["Age", it.extra?.age ? `${Number(it.extra.age).toLocaleString("en")} Myr` : null, "Million years, roughly"],
+        ["Half the members within", lyS(it.r1!)]];
+    } else if (it.kind === "assoc") {
+      const ax = it.axes!.map((a) => len3(a) * 2).sort((a, b) => b - a);
+      main = lyS(d); facts = [["Size", `${ax.map((a) => Math.round(a * PC_IN_LY)).join(" × ")} ly`, "Spread to one standard deviation"]];
+    } else if (it.kind === "cloud") {
+      main = lyS(d);
+    } else if (it.kind === "wave") {
+      main = "8,800 ly long"; mainTip = "2.7 kpc"; facts = [["Height", "up to 500 ly", "Above and below the plane"]];
+    } else if (it.kind === "bubble") {
+      main = "250 to 1,000 ly"; mainTip = "Inner edge, from the Sun";
+    } else if (it.kind === "bh") {
+      const b = it.extra?.bh, wide = ctx.holeWide(it.name);
+      if (it.extra?.sgr) { main = lyS(d); facts = [["Mass", "4.1 million × Sun"]]; }
+      else {
+        main = lyS(b.d); range = relRange(b.d, b.rel);
+        facts = [["Mass", b.mass ? `${sig2(b.mass)} × Sun` : null, b.mass_lo && b.mass_hi ? `${sig2(b.mass_lo)} to ${sig2(b.mass_hi)} times the Sun` : undefined],
+          ["Orbit", b.period ? (b.period >= 730 ? `${(b.period / 365.25).toFixed(1)} years` : b.period < 10 ? `${b.period.toFixed(1)} days` : `${Math.round(b.period)} days`) : null]];
+      }
+      if (wide) facts.push(["Across", wide]);
+    } else if (it.kind === "pn") {
+      const n = it.extra!.pn;
+      main = lyS(n.d); range = relRange(n.d, n.rel);
+      if (n.r) facts = [["Radius", lyS(n.r)], ["On the sky", n.rang >= 60 ? `${(n.rang / 60).toFixed(1)} arcmin` : `${Math.round(n.rang)} arcsec`, "Radius on the sky"]];
+    } else if (it.kind === "gal") {
+      const g: Galaxy = it.extra!.g;
+      const ms = !g.mass ? null : g.mass >= 1000 ? `${sig2(g.mass / 1000)} billion × Sun` : g.mass >= 1 ? `${sig2(g.mass)} million × Sun` : `${Math.round(g.mass * 1e6).toLocaleString("en")} × Sun`;
+      main = lyS(g.d);
+      facts = [g.disc || !g.rh ? ["Across", lyS(2 * g.size)] : ["Half of light within", lyS(g.rh)], ["Brightness at 10 pc", g.mv !== null ? `V ${g.mv.toFixed(1)}` : null], ["Star mass", ms]];
+    } else if (it.extra?.centre) {
+      main = lyS(d); facts = [["Mass", "4.1 million × Sun"]];
+    } else if (it.name === "Bar") {
+      main = "16,000 ly"; mainTip = "Half the length"; facts = [["Angle", "about 30°", "To the line from the Sun to the centre"]];
+    } else {
+      main = `about ${lyS(it.extra!.width * 1000)}`; mainTip = "Width";
+    }
+    return smallCard({ ...base, main, mainTip, range, facts });
   }
   function renderInfo() {
-    const small = picked?.kind === "bh" && !more, ours = ctx.tag.querySelector("[data-hole]") !== null;
+    const small = !!picked && !more, ours = ctx.tag.querySelector("[data-hole]") !== null;
     if (small && picked) {
       infoEl.classList.add("hidden");
-      ctx.tag.className = "ui"; ctx.tag.innerHTML = `<div data-hole>${holeTag(picked)}</div>`;
+      ctx.tag.className = "ui"; ctx.tag.innerHTML = `<div data-hole>${smallTag(picked)}</div>`;
       ctx.tag.querySelector<HTMLButtonElement>(".x")!.onclick = unpick;
-      ctx.tag.querySelector<HTMLButtonElement>(".fly")!.onclick = fly;
+      ctx.tag.querySelector<HTMLButtonElement>(".fly")?.addEventListener("click", fly);
       ctx.tag.querySelector<HTMLButtonElement>(".more")!.onclick = () => { more = true; renderInfo(); if (picked) ctx.nudge(picked.c); };
       return;
     }
@@ -1054,7 +1102,9 @@ export function createStructures(ctx: Ctx) {
     letGo() { hovered = null; ctx.canvas.style.cursor = ""; tipEl.classList.add("hidden"); },
     escape(): boolean { if (!picked) return false; unpick(); return true; },
     // the black hole whose small card is up
-    held: (): { name: string; c: V3 } | null => picked?.kind === "bh" && !more ? { name: picked.name, c: picked.c } : null,
+    // the small card's anchor; a constellation gives its stars too, so the card sits by the part of the figure in view
+    held: (): { name: string; c: V3; hole: boolean; pts?: V3[] } | null => picked && !more ? { name: picked.name, c: picked.c, hole: picked.kind === "bh",
+      pts: picked.kind === "const" && picked.lines && data ? [...new Set(picked.lines.flat())].map((h) => data!.constellation_stars[h]).filter(Boolean).map((s) => [s[1], s[2], s[3]] as V3) : undefined } : null,
     refreshInfo() { if (picked) renderInfo(); },
     // the picked structure's centre: dragging orbits round it, like a picked star
     // how close the wheel may bring the camera to the picked structure: its core, never through its centre
