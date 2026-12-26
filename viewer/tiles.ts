@@ -134,6 +134,31 @@ function runs() {
   };
 }
 const NEAR = 1e-6;                         // inside a tile's cube: ranked as if its star were this far off, squared
+// A star's light by its magnitude code (the record's low 16 bits), and an IEEE half float's value by its bits: tabled
+// once, the same numbers as working them out, for the pages and maps as they come (#100: on a flight on Full they come
+// at hundreds a second, and Math.pow and the half floats were much of the main thread's time)
+let lumTable: Float64Array | null = null;
+const lumOf = () => {
+  if (!lumTable) { lumTable = new Float64Array(65536); for (let m = 0; m < 65536; m++) lumTable[m] = Math.pow(10, -0.4 * (m / 1000 - 15)); }
+  return lumTable;
+};
+let halfTable: Float64Array | null = null;
+const halfOf = () => {
+  if (!halfTable) {
+    halfTable = new Float64Array(65536);
+    for (let h = 0; h < 65536; h++) {
+      const e = (h >> 10) & 31, m = h & 1023, sg = h & 32768 ? -1 : 1;
+      halfTable[h] = e === 0 ? sg * m * 2 ** -24 : e === 31 ? (m ? NaN : sg * Infinity) : sg * (1 + m / 1024) * 2 ** (e - 15);
+    }
+  }
+  return halfTable;
+};
+/** A buffer's words, as integers and as floats: made once a buffer, not once a record written (the page lists and
+ *  the maps' changes write thousands of records a frame) */
+const viewed = new WeakMap<ArrayBuffer, { u: Uint32Array; f: Float32Array }>();
+const wordsOf = (b: ArrayBuffer) => { let v = viewed.get(b); if (!v) viewed.set(b, v = { u: new Uint32Array(b), f: new Float32Array(b) }); return v; };
+/** The records of a page as 32-bit words: the bytes as they are where they start on a word, else a copy. */
+const words = (b: Uint8Array) => b.byteOffset & 3 ? b.slice() : b;
 // A cell's remainder below this share of its map's light (at the map's weight) is rounding, not stars: the map's half
 // floats hold a bin to 2^-11, and a parent's cell less its child's eight to twice that
 const ROUNDING = 2 ** -9;
@@ -401,6 +426,7 @@ export type View = {
   ahead: V3 | null;                      // where the camera is going: a flight's end, a selected star, or 1.5 s on
   flying: boolean;                       // on a flight: its end's cut is fetched first
   smear: boolean;                        // the look spreads a star along its line of sight: no tile is left out of view
+  sky: boolean;                          // near a black hole: its pictures of the sky all round draw every page, in view or not
   keep: Keep;
 };
 
@@ -641,16 +667,13 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
   // picture's pages go the same way into a part of their own (Dk), taken off where the picture covers the cell. So the
   // work here grows with the pages and maps that change, not with the cells or the tiles there are.
   // lmax: the light of the map's brightest cell (mapBrightest's bound)
-  type TileMap = { n: number; cells: Uint16Array; L: Float32Array; pos: Float32Array; base: number; rec: ArrayBuffer; up: boolean; lmax: number };
+  // sum: each cell's light, its bins summed
+  type TileMap = { n: number; cells: Uint16Array; L: Float32Array; sum: Float64Array; pos: Float32Array; base: number; rec: ArrayBuffer; up: boolean; lmax: number };
   const maps: (TileMap | null)[] = new Array(nT).fill(null);
   const mapped: number[] = [];             // tiles with a map, in tile order (a parent before its children)
   const mw = new Float32Array(nT), mwWas = new Float32Array(nT);   // a map's weight
   const dW = new Float32Array(nP), dK = new Uint8Array(nP), dM = new Float32Array(nT);   // the weights D and Dk hold
   const dAt = new Uint32Array(nP);         // the frame a page's weight in D last changed: its slot is not reused then
-  const half = (h: number) => {   // an IEEE half float
-    const e = (h >> 10) & 31, m = h & 1023, s = h & 32768 ? -1 : 1;
-    return e === 0 ? s * m * 2 ** -24 : e === 31 ? (m ? NaN : s * Infinity) : s * (1 + m / 1024) * 2 ** (e - 15);
-  };
   const CELL = 48;                         // pos, number; the light's 8 half floats; up, tile; 0, 0
   // a cell's D and Dk by bin, as shares of the bin's light (2^22 its whole, lightmap.ts), then its light as last
   // shown and the frame it was (the maps' pop)
@@ -698,26 +721,39 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
     return base;
   }
   function readMap(t: number, b: Uint8Array) {
-    const n = tMapCells[t], G = tGrid[t], B = tBins[t], v = new DataView(b.buffer, b.byteOffset, tMapBytes[t]);
+    const n = tMapCells[t], G = tGrid[t], B = tBins[t];
+    // the map's 16-bit words (its cells' numbers, then their half floats, from an even byte): read in place
+    const w16 = b.byteOffset & 1 ? new Uint16Array(b.slice(0, tMapBytes[t] & ~1).buffer) : new Uint16Array(b.buffer, b.byteOffset, tMapBytes[t] >> 1);
     const cells = new Uint16Array(n), L = new Float32Array(n * 8), pos = new Float32Array(n * 3);
     const cs = 2 * tHalf[t] / G, lo = [0, 1, 2].map((a) => tC[t * 3 + a] - tHalf[t]);
     const base = allocCells(n);
     if (base < 0) return false;
+    const half = halfOf();
     const rec = new ArrayBuffer(n * CELL), rf = new Float32Array(rec), ru = new Uint32Array(rec);
-    let h = 6 * n + (6 * n) % 2;
+    let h = (6 * n + (6 * n) % 2) >> 1;
+    const sc = tScale[t], lx = lo[0], ly = lo[1], lz = lo[2], q = 3 * n;
     for (let i = 0; i < n; i++) {
-      const c = cells[i] = v.getUint16(2 * i, true), mask = b[2 * n + i], ijk = [Math.floor(c / (G * G)), Math.floor(c / G) % G, c % G];
-      const o = i * (CELL / 4), hv = [0, 0, 0, 0, 0, 0, 0, 0];
-      for (let k = 0; k < B; k++) if (mask >> k & 1) { hv[k] = v.getUint16(h, true); L[i * 8 + k] = half(hv[k]) * tScale[t]; h += 2; }
-      for (let a = 0; a < 3; a++) pos[i * 3 + a] = rf[o + a] = lo[a] + (ijk[a] + b[3 * n + i * 3 + a] / 255) * cs;
+      const c = cells[i] = w16[i], mask = b[2 * n + i];
+      const o = i * (CELL / 4);
+      // the bins' half floats, two to a word as the GPU reads them
+      let h01 = 0, h23 = 0, h45 = 0, h67 = 0;
+      for (let k = 0; k < B; k++) if (mask >> k & 1) {
+        const hk = w16[h++], v = hk << ((k & 1) << 4);
+        L[i * 8 + k] = half[hk] * sc;
+        if (k < 2) h01 |= v; else if (k < 4) h23 |= v; else if (k < 6) h45 |= v; else h67 |= v;
+      }
+      pos[i * 3] = rf[o] = lx + (Math.floor(c / (G * G)) + b[q + i * 3] / 255) * cs;
+      pos[i * 3 + 1] = rf[o + 1] = ly + (Math.floor(c / G) % G + b[q + i * 3 + 1] / 255) * cs;
+      pos[i * 3 + 2] = rf[o + 2] = lz + (c % G + b[q + i * 3 + 2] / 255) * cs;
       ru[o + 3] = c;
-      for (let k = 0; k < 4; k++) ru[o + 4 + k] = hv[2 * k] | (hv[2 * k + 1] << 16);
+      ru[o + 4] = h01; ru[o + 5] = h23; ru[o + 6] = h45; ru[o + 7] = h67;
       ru[o + 8] = 0xffffffff; ru[o + 9] = t;
     }
     // the cell with the most light (mapBrightest's bound), and where it is, for the fade's cap (MAP_POP_STEPS)
     let lmax = 0, mi = 0;
-    for (let i = 0; i < n; i++) { let l = 0; for (let k = 0; k < 8; k++) l += L[i * 8 + k]; if (l > lmax) { lmax = l; mi = i; } }
-    maps[t] = { n, cells, L, pos, base, rec, up: false, lmax };
+    const sum = new Float64Array(n);
+    for (let i = 0; i < n; i++) { let l = 0; for (let k = 0; k < 8; k++) l += L[i * 8 + k]; sum[i] = l; if (l > lmax) { lmax = l; mi = i; } }
+    maps[t] = { n, cells, L, sum, pos, base, rec, up: false, lmax };
     tMaxL[t] = lmax; for (let a = 0; a < 3; a++) tMaxAt[t * 3 + a] = pos[mi * 3 + a];
     addChunks(t);
     let lo2 = 0, hi2 = mapped.length;
@@ -778,21 +814,21 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
     mapsLeft++; changes++;   // out of mapped once this frame's leaving is done (mapsLeave)
   }
   let mapsLeft = 0;
-  const find = (cells: Uint16Array, c: number) => {
-    let lo = 0, hi = cells.length - 1;
-    while (lo <= hi) { const m = (lo + hi) >> 1; if (cells[m] < c) lo = m + 1; else if (cells[m] > c) hi = m - 1; else return m; }
-    return -1;
-  };
   /** Each cell of a child's map: the cell of its parent's map it lies in (an even grid: each is in one octant). */
+  // the parent's cells by number, for placeUp: filled for one parent at a time, and cleared after
+  let upIndex = new Int32Array(0);
   function placeUp(c: number) {
     const M = maps[c]!, P = maps[tParent[c]]!, G = tGrid[c], g = G / 2, oct = tOct[c], ru = new Uint32Array(M.rec);
     const off = [oct & 1 ? g : 0, oct & 2 ? g : 0, oct & 4 ? g : 0];
+    if (upIndex.length < G * G * G) upIndex = new Int32Array(G * G * G).fill(-1);
+    for (let q = 0; q < P.n; q++) upIndex[P.cells[q]] = q;
     for (let j = 0; j < M.n; j++) {
       const id = M.cells[j], x = Math.floor(id / (G * G)), y = Math.floor(id / G) % G, z = id % G;
-      const q = find(P.cells, ((off[0] + (x >> 1)) * G + off[1] + (y >> 1)) * G + off[2] + (z >> 1));
-      if (q < 0) throw new Error(`tile ${tPath[c]}: light where its parent's map has none`);
+      const q = upIndex[((off[0] + (x >> 1)) * G + off[1] + (y >> 1)) * G + off[2] + (z >> 1)];
+      if (q < 0) { for (let k = 0; k < P.n; k++) upIndex[P.cells[k]] = -1; throw new Error(`tile ${tPath[c]}: light where its parent's map has none`); }
       ru[j * (CELL / 4) + 8] = P.base + q;
     }
+    for (let k = 0; k < P.n; k++) upIndex[P.cells[k]] = -1;
     M.up = true;
     device.queue.writeBuffer(cb.cells, M.base * CELL, M.rec);
   }
@@ -809,7 +845,7 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
       const was = deltaData[k]; deltaData[k] = new ArrayBuffer(was.byteLength * 2); new Uint8Array(deltaData[k]).set(new Uint8Array(was));
       deltaBufs[k].destroy(); deltaBufs[k] = device.createBuffer({ label: "map deltas", size: deltaData[k].byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); cellVersion++;
     }
-    const o = deltaN[k]++ * (DELTA / 4), u = new Uint32Array(deltaData[k]), f = new Float32Array(deltaData[k]), cs = 2 * tHalf[t] / tGrid[t];
+    const o = deltaN[k]++ * (DELTA / 4), { u, f } = wordsOf(deltaData[k]), cs = 2 * tHalf[t] / tGrid[t];
     u[o] = (s & (SLAB_PAGES - 1)) * PAGE_STARS; u[o + 1] = pCount[p]; u[o + 2] = M.base; u[o + 3] = M.n;
     f[o + 4] = tC[t * 3] - tHalf[t]; f[o + 5] = tC[t * 3 + 1] - tHalf[t]; f[o + 6] = tC[t * 3 + 2] - tHalf[t]; f[o + 7] = cs;
     u[o + 8] = tGrid[t]; u[o + 9] = tBins[t]; f[o + 10] = 1 / (tScale[t] || 1); u[o + 11] = 0;
@@ -823,7 +859,7 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
         const was = kidData; kidData = new ArrayBuffer(was.byteLength * 2); new Uint8Array(kidData).set(new Uint8Array(was));
         kidBuf.destroy(); kidBuf = device.createBuffer({ label: "map kids", size: kidData.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); cellVersion++;
       }
-      const o = kidN++ * (KID / 4), u = new Uint32Array(kidData), f = new Float32Array(kidData);
+      const o = kidN++ * (KID / 4), { u, f } = wordsOf(kidData);
       u[o] = M.base + j; u[o + 1] = Math.min(CHUNK, M.n - j); f[o + 2] = (tScale[t] || 1) / (tScale[tParent[t]] || 1); u[o + 3] = 0;
       f[o + 4] = wo; f[o + 5] = wn; u[o + 6] = 0; u[o + 7] = 0;
     }
@@ -875,13 +911,27 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
   let onProgress = (_in: number, _of: number) => {};
   let onOpen = () => {};
   const counted = new Uint8Array(nP), retryAt = new Float64Array(nT), seenAt = new Uint32Array(nP);
+  // Buffers the pages' requests are read into, used again once a request is done with them (#100: a new buffer of a
+  // megabyte or two for every request, zeroed and its memory first touched, was a large part of the main thread's time
+  // on a flight on Full). What a page's bytes are wanted for is done before its request ends: the GPU's writeBuffer
+  // copies them, and the map, the charts and the cells read them there and then
+  const pooled: ArrayBuffer[] = [];
+  const takeBuffer = (n: number) => {
+    let best = -1;
+    for (let i = 0; i < pooled.length; i++) if (pooled[i].byteLength >= n && (best < 0 || pooled[i].byteLength < pooled[best].byteLength)) best = i;
+    const buf = best >= 0 ? pooled.splice(best, 1)[0] : new ArrayBuffer(Math.ceil(n / 262144) * 262144);
+    return new Uint8Array(buf, 0, n);
+  };
+  const giveBack = (b: Uint8Array) => { if (pooled.length < AT_ONCE) pooled.push(b.buffer as ArrayBuffer); };
   /** Bytes from..to of a file (all of it when whole), read as they come: each(bytes, how many are in) after every
-   *  part. With ?line= every response shares one line of LINE bytes a second. */
-  async function stream(url: string, from: number, to: number, whole: boolean, signal?: AbortSignal, each?: (b: Uint8Array, n: number) => void) {
+   *  part. With ?line= every response shares one line of LINE bytes a second. With held, the bytes go into a pooled
+   *  buffer, which is put in held: the caller gives it back when done with it. */
+  async function stream(url: string, from: number, to: number, whole: boolean, signal?: AbortSignal, each?: (b: Uint8Array, n: number) => void, held?: Uint8Array[]) {
     const res = await fetch(url, { signal, ...(whole ? {} : { headers: { Range: `bytes=${from}-${to}` } }) });
     if (!res.ok || (!whole && res.status !== 206)) throw new Error(`${url}: HTTP ${res.status}`);
     stats.requests++;
-    const out = new Uint8Array(to - from + 1), reader = res.body!.getReader();
+    const out = held ? takeBuffer(to - from + 1) : new Uint8Array(to - from + 1), reader = res.body!.getReader();
+    held?.push(out);
     let at = 0;
     for (;;) {
       const { done, value } = await reader.read();
@@ -900,6 +950,7 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
   }
   // the next free slot: a slot not used, a new slab, or the slot of the page in least wanted from here
   let evictable: number[] | null = null, spare: number[] | null = null;
+  const evictKey = new Float64Array(nP);
   /** forCut: the page is for the cut, here or at the camera's next place. The kept picture's pages not yet staged give
    *  way to it: the picture's pages are fetched only once the cut's are in, but a page it wanted before (the cut has
    *  changed since, or a tree was turned off) must not hold a slot the cut needs (#100: with every slot taken, turning
@@ -914,9 +965,11 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
           const p = slotPage[q];
           if (p >= 0 && state[p] === 2 && !listed[p] && !staged[p] && wanted[p] !== stamp && wantedAhead[p] !== stamp && dW[p] === 0 && dAt[p] !== stamp) (fillWant[p] !== stamp ? evictable : spare).push(p);
         }
-        const k = (p: number) => pL[p] / Math.max(near2(pTile[p], P), NEAR);
-        evictable.sort((a, c) => k(c) - k(a));   // the least wanted last
-        spare.sort((a, c) => k(c) - k(a));
+        // each page's key worked out once, not in every comparison of the sort
+        for (const p of evictable) evictKey[p] = pL[p] / Math.max(near2(pTile[p], P), NEAR);
+        for (const p of spare) evictKey[p] = pL[p] / Math.max(near2(pTile[p], P), NEAR);
+        evictable.sort((a, c) => evictKey[c] - evictKey[a]);   // the least wanted last
+        spare.sort((a, c) => evictKey[c] - evictKey[a]);
       }
       const p = evictable.length ? evictable.pop() : forCut ? spare.pop() : undefined;
       if (p === undefined) return -1;
@@ -946,6 +999,7 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
     const from = k0 === 0 ? 0 : map + k0 * PAGE_STARS * 16, to = map + Math.min(tCount[t], (k1 + 1) * PAGE_STARS) * 16 - 1;
     const s0 = k0 * PAGE_STARS, s1 = Math.min(tCount[t], (k1 + 1) * PAGE_STARS) - 1;
     requests.add(r);
+    const held: Uint8Array[] = [];
     let k = k0;   // the next page to come
     try {
       // the star types first, when a map wants them: a page is in once both are
@@ -965,7 +1019,7 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
           if (!pCell[p]) pCell[p] = cellOf(t, recs, pCount[p]);
           if (!counted[p]) { counted[p] = 1; took(recs, tRow[t] + k * PAGE_STARS); }
         }
-      });
+      }, held);
       failures = 0;
     } catch (e) {
       for (; k <= k1; k++) { const p = tFirst[t] + k; free.push(slot[p]); slot[p] = -1; state[p] = 0; }   // those not in
@@ -976,7 +1030,7 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
       retryAt[t] = performance.now() + 1000 * 2 ** Math.min(failures, 5);
       // before the atlas opens, four failures in a row ask the reader to try again
       if (++failures >= 4 && !opened) asking ??= ask().then(() => { failures = 0; retryAt.fill(0); asking = null; });
-    } finally { inflight--; requests.delete(r); }
+    } finally { inflight--; requests.delete(r); for (const b of held) giveBack(b); }
   }
   function fetchMore(P: V3, flying: boolean) {
     if (asking) return;
@@ -1064,13 +1118,16 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
   function cellOf(t: number, recs: Uint8Array, n: number) {
     const G = tGrid[t], cs = 2 * tHalf[t] / G, lo = [0, 1, 2].map((a) => tC[t * 3 + a] - tHalf[t]);
     if (cellSums.length < G * G * G) cellSums = new Float64Array(G * G * G);
-    const v = new DataView(recs.buffer, recs.byteOffset, n * 16);   // the records need not start on a word
-    const cell = (i: number, a: number) => Math.min(G - 1, Math.max(0, Math.floor((v.getFloat32(i * 16 + a * 4, true) - lo[a]) / cs)));
+    const r = words(recs), f = new Float32Array(r.buffer, r.byteOffset, n * 4), u = new Uint32Array(r.buffer, r.byteOffset, n * 4), lum = lumOf();
+    const lo0 = lo[0], lo1 = lo[1], lo2 = lo[2], top = G - 1;
     let best = 0;
     for (let i = 0; i < n; i++) {
-      const k = (cell(i, 0) * G + cell(i, 1)) * G + cell(i, 2);
+      const cx = Math.min(top, Math.max(0, Math.floor((f[i * 4] - lo0) / cs)));
+      const cy = Math.min(top, Math.max(0, Math.floor((f[i * 4 + 1] - lo1) / cs)));
+      const cz = Math.min(top, Math.max(0, Math.floor((f[i * 4 + 2] - lo2) / cs)));
+      const k = (cx * G + cy) * G + cz;
       if (!cellSums[k]) cellHit.push(k);
-      cellSums[k] += Math.pow(10, -0.4 * ((v.getUint32(i * 16 + 12, true) & 0xffff) / 1000 - 15));
+      cellSums[k] += lum[u[i * 4 + 3] & 0xffff];
       if (cellSums[k] > best) best = cellSums[k];
     }
     for (const k of cellHit) cellSums[k] = 0;
@@ -1115,7 +1172,7 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
     const side = 2 * tHalf[t] / tGrid[t], in2 = 0.75 * side * side;
     let b = 0;
     for (let i = 0; i < M.n; i++) {
-      let l = 0; for (let k = 0; k < 8; k++) l += M.L[i * 8 + k];
+      const l = M.sum[i];
       if (!(l > 0)) continue;
       const x = M.pos[i * 3] - P[0], y = M.pos[i * 3 + 1] - P[1], z = M.pos[i * 3 + 2] - P[2], d2 = x * x + y * y + z * z;
       if (d2 < in2) continue;
@@ -1273,9 +1330,15 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
       const cb = tileSum[pTile[p]], r = rateOf(cb);
       if (wanted[p] === stamp && state[p] === 2 && on[tTree[pTile[p]]]) { w[p] = Math.min(1, w[p] * r); next.push(p); continue; }
       w[p] /= r;
+      // #100: a page of a tile out of view leaves at once: nothing on the screen shows it go (its light goes back to its
+      // tile's map, out of view too), and its slot is wanted now. Faded out, it held its slot 0.4 s: on the flight to
+      // the galactic centre, where the cut here holds every slot, the end's pages waited that long for their first one
+      const unseen = !v.sky && !vis1(pTile[p]);
+      if (unseen) w[p] = 0;
       const b = bOf(p, P, v.exposure);
-      if (w[p] > Math.min(1 / 64, C.one / b, cb > 0 ? C.one / cb : 1) && w[p] > 1e-12) { next.push(p); continue; }
+      if (!unseen && w[p] > Math.min(1 / 64, C.one / b, cb > 0 ? C.one / cb : 1) && w[p] > 1e-12) { next.push(p); continue; }
       listed[p] = 0; left.push(p);
+      if (unseen) continue;
       const v0 = show(Math.log(b * wWas[p] * (baked[p] ? 1 - keepA : 1)));
       if (v0 > popNow) { popNow = v0; popWhy = `page ${p} out`; }
     }
@@ -1446,10 +1509,10 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
     popEver = Math.max(popEver, pp);
     // the lists: the pages of tiles in view first, so a frame draws those and the black holes' pictures all of them
     const fillE = (buf: ArrayBuffer, n: number, p: number, weight: number) => {
-      const at = n * ENTRY, u = new Uint32Array(buf, at, 4), f = new Float32Array(buf, at, 4);
-      if (p < 0) { u[0] = 0; u[1] = 1; u[2] = sunRow; f[3] = 1; return; }
+      const o = n * (ENTRY / 4), { u, f } = wordsOf(buf);
+      if (p < 0) { u[o] = 0; u[o + 1] = 1; u[o + 2] = sunRow; f[o + 3] = 1; return; }
       const t = pTile[p], q = slot[p];
-      u[0] = (q & (SLAB_PAGES - 1)) * PAGE_STARS; u[1] = pCount[p]; u[2] = tRow[t] + pK[p] * PAGE_STARS; f[3] = weight;
+      u[o] = (q & (SLAB_PAGES - 1)) * PAGE_STARS; u[o + 1] = pCount[p]; u[o + 2] = tRow[t] + pK[p] * PAGE_STARS; f[o + 3] = weight;
     };
     const ins: number[][] = slabs.map(() => []), outs: number[][] = slabs.map(() => []), stg: number[][] = slabs.map(() => []);
     for (const p of drawnList) (vis1(pTile[p]) ? ins : outs)[slot[p] >> 10].push(p);
@@ -1478,6 +1541,22 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
     cpuLog.push(ms); if (cpuLog.length > 1000) cpuLog.shift();
   }
 
+  // The lists as last written to each GPU buffer: a list the same as on the GPU is not written again (#100: at rest
+  // the page lists and the maps' chunk list, a few hundred kB, went to the GPU every frame unchanged). The passes only
+  // read them, and say how many entries they read
+  const written = new Map<GPUBuffer, { w: Uint32Array; n: number }>();
+  function upload(buf: GPUBuffer, data: ArrayBuffer, bytes: number) {
+    const n = bytes >> 2, now = wordsOf(data).u;
+    let last = written.get(buf);
+    if (last && last.n >= n) {
+      let same = true;
+      for (let i = 0; i < n; i++) if (now[i] !== last.w[i]) { same = false; break; }
+      if (same) return;
+    }
+    device.queue.writeBuffer(buf, 0, data, 0, bytes);
+    if (!last || last.w.length < n) { last = { w: new Uint32Array(Math.max(n, data.byteLength >> 2)), n: 0 }; written.set(buf, last); }
+    last.w.set(now.subarray(0, n)); last.n = n;
+  }
   /** The tile a row of tile order is in, or -1. */
   function tileAt(row: number) {
     let lo = 0, hi = nT - 1;
@@ -1559,12 +1638,12 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
     /** Before a frame's passes: the lists go to the GPU. */
     flush() {
       slabs.forEach((s, k) => {
-        if (s.entries) device.queue.writeBuffer(s.list, 0, lists[k], 0, s.entries * ENTRY);
-        if (s.staged) device.queue.writeBuffer(s.stage, 0, more.stage[k], 0, s.staged * ENTRY);
-        if (s.baking) device.queue.writeBuffer(s.bake, 0, more.bake[k], 0, s.baking * ENTRY);
-        if (s.keptN) device.queue.writeBuffer(s.kept, 0, more.kept[k], 0, s.keptN * ENTRY);
+        if (s.entries) upload(s.list, lists[k], s.entries * ENTRY);
+        if (s.staged) upload(s.stage, more.stage[k], s.staged * ENTRY);
+        if (s.baking) upload(s.bake, more.bake[k], s.baking * ENTRY);
+        if (s.keptN) upload(s.kept, more.kept[k], s.keptN * ENTRY);
       });
-      if (chunksAll) device.queue.writeBuffer(chunkList, 0, chunkData, 0, chunksAll * ORDER);
+      if (chunksAll) upload(chunkList, chunkData, chunksAll * ORDER);
     },
     /** One star pass: the pipeline over every slab's list, one dispatch each. The group must bind that list. */
     dispatch(cp: GPUComputePassEncoder, pipe: GPUComputePipeline, group: (s: Slab) => GPUBindGroup, lists: Lists = "frame") {
