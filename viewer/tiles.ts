@@ -930,6 +930,11 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
   }
   type Request = { t: number; k0: number; k1: number; stop: AbortController };
   const requests = new Set<Request>();
+  // leaving the page (another position, a reload) with requests in flight: they are stopped here, quietly. Left to the
+  // browser, Firefox fails each one ("Error in input stream"), one console error a request
+  let pageGoing = false;
+  const going = () => { pageGoing = true; for (const r of requests) r.stop.abort(); };
+  addEventListener("beforeunload", going); addEventListener("pagehide", going);
   /** Pages k0..k1 of tile t: one request, a byte range of the tile's file unless it is the whole file. Each page goes
    *  to its slot as soon as its bytes are in, so the first page of a long request is not held up by the rest. */
   async function fetchRun(t: number, k0: number, k1: number) {
@@ -965,7 +970,7 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
       for (; k <= k1; k++) { const p = tFirst[t] + k; free.push(slot[p]); slot[p] = -1; state[p] = 0; }   // those not in
       changes++;
       if (e === NO_ROOM) { retryAt[t] = performance.now() + 250; stats.noRoom++; return; }
-      if (r.stop.signal.aborted) { stats.dropped++; return; }
+      if (r.stop.signal.aborted || pageGoing) { stats.dropped++; return; }
       console.error(e);
       retryAt[t] = performance.now() + 1000 * 2 ** Math.min(failures, 5);
       // before the atlas opens, four failures in a row ask the reader to try again

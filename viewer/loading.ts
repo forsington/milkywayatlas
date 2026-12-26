@@ -117,6 +117,9 @@ export const FIRST_VIEW_STARS = 8388607;
  *  total is what this device holds; whole the file's size. A device that holds only a prefix asks for just that
  *  prefix (HTTP Range) and skips Cache Storage, which cannot keep a partial response. The loading bar counts up to
  *  the first view (FIRST_VIEW_STARS) and then gives way; past it a failure retries quietly before asking. */
+// the page is going (another position, a reload): a stream the browser stops then has not failed
+let leaving = false;
+addEventListener("beforeunload", () => { leaving = true; }); addEventListener("pagehide", () => { leaving = true; });
 export async function loadStars(name: string, url: string, total: number, onData: (records: Uint8Array, offset: number) => void, whole = total) {
   const part = total < whole, first = Math.min(total, FIRST_VIEW_STARS * 16);
   let opened = false, quiet = 0;
@@ -162,6 +165,7 @@ export async function loadStars(name: string, url: string, total: number, onData
       if (off < total) throw new Error(`${url}: ended at ${off} of ${total} bytes`);
       break;
     } catch (e) {
+      if (leaving) return;   // the page is going: the browser stopped the stream, nothing failed
       console.error(e);
       if (url !== local(name)) { url = local(name); continue; } // the CDN failed: this site's copy, from where it was
       // the atlas is open: try again behind it a few times before asking
