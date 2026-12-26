@@ -1330,10 +1330,11 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
       const cb = tileSum[pTile[p]], r = rateOf(cb);
       if (wanted[p] === stamp && state[p] === 2 && on[tTree[pTile[p]]]) { w[p] = Math.min(1, w[p] * r); next.push(p); continue; }
       w[p] /= r;
-      // #100: a page of a tile out of view leaves at once: nothing on the screen shows it go (its light goes back to its
-      // tile's map, out of view too), and its slot is wanted now. Faded out, it held its slot 0.4 s: on the flight to
-      // the galactic centre, where the cut here holds every slot, the end's pages waited that long for their first one
-      const unseen = !v.sky && !vis1(pTile[p]);
+      // #100: a page of a tile out of view leaves at once, where its cell's glow takes its light back by MAP_POP_STEPS
+      // at most (as a frame of the fade may): its stars are not on the screen, and its slot is wanted now. Faded out
+      // to one step, it held its slot 0.4 s: on the flight to the galactic centre, where the cut here holds every
+      // slot, the end's pages waited that long for their first one
+      const unseen = !v.sky && !vis1(pTile[p]) && w[p] * cb <= MAP_POP_STEPS * C.one;
       if (unseen) w[p] = 0;
       const b = bOf(p, P, v.exposure);
       if (!unseen && w[p] > Math.min(1 / 64, C.one / b, cb > 0 ? C.one / cb : 1) && w[p] > 1e-12) { next.push(p); continue; }

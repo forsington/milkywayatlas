@@ -3298,6 +3298,9 @@ async function main() {
         settled, fillMs: Math.round(performance.now() - t1), MB: +((p.stats.bytes - b0) / 1048576).toFixed(1), requests: p.stats.requests - r0,
         pop: +p.pop.pop.toFixed(2), popAt: p.pop.at });
     };
+    // the Sun's card closed first: with it open, the camera keeps 1.5 radii from the Sun however it moves, and a flight
+    // to a point on the Sun's far side stayed where it was
+    closeCard();
     const star = p.starNear(1000);
     if (star) await leg(`a star ${len3(star).toFixed(0)} pc off`, () => jumpTo(star));
     await leg("the Galaxy view", () => go("out"));
