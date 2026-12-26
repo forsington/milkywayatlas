@@ -774,10 +774,11 @@ function qFromRel(rel: number) {
 const STEPS = [1, 2, 5, 10, Infinity];
 // the Neighbourhood view (1.1): where the camera goes and what it looks at, in parsecs from the Sun
 const NEAR_FROM: V3 = [1221, -662, 576], NEAR_AT: V3 = [-250, 150, -40];
-// how far out the camera may go, in parsecs: 1,000,000 light-years from the Sun, past Leo I (830,000 light-years, the
-// farthest galaxy the trees draw, #99 far stars), so it can be seen from outside. It was 200,000. The Galaxy, Top and
-// Side views sit at 50,000 light-years, well inside it
-const MAX_FROM_SUN = 1000000 / PC_IN_LY;
+// how far out the camera may go, in parsecs: 4,000,000 light-years from the Sun, past Andromeda (2.6 million) and
+// Triangulum (2.6 million), so the Milky Way's neighbours can be flown to and the Local Group seen whole (smoke test
+// 2026-12-26). It was 1,000,000 (past Leo I, the farthest galaxy the trees draw), before that 200,000. The Galaxy, Top
+// and Side views sit at 50,000 light-years, well inside it
+const MAX_FROM_SUN = 4000000 / PC_IN_LY;
 
 async function main() {
   const canvas = document.getElementById("gpu") as HTMLCanvasElement;
@@ -1348,7 +1349,7 @@ async function main() {
       const c = structs?.counts(); const el = document.getElementById("fig-layers")!;
       if (c) {
         const rows: [Kind, string][] = [["const", "Constellations"], ["glob", "Globular clusters"], ["open", "Open clusters"], ["assoc", "Young associations"], ["cloud", "Star-forming clouds"],
-          ["planet", "Stars with planets"], ["wd", "White dwarfs"], ["bh", "Black holes"], ["pn", "Planetary nebulae"]];
+          ["gal", "Nearby galaxies"], ["planet", "Stars with planets"], ["wd", "White dwarfs"], ["bh", "Black holes"], ["pn", "Planetary nebulae"]];
         const max = Math.max(...rows.map(([k]) => c[k])), x0 = 130, rh = 26;
         el.innerHTML = rows.map(([k, name], i) => {
           const y = 10 + i * rh, w = (W - x0 - 50) * c[k] / max;
@@ -1457,7 +1458,7 @@ async function main() {
   // is drawn in (markers are white). The everyday layers first, the rest under More.
   type Layer = [kind: "m", key: MarkerKey, name: string] | [kind: "s", key: Kind, name: string];
   const SHOW_MAIN: Layer[] = [["s", "const", "Constellations"], ["m", "labels", "Star names"], ["m", "rings", "Distance rings"],
-    ["s", "arms", "Spiral arms and bar"], ["s", "bubble", "Local Bubble"], ["m", "centre", "Galactic centre"], ["m", "sun", "Sun"]];
+    ["s", "arms", "Spiral arms and bar"], ["s", "gal", "Nearby galaxies"], ["s", "bubble", "Local Bubble"], ["m", "centre", "Galactic centre"], ["m", "sun", "Sun"]];
   const SHOW_MORE: Layer[] = [["s", "glob", "Globular clusters"], ["s", "open", "Open clusters"], ["s", "assoc", "Young associations"],
     ["s", "cloud", "Star-forming clouds"], ["s", "wave", "Radcliffe Wave"], ["s", "planet", "Stars with planets"],
     ["s", "wd", "White dwarfs"], ["s", "bh", "Black holes"], ["s", "pn", "Planetary nebulae"], ["m", "grid", "Longitude lines"]];
@@ -2038,7 +2039,7 @@ async function main() {
       } else moveCam(mv);
     }
     keepOut();
-    // never farther than 200,000 light-years from the Sun (owner, 2026-12-20). Every way of moving (wheel, pinch, keys,
+    // never farther than MAX_FROM_SUN from the Sun (owner, 2026-12-20, then 200,000 light-years). Every way of moving (wheel, pinch, keys,
     // a drag round a star, a flight, a view) ends here before the frame is drawn, so the camera stops at the limit:
     // a step outward there comes back to the same place, and a step along it slides round the Sun
     { const d = len3(cam.pos); if (d > MAX_FROM_SUN) cam.pos = mul3(cam.pos, MAX_FROM_SUN / d); }
