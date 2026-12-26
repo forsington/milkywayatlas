@@ -1327,6 +1327,10 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
       if (!tileSum[t]) sumHit.push(t);
       tileSum[t] += cellB(p);
     }
+    // what the pages that leave at once below may give back to the glow this frame, all of them together: the pages
+    // of many tiles give theirs to one cell of a map above them (#100: the flight check's way back to the Sun popped
+    // 11 in a cell of a tile eight levels down, each tile's pages within the cap)
+    let dropRoom = MAP_POP_STEPS * C.one;
     for (const p of drawnList) {
       wWas[p] = w[p];
       const cb = tileSum[pTile[p]], r = rateOf(cb);
@@ -1336,7 +1340,8 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
       // at most (as a frame of the fade may): its stars are not on the screen, and its slot is wanted now. Faded out
       // to one step, it held its slot 0.4 s: on the flight to the galactic centre, where the cut here holds every
       // slot, the end's pages waited that long for their first one
-      const unseen = !v.sky && !vis1(pTile[p]) && w[p] * cb <= MAP_POP_STEPS * C.one;
+      let unseen = !v.sky && !vis1(pTile[p]) && w[p] * cb <= MAP_POP_STEPS * C.one;
+      if (unseen) { const give = w[p] * cellB(p); if (give <= dropRoom) dropRoom -= give; else unseen = false; }
       if (unseen) w[p] = 0;
       const b = bOf(p, P, v.exposure);
       if (!unseen && w[p] > Math.min(1 / 64, C.one / b, cb > 0 ? C.one / cb : 1) && w[p] > 1e-12) { next.push(p); continue; }
