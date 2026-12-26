@@ -1,15 +1,15 @@
 // #119: how many stars are in view, and how many there are in all at the distance error set now. The splat pass counts
 // the stars in view on the GPU as it draws them (SPLAT in main.ts); main.ts reads the count back a few times a second.
-// In all is the drawn run of the file at the distance error set, the menu's count. It sits at the top right, the
-// owner's pick of three (2026-12-23)
+// In all is every star of the position at the distance error set, drawn yet or not: the Stars control's number
+// (stars-control.ts). It sits at the top right, the owner's pick of three (2026-12-23)
 import { NOTES_STORE, type Atlas } from "./tiles";
 
-const TIP = "Stars centred on screen out of all stars drawn at this distance error setting. The count includes faint stars that form the glow of the Milky Way.";
+const TIP = "Stars centred on screen out of all stars at this distance error setting. The count includes faint stars that form the glow of the Milky Way.";
 /** The tip with the tiles (?stars=tiles): in all is every star of the layers shown, loaded or not. */
 export const TILES_TIP = "Stars centred on screen out of all stars in the active layers. The count includes faint stars that form the glow of the Milky Way.";
 // as the menu writes star counts: millions with two decimals, smaller counts in full; from a billion on (the full
 // tiles, 1.1 billion), billions with up to two decimals, not "1095.21 million"
-const said = (n: number) => n >= 1e9 ? `${String(+(n / 1e9).toFixed(2))} billion` : n >= 1e6 ? `${(n / 1e6).toFixed(2)} million` : n.toLocaleString("en-US");
+export const said = (n: number) => n >= 1e9 ? `${String(+(n / 1e9).toFixed(2))} billion` : n >= 1e6 ? `${(n / 1e6).toFixed(2)} million` : n.toLocaleString("en-US");
 
 /** The atlas's position, Light, Measured or Full. Its buttons are the Stars control under the counts (stars-control.ts);
  *  here, a search that finds a star only another position has goes there. notes: what a position streams, said once,

@@ -3,6 +3,7 @@
 // which works in every position. The slider is kept across a change of position (a new page) for the tab.
 import type { Atlas } from "./tiles";
 import { css, esc } from "./smallcard";
+import { said } from "./count";
 import qh from "./qhist.json";
 
 // the slider's scale, as main.ts has it
@@ -13,13 +14,15 @@ const Q10 = qFromRel(0.1);
 
 // stars by certainty byte: the Light file, the Measured tree and the Estimated tree, counted from the files on disk
 // (scripts/qhist.py): the tiles' index keeps no count by certainty
-const H = { light: Float64Array.from(qh.light), v: Float64Array.from(qh.v), e: Float64Array.from(qh.e) };
-const cum = (h: Float64Array) => { const c = new Float64Array(257); for (let q = 0; q < 256; q++) c[q + 1] = c[q] + h[q]; return c; };
-const C = { light: cum(H.light), v: cum(H.v), e: cum(H.e) };
+const cum = (h: ArrayLike<number>) => { const c = new Float64Array(257); for (let q = 0; q < 256; q++) c[q + 1] = c[q] + h[q]; return c; };
+const C = { light: cum(qh.light), v: cum(qh.v), e: cum(qh.e) };
+/** Light's counts from the file itself, once all of it is in: the page's own stars.bin, whatever build it is. */
+export function setLight(h: ArrayLike<number>) { C.light = cum(h); }
 const upTo = (c: Float64Array, q: number) => c[Math.max(0, Math.min(255, q)) + 1];
 const between = (c: Float64Array, q0: number, q1: number) => q1 < q0 ? 0 : upTo(c, q1) - (q0 > 0 ? upTo(c, q0 - 1) : 0);
 
-/** What a position draws at slider s: by kind of star. */
+/** What a position draws at slider s: by kind of star. The counter's total is the same sum (total), so the two
+ *  never disagree. */
 export function kinds(a: Atlas, s: number) {
   const mq = maxQAt(s);
   if (a === "light") return { measured: upTo(C.light, Math.min(mq, Q10)), uncertain: between(C.light, Q10 + 1, mq), estimated: 0 };
@@ -27,7 +30,6 @@ export function kinds(a: Atlas, s: number) {
 }
 export const total = (a: Atlas, s: number) => { const k = kinds(a, s); return k.measured + k.uncertain + k.estimated; };
 
-const said = (n: number) => n >= 1e9 ? `${(n / 1e9).toFixed(2)} billion` : n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e8 ? 0 : 1)} million` : n >= 1e3 ? `${Math.round(n / 1e3)} thousand` : String(Math.round(n));
 const short = (n: number) => n >= 1e9 ? `${(n / 1e9).toFixed(2)} B` : n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e8 ? 0 : 1)} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : n > 0 ? String(Math.round(n)) : "none";
 const pctOf = (s: number) => { if (s >= 100) return "any"; const p = relFromSlider(s) * 100; return `${p < 2 ? p.toFixed(1) : Math.round(p)}%`; };
 const NAMES: Record<Atlas, string> = { light: "Light", measured: "Measured", full: "Full" };
