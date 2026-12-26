@@ -319,6 +319,7 @@
   #info .gh { position: absolute; right: 40px; top: 8px; padding: 3px; font-size: 17px; line-height: 1; color: var(--dim); }
   #info .gh:hover, #menu .row a.gh:hover { color: #fff; }
   #menu .row a.gh { color: var(--ink); }
+  body:has(#info:not(.hidden)) #count { visibility: hidden; }   /* the counter showed through the About panel */
   #info .x { position: absolute; right: 8px; top: 6px; border: none; background: none; font-size: 18px; padding: 0 6px; }
   #info section + section { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
   #info section h3 { margin-top: 0; }
@@ -516,7 +517,7 @@
   <section>
     <h3>View from galactic north</h3>
     <figure><canvas id="fig-map" width="384" height="384"></canvas>
-      <figcaption>All loaded stars in a field <span id="fig-map-span">26,000</span> light-years across.
+      <figcaption><span id="fig-map-what">All loaded stars</span> in a field <span id="fig-map-span">26,000</span> light-years across.
         The Sun is in the middle. The galactic centre is to the right.</figcaption></figure>
     <p>In Light, each point marks an observed star. Most distances come from parallax. Some naked-eye stars use estimates.
       The Sun is added as a reference point.</p>
@@ -539,7 +540,7 @@
   <section>
     <h3>Star catalogues in Light</h3>
     <figure><svg id="fig-dist" viewBox="0 0 384 150"></svg>
-      <figcaption>Loaded stars by distance from the Sun.</figcaption></figure>
+      <figcaption id="fig-dist-cap">Loaded stars by distance from the Sun.</figcaption></figure>
     <p><span class="n">16,711,918</span> stars come from ESA Gaia DR4. The <span class="n">836</span> brightest come from
       Hipparcos, because Gaia cannot measure them well.</p>
     <p>For Gaia distances based on parallax, take the reciprocal after correcting for zero-point bias. Distances are in light-years.
@@ -549,7 +550,7 @@
   <section>
     <h3>Distance error</h3>
     <figure><svg id="fig-err" viewBox="0 0 384 150"></svg>
-      <figcaption>Loaded stars by distance error. White bars show which groups pass the current filter.</figcaption></figure>
+      <figcaption id="fig-err-cap">Loaded stars by distance error. White bars show which groups pass the current filter.</figcaption></figure>
     <p>By default, the Stars slider in Light includes <span class="n">15,716,933</span> stars whose distance error
       is at most 10%. Move it right to include larger errors. Betelgeuse and Rigel appear
       only then. The distance errors range from 18 to 55%.</p>
