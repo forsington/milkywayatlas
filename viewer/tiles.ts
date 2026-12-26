@@ -984,11 +984,13 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
   }
   type Request = { t: number; k0: number; k1: number; stop: AbortController };
   const requests = new Set<Request>();
-  // leaving the page (another position, a reload) with requests in flight: they are stopped here, quietly. Left to the
-  // browser, Firefox fails each one ("Error in input stream"), one console error a request
+  // leaving the page (another position, a reload) with requests in flight: they are stopped here, quietly, and their
+  // pages fetched again if the page comes back from the back/forward cache (pageshow). pagehide only: an unload or
+  // beforeunload listener would keep the page out of that cache. A request the browser fails before pagehide still
+  // logs its error (Firefox: "Error in input stream"), the owner's call (2026-12-26): harmless, and the cache kept
   let pageGoing = false;
-  const going = () => { pageGoing = true; for (const r of requests) r.stop.abort(); };
-  addEventListener("beforeunload", going); addEventListener("pagehide", going);
+  addEventListener("pagehide", () => { pageGoing = true; for (const r of requests) r.stop.abort(); });
+  addEventListener("pageshow", () => { pageGoing = false; });
   /** Pages k0..k1 of tile t: one request, a byte range of the tile's file unless it is the whole file. Each page goes
    *  to its slot as soon as its bytes are in, so the first page of a long request is not held up by the rest. */
   async function fetchRun(t: number, k0: number, k1: number) {
