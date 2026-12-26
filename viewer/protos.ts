@@ -321,8 +321,13 @@ css(`
   #search { order: 1; flex: 1 1 0; width: auto; min-width: 120px; margin-right: 4px; }
   #placesbtn { order: 2; } #mapsbtn { order: 3; } #meterbtn { order: 4; } #menubtn { order: 5; }
   #views { order: 10; flex: 1 0 100%; display: flex; border-top: 1px solid var(--line); padding-top: 6px; }
-  #views button { flex: 1 1 0; padding-left: 0; padding-right: 0; }
+  #views { justify-content: space-between; }
+  #views button { flex: 1 1 auto; padding-left: 4px; padding-right: 4px; }
   #dock .dbtn { flex-direction: row; gap: 6px; padding: 6px 9px; }
 }
 @media (max-width: 700px) { #meterbtn { order: 4; } #menubtn { order: 5; } }
+/* no dark band along the bottom: the control panel alone has a background, sized to it (owner, 2026-12-26) */
+#fade { display: none; }
+#dock { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 6px 10px 4px; box-sizing: border-box; }
+@media (max-width: 700px) { #dock { left: 6px; right: 6px; padding: 6px 6px 2px; } }
 `);

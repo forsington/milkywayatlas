@@ -501,6 +501,11 @@ export function createStructures(ctx: Ctx) {
       const n = it.extra!.pn;
       main = lyS(n.d); range = relRange(n.d, n.rel);
       if (n.r) facts = [["Radius", lyS(n.r)], ["On the sky", n.rang >= 60 ? `${(n.rang / 60).toFixed(1)} arcmin` : `${Math.round(n.rang)} arcsec`, "Its radius on the sky"]];
+    } else if (it.kind === "gal") {
+      const g: Galaxy = it.extra!.g;
+      const ms = !g.mass ? null : g.mass >= 1000 ? `${sig2(g.mass / 1000)} billion × Sun` : g.mass >= 1 ? `${sig2(g.mass)} million × Sun` : `${Math.round(g.mass * 1e6).toLocaleString("en")} × Sun`;
+      main = lyS(g.d);
+      facts = [g.disc || !g.rh ? ["Across", lyS(2 * g.size)] : ["Half its light within", lyS(g.rh)], ["Brightness at 10 pc", g.mv !== null ? `V ${g.mv.toFixed(1)}` : null], ["Its stars' mass", ms]];
     } else if (it.extra?.centre) {
       main = lyS(d); facts = [["Mass", "4.1 million × Sun"]];
     } else if (it.name === "Bar") {
