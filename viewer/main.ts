@@ -883,7 +883,8 @@ async function main() {
   const hueBuf = device.createBuffer({ size: 256 * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   // #100: the light of the stars the tiles do not draw, from their light maps (lightmap.ts)
   const lightMap = pool ? createLightMap(device, COMMON, pool, colourBuf) : null;
-  const frameBuf = device.createBuffer({ size: 208, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const FRAME_BYTES = 208;   // the Frame struct's size: the black holes' copy of the frame is made the same size
+  const frameBuf = device.createBuffer({ size: FRAME_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const histBuf = device.createBuffer({ size: 65 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
   const histRead = [0, 1, 2].map(() => ({ buf: device.createBuffer({ size: 65 * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }), busy: false }));
   let tsQuery: GPUQuerySet | null = null, tsResolve: GPUBuffer | null = null, tsRead: GPUBuffer | null = null, tsBusy = false;
@@ -1604,7 +1605,7 @@ async function main() {
     over: (x, y) => solar?.over(x, y) ?? false, blocks: (b) => solar?.blocks(b) ?? false,
   });
   bh = createBlackHoles({
-    device, format, cam, basis, width: () => canvas.clientWidth, height: () => canvas.clientHeight,
+    device, format, frameBytes: FRAME_BYTES, cam, basis, width: () => canvas.clientWidth, height: () => canvas.clientHeight,
     starAt: (row) => pool ? pool.locate(row) : row < loaded ? [starBuf, row * 16] : null, pool,
     splat: splatPipeT ?? splatPipe, tone: tonePipe, sprite: spritePipe, stars: starBuf, colours: colourBuf, hues: hueBuf, timed: hasTs, map: () => maps ?? null,
     // a face is a square 90 degree view: its focal length is half its side
@@ -1813,7 +1814,7 @@ async function main() {
   }
 
   // ---------- frame ----------
-  const fdata = new ArrayBuffer(208);
+  const fdata = new ArrayBuffer(FRAME_BYTES);
   const ff = new Float32Array(fdata), fu = new Uint32Array(fdata);
   let lastT = performance.now(), frameN = 0, gpuMs = 0, intervals: number[] = [];
   // for headless checks (#100): the GPU time of recent frames, and the light the star pass added up in one frame

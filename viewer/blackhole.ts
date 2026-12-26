@@ -188,6 +188,7 @@ function discAxes(n: V3): [V3, V3, V3] {
 
 type Ctx = {
   device: GPUDevice; format: GPUTextureFormat;
+  frameBytes: number;   // the size of the frame's uniforms, as main.ts writes them
   cam: { pos: V3; fov: number }; basis: () => { f: V3; r: V3; u: V3 };
   width: () => number; height: () => number;   // CSS pixels
   starAt: (row: number) => [GPUBuffer, number] | null;   // where a star's record is on the GPU, if it is there
@@ -1438,9 +1439,9 @@ export function createBlackHoles(ctx: Ctx) {
     const one = (k: number, l: number, format: GPUTextureFormat) => around.createView({ format, dimension: "2d", baseArrayLayer: k, arrayLayerCount: 1, baseMipLevel: l, mipLevelCount: 1 });
     const faces = FACES.map((_, k) => one(k, 0, ctx.format)), lit = FACES.map((_, k) => Array.from({ length: levels }, (_, l) => one(k, l, LIT)));
     const light = device.createBuffer({ size: N * N * 12, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    // the frame's uniforms as main.ts writes them (frameBuf): they grew to 224 bytes in 1.4 (#100) and this stayed at 208,
-    // so the six pictures failed and the GPU stopped drawing the stars beside any hole within 20,000 Rs
-    const frame = device.createBuffer({ size: 224, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    // the frame's uniforms, the size main.ts makes them: a size of its own here (208) fell behind when they grew to 224 in
+    // 1.4 (#100), and the six pictures failed, which stopped the GPU drawing the stars beside any hole within 20,000 Rs
+    const frame = device.createBuffer({ size: ctx.frameBytes, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const sprites = device.createBuffer({ size: 16 + 64 * 48, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     const b = (binding: number, buffer: GPUBuffer) => ({ binding, resource: { buffer } });
     // the line of the table of light paths that belongs to the camera's present distance
