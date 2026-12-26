@@ -25,6 +25,8 @@ const el = (tag: string, cls?: string, text?: string) => {
   return e;
 };
 const millions = (n: number) => (n / 1e6).toFixed(1);
+// the stars in all: 1.11 billion, not 1112.4 million
+const inAll = (n: number) => n >= 1e9 ? `${+(n / 1e9).toFixed(2)} billion` : `${millions(n)} million`;
 
 type Bar = { progress(bytes: number, total: number): void; done(): void; of(stars: number): void };
 let bar: Bar | null = null;
@@ -42,7 +44,7 @@ const switching = () => document.documentElement.classList.contains("switching")
 function counter(landing: HTMLElement | null, stay = switching()): Bar {
   if (!stay) document.documentElement.classList.add("filling");
   if (landing) { if (stay) landing.remove(); else landingGone(landing); }
-  const box = el("div"), count = el("div", "n", `0 of ${millions(FIRST_VIEW_STARS)} million stars`), line = el("div", "line"), fill = el("i");
+  const box = el("div"), count = el("div", "n", `0 of ${inAll(FIRST_VIEW_STARS)} stars`), line = el("div", "line"), fill = el("i");
   let all: number | null = null;
   box.id = "fill";
   line.append(fill);
@@ -51,11 +53,11 @@ function counter(landing: HTMLElement | null, stay = switching()): Bar {
   return {
     progress(b, total) {
       fill.style.width = `${(100 * b / total).toFixed(2)}%`;
-      count.textContent = `${millions(b / 16)} million of ${millions(all ?? total / 16)} million stars`;
+      count.textContent = `${millions(b / 16)} million of ${inAll(all ?? total / 16)} stars`;
     },
     // #100: with the tiles the line says of how many stars in all (the counter's in all, #119); it fills toward the
     // stars the atlas opens on
-    of(stars) { all = stars; count.textContent = `0 of ${millions(stars)} million stars`; },
+    of(stars) { all = stars; count.textContent = `0 of ${inAll(stars)} stars`; },
     done() {
       document.documentElement.classList.remove("filling");
       box.classList.add("gone");

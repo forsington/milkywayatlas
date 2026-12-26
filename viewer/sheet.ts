@@ -303,7 +303,8 @@ export function createSheet(ctx: SheetCtx) {
   // sun: the Sun's own sheet, which shows the whole galaxy and the Sun in it
   function galaxyChart(r: Rec, col: string, fromCentre: number, sun = false) {
     const H = W / 2, d = Math.hypot(r.x, r.y), local = !sun && d < 1500;
-    const ext = local ? Math.max(50, d * 1.6) : 16000;      // half the height, pc
+    // half the height, pc; past the disc (a star of a galaxy beyond it, #99) far enough out to hold the star
+    const ext = local ? Math.max(50, d * 1.6) : Math.max(16000, Math.hypot(r.x - ctx.R0, r.y) * 1.15);
     const cx0 = local ? 0 : ctx.R0, s = (H / 2 - 4) / ext;
     const P = (x: number, y: number) => [W / 2 - y * s, H / 2 + 2 - (x - cx0) * s];  // toward the centre is up
     const [ux, uy] = P(0, 0), [gx, gy] = P(ctx.R0, 0), [sx, sy] = P(r.x, r.y);
@@ -599,8 +600,8 @@ export function createSheet(ctx: SheetCtx) {
     if (Number.isFinite(r.age) || Number.isFinite(r.mh)) src.push(["Age and metallicity", "ESA Gaia DR4"]);
     return `${head(col, title, `<div class="sh-sub">${o.sub}</div>`)}
       ${row("Distance", `${lyOf(r.dist)} ly <i>${sig(r.dist, 4)} pc</i>`, r.range ? `<div${tip(o.distTip)}>${rangeSvg(r.range, lyOf, W, "viz")}</div>` : "", o.distTip)}
-      ${Number.isFinite(M) ? row("Brightness seen from here", `V ${num(V, 2)} <i>${eye}</i>`, strip({ lo: -2, hi: 14, flip: true, value: V, shade: [-2, 6.5], dot: col,
-        refs: [{ v: 6.5, label: "eye limit" }], ends: ["V 14, fainter", "brighter, V −2"], tipText: "Its brightness in V as seen from the Sun, not corrected for dust." }))
+      ${Number.isFinite(M) ? row("Brightness seen from here", `V ${num(V, 2)} <i>${eye}</i>`, strip({ lo: -2, hi: 21, flip: true, value: V, shade: [-2, 6.5], dot: col,
+        refs: [{ v: 6.5, label: "eye limit" }], ends: ["V 21, fainter", "brighter, V −2"], tipText: "Its brightness in V as seen from the Sun, not corrected for dust." }))
       + row("Light it gives out, visible", `${xSun(L)} × Sun`, strip({ lo: 1e-4, hi: 1e6, log: true, value: L, dot: col, refs: [{ v: 1, label: "Sun", colour: sunCol }],
         ends: ["1/10,000", "1,000,000 × Sun"], tipText: `From its absolute magnitude in V, ${num(M, 2)}, against the Sun's 4.83.` })) : ""}
       ${Number.isFinite(r.age) ? ageRow(r, k) : ""}
