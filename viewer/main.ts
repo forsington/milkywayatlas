@@ -10,7 +10,7 @@ import { createSheet, drawnSize, pubReady, starSize, SIZE_T, SUN, sunLightMinute
 import { loadStars, starsThatFit, switchBar, tilesBar } from "./loading";
 import { createDrawBudget } from "./budget";
 import { clippedPath } from "./clip";
-import { createOverlay, type Op } from "./overlay";
+import { createOverlay, type Op, type Shade } from "./overlay";
 import { createSpeed } from "./speed";
 import { createCount, TILES_TIP } from "./count";
 // The atlas switch's data use (the owner, 2026-12-23), measured on layers-1.4/all in Edge with an empty cache, 1440 x 900:
@@ -883,7 +883,8 @@ async function main() {
   const hueBuf = device.createBuffer({ size: 256 * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   // #100: the light of the stars the tiles do not draw, from their light maps (lightmap.ts)
   const lightMap = pool ? createLightMap(device, COMMON, pool, colourBuf) : null;
-  const frameBuf = device.createBuffer({ size: 208, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const FRAME_BYTES = 208;   // the Frame struct's size: the black holes' copy of the frame is made the same size
+  const frameBuf = device.createBuffer({ size: FRAME_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const histBuf = device.createBuffer({ size: 65 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
   const histRead = [0, 1, 2].map(() => ({ buf: device.createBuffer({ size: 65 * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }), busy: false }));
   let tsQuery: GPUQuerySet | null = null, tsResolve: GPUBuffer | null = null, tsRead: GPUBuffer | null = null, tsBusy = false;
@@ -1173,6 +1174,27 @@ async function main() {
     const least = so ? solar!.stopDist() : hole ?? (sp ? structs!.stopDist() : Number.isFinite(R) ? 1.5 * R : 0);
     const body = least > 0 && (!!so || hole !== null || !sp);
     return onScreen(at, canvas.clientWidth / Math.max(1, canvas.clientHeight), body ? 0.7 * least / d : 0) ? { at, d, least, body } : null;
+  }
+  // Never through the selected star, whatever moved the camera since the last frame (the wheel, the keys, a flight, a
+  // drag): a move that ends nearer than 1.5 radii, where the wheel stops, is held there, and one that crosses the star's
+  // disc stops where it came within 1.5 radii. The keys at full speed went straight through one (owner's smoke test,
+  // 2026-12-26). Already nearer than that, the camera may only move away
+  let keptRel: null | { row: number; rel: V3 } = null;
+  function keepOut() {
+    const s = selected, R = s?.rec && Number.isFinite(s.pos[0]) ? radiusPc(s.rec) : NaN;
+    if (!s || !(R > 0)) { keptRel = null; return; }
+    const b = off(s.pos), a = keptRel?.row === s.row ? keptRel.rel : null, least = 1.5 * R;
+    if (a) {
+      const la = len3(a), lb = len3(b), dv = sub3(b, a), A = dot3(dv, dv);
+      const t = A > 0 ? Math.max(0, Math.min(1, -dot3(a, dv) / A)) : 0, close = len3(add3(a, mul3(dv, t)));
+      if (la < least * (1 - 1e-9)) { if (lb < la) placeCam(s.pos, lb > 0 ? mul3(b, la / lb) : a); }
+      else if (close < R) {
+        // where the way in first reaches 1.5 radii
+        const B = 2 * dot3(a, dv), C = la * la - least * least, h = (-B - Math.sqrt(Math.max(0, B * B - 4 * A * C))) / (2 * A);
+        placeCam(s.pos, add3(a, mul3(dv, Math.max(0, Math.min(1, h)))));
+      } else if (lb < least * (1 - 1e-9)) placeCam(s.pos, mul3(b, least / lb));
+    }
+    keptRel = { row: s.row, rel: off(s.pos) };
   }
   // Round a point by an angle about the galaxy's north and an angle up: the camera turns by both, then goes to where the
   // point is as far right, up and ahead of it as before. So the point keeps its place on the screen, wherever that is.
@@ -1583,7 +1605,7 @@ async function main() {
     over: (x, y) => solar?.over(x, y) ?? false, blocks: (b) => solar?.blocks(b) ?? false,
   });
   bh = createBlackHoles({
-    device, format, cam, basis, width: () => canvas.clientWidth, height: () => canvas.clientHeight,
+    device, format, frameBytes: FRAME_BYTES, cam, basis, width: () => canvas.clientWidth, height: () => canvas.clientHeight,
     starAt: (row) => pool ? pool.locate(row) : row < loaded ? [starBuf, row * 16] : null, pool,
     splat: splatPipeT ?? splatPipe, tone: tonePipe, sprite: spritePipe, stars: starBuf, colours: colourBuf, hues: hueBuf, timed: hasTs, map: () => maps ?? null,
     // a face is a square 90 degree view: its focal length is half its side
@@ -1595,7 +1617,7 @@ async function main() {
       await pubReady;
       const r: Rec = row === SUN_ROW ? SUN_REC : selected?.row === row && selected.rec ? selected.rec : await (await fetch(`/api/card?row=${row}${ROWS}`)).json();
       if (r.error) throw new Error(r.error);
-      const s = drawnSize(r, T_of, r.sun ? 0 : facts(r).rel);
+      const s = drawnOf(r);
       // what the splat pass makes of its brightness and colour. A known size keeps the hand-over it was tuned with
       const plain = Math.sqrt(lumOf(r.abs_mag_v ?? 5)) * (5772 / T_of(r.colour_index ?? 0.8)) ** 2;
       return { pos: r.sun ? [0, 0, 0] : [r.x, r.y, r.z], R: s.R, T: s.T, seen: s.known ? 1 : s.R / plain };
@@ -1713,8 +1735,33 @@ async function main() {
     }
     { const a = solar!.at(); if (a && !tagEl.classList.contains("hidden")) placeTag([a.x, a.y], a.r); }   // a picked planet's card, the same way
     const tP = performance.now();
-    overlay.draw(out, solar!.holes());
+    overlay.draw(out, solar!.holes(), holeShade());
     ovlMs.paint = ovlMs.paint * 0.95 + (performance.now() - tP) * 0.05; ovlMs.ops = out.length;
+  }
+
+  // A black hole's shadow on screen, where the overlay is wiped out: the lines, rings, markers and names showed through
+  // it (owner's smoke test, 2026-12-26). Everything the overlay marks is behind the hole: a shadow a pixel across, at the
+  // narrowest view, is seen from under 0.03 AU off a star's hole and 5,000 AU off Sagittarius A*, and what the overlay
+  // marks is farther off than that (a companion star, AU away; clusters and clouds, light-years). The shadow is the cone
+  // of rays that fall in, sin a = (3 sqrt 3 / 2) sqrt(1 - 1/d) / d with d in Rs; seen
+  // off centre its outline is an ellipse. Wiped whole inside it (and a little past its soft edge), then less and less
+  // out to the ring a point straight behind the hole becomes: inside that ring all the sky seen is from behind the
+  // hole, bent round it, and nothing there is where the overlay would mark it
+  const SHADE = 1.15;
+  function holeShade(): Shade[] {
+    const n = bh?.near(); if (!n || n.rs < 3) return [];
+    const sa = 2.598 * Math.sqrt(1 - 1 / n.rs) / n.rs, dark = Math.asin(Math.min(1, sa)) * SHADE;
+    const a = Math.min(Math.PI / 2, Math.max(dark, Math.sqrt(2 / n.rs)));
+    const { f, r, u } = basis(), to = mul3(n.rel, -1 / len3(n.rel));
+    const th = Math.acos(Math.max(-1, Math.min(1, dot3(to, f)))), focus = canvas.clientHeight / 2 / Math.tan(cam.fov / 2);
+    if (th - a >= Math.PI / 2 - 1e-3 || Math.tan(a) * focus < 0.5) return [];
+    const phi = Math.atan2(dot3(to, u), dot3(to, r)), big = 1e5;
+    // near and far edge along the line from the middle of the screen through the hole, and the width across it
+    const near = focus * Math.tan(th - a), far = th + a < Math.PI / 2 - 1e-3 ? Math.min(big, focus * Math.tan(th + a)) : big;
+    const c2 = Math.cos(th) ** 2 - Math.sin(a) ** 2, across = c2 > 1e-6 ? Math.min(big, focus * Math.sin(a) / Math.sqrt(c2)) : big;
+    const mid = (near + far) / 2;
+    return [{ x: canvas.clientWidth / 2 + mid * Math.cos(phi), y: canvas.clientHeight / 2 - mid * Math.sin(phi), rx: (far - near) / 2, ry: across,
+      ang: -phi * 180 / Math.PI, inner: Math.min(1, Math.tan(dark) / Math.tan(a)) }];
   }
 
   // the tag never covers its star: beside it, right or left, else below or above, whichever fits on screen whole.
@@ -1767,7 +1814,7 @@ async function main() {
   }
 
   // ---------- frame ----------
-  const fdata = new ArrayBuffer(208);
+  const fdata = new ArrayBuffer(FRAME_BYTES);
   const ff = new Float32Array(fdata), fu = new Uint32Array(fdata);
   let lastT = performance.now(), frameN = 0, gpuMs = 0, intervals: number[] = [];
   // for headless checks (#100): the GPU time of recent frames, and the light the star pass added up in one frame
@@ -1990,6 +2037,7 @@ async function main() {
         if (ahead) nearer(P, ahead);
       } else moveCam(mv);
     }
+    keepOut();
     // never farther than 200,000 light-years from the Sun (owner, 2026-12-20). Every way of moving (wheel, pinch, keys,
     // a drag round a star, a flight, a view) ends here before the frame is drawn, so the camera stops at the limit:
     // a step outward there comes back to the same place, and a step along it slides round the Sun
@@ -2566,17 +2614,21 @@ async function main() {
     // selecting turns the view to the star, which becomes the pivot for dragging
     if (selected) faceTo(selected.pos);
   }
-  function faceTo(target: V3) {
+  function faceTo(target: V3, lift = 0) {
     const d = len3(off(target));
     if (d < (bh?.is(target) ? 1e-14 : 1e-12)) return;
     // within 0.05 pc (a planet, a probe) the look point starts at the target's own distance, not a parsec ahead
     const fromLook = add3(cam.pos, mul3(forward(), d < 0.05 ? d : Math.max(1, d)));
-    flight = { t0: performance.now(), dur: 600, target, fromPos: [...cam.pos] as V3, toPos: [...cam.pos] as V3, fromLook, lookRel: add3(off(target), mul3(forward(), d < 0.05 ? d : Math.max(1, d))), fov0: cam.fov, fov1: cam.fov, move: false };
+    flight = { t0: performance.now(), dur: 600, target, fromPos: [...cam.pos] as V3, toPos: [...cam.pos] as V3, fromLook, lookRel: add3(off(target), mul3(forward(), d < 0.05 ? d : Math.max(1, d))), fov0: cam.fov, fov1: cam.fov, move: false, lift };
   }
   const RSUN_PC = 2.2546e-8;
+  // the size star.ts draws a star at. A star of a tree past v (#99) has no distance error to size it by: it is drawn at
+  // the size its brightness and colour suggest
+  function drawnOf(r: Rec) { return drawnSize(r, T_of, r.sun ? 0 : r.treeOnly ? Infinity : facts(r).rel); }
   function radiusPc(r: Rec): number {
-    // the size star.ts draws it at: every distance to a star goes by it
-    return r.sun ? RSUN_PC : r.distance_pc ? drawnSize(r, T_of, facts(r).rel).R * RSUN_PC : NaN;
+    // every distance to a star goes by it. A tree star's card has no distance_pc: it went without a size, so the wheel
+    // and the keys flew straight through it (owner's smoke test, 2026-12-26)
+    return r.sun ? RSUN_PC : !r.error && (r.distance_pc || r.treeOnly) ? drawnOf(r).R * RSUN_PC : NaN;
   }
   function approachSelected() {
     // G: fly in to 10 radii, where the disc fills about a tenth of the view
@@ -2642,7 +2694,9 @@ async function main() {
     if (!c) return { catalogue: "?", tree: name, error: `This ${name.toLowerCase()} star's card could not be read.` };
     const dist = Math.hypot(c.x, c.y, c.z);
     const member = await memberOf(c.x, c.y, c.z, c.near, c.far).catch(() => null);
-    return { treeOnly: true, tree: name, member, x: c.x, y: c.y, z: c.z, dist, abs_mag: (c.p & 0xffff) / 1000 - 15, colour_byte: (c.p >>> 16) & 255,
+    // abs_mag_v and colour_index as the splat pass reads them from the same record: the size it is drawn at up close
+    const M = (c.p & 0xffff) / 1000 - 15, ci = (c.p >>> 16) & 255;
+    return { treeOnly: true, tree: name, member, x: c.x, y: c.y, z: c.z, dist, abs_mag: M, colour_byte: ci, abs_mag_v: M, colour_index: ci / 255 * 5.6 - 0.6,
       source_id: c.id, hip: c.hip, range: c.near > 0 ? { near: c.near, d: dist, far: c.far, estimated: tree !== "v" } : null,
       ...(c.values ? { mh: c.values.mh, mh_from: c.values.mhFrom, age: c.values.age, age_lo: c.values.ageLo, age_hi: c.values.ageHi } : {}) };
   }
@@ -2848,7 +2902,9 @@ async function main() {
   const FIGURE_MAG = 5.5;
   const pickStructure = (it?: Figure) => {   // a structure or a star is selected, never both
     if (!structs!.click(it ?? undefined)) return false;
-    solar?.release(); closeCard(); structs!.refreshInfo(); const c = structs!.pivot(); if (c) nudgeIntoView(c); return true;
+    // the view turns to it, as to a clicked star, so a drag circles it from the middle of the screen. Picked near the
+    // edge it stayed there, and a drag swung the whole sky round that far corner (owner's smoke test, 2026-12-26)
+    solar?.release(); closeCard(); structs!.refreshInfo(); const c = structs!.pivot(); if (c) faceTo(c, liftFor()); return true;
   };
   function encodePick(enc: GPUCommandEncoder, gx: number, gy: number) {
     if (!pendingPick || pickBusy) return false;

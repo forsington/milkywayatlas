@@ -188,6 +188,7 @@ function discAxes(n: V3): [V3, V3, V3] {
 
 type Ctx = {
   device: GPUDevice; format: GPUTextureFormat;
+  frameBytes: number;   // the size of the frame's uniforms, as main.ts writes them
   cam: { pos: V3; fov: number }; basis: () => { f: V3; r: V3; u: V3 };
   width: () => number; height: () => number;   // CSS pixels
   starAt: (row: number) => [GPUBuffer, number] | null;   // where a star's record is on the GPU, if it is there
@@ -300,14 +301,17 @@ fn gather(d: vec3f, gx: vec3f, gy: vec3f) -> vec3f {
 }
 fn srgb(c: vec3f) -> vec3f { return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, 12.92 * c, c <= vec3f(0.0031308)); }
 // near: 1 for light from the hole's own side of the sky, 0 for light that has crossed over behind it. That second view of
-// the sky comes from the six pictures throughout, so where it runs off the screen's edge does not show
+// the sky comes from the six pictures throughout. The screen's own sky is read right to its edge, and the six pictures
+// take over just past it, where light from off the screen comes round. 1.3 faded from one to the other over the last
+// 7 % inside the edge, so every pixel there showed the six pictures, taken at another field of view and exposure or
+// not at all: a hard dark or bright frame round the screen near a hole (owner's smoke test, 2026-12-26)
 fn skyAt(d: vec3f, near: f32) -> vec3f {
   let z = dot(d, v.f.xyz);
   var on = 0.0; var p = vec2f(0.0);
   if (z > 1e-4) {
     p = vec2f(dot(d, v.r.xyz) / v.r.w, dot(d, v.u.xyz) / v.u.w) / z;
-    on = 1.0 - smoothstep(0.93, 1.0, max(abs(p.x), abs(p.y)));
-    if (v.tune.z > 0.5) { on *= near; }
+    on = 1.0;
+    if (v.tune.z > 0.5) { on = (1.0 - smoothstep(1.0, 1.06, max(abs(p.x), abs(p.y)))) * near; }
   }
   var c = vec3f(0.0);
   if (on > 0.0) { c = textureSampleLevel(sky, clampS, vec2f(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5), 0.0).rgb * on; }
@@ -1435,7 +1439,9 @@ export function createBlackHoles(ctx: Ctx) {
     const one = (k: number, l: number, format: GPUTextureFormat) => around.createView({ format, dimension: "2d", baseArrayLayer: k, arrayLayerCount: 1, baseMipLevel: l, mipLevelCount: 1 });
     const faces = FACES.map((_, k) => one(k, 0, ctx.format)), lit = FACES.map((_, k) => Array.from({ length: levels }, (_, l) => one(k, l, LIT)));
     const light = device.createBuffer({ size: N * N * 12, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    const frame = device.createBuffer({ size: 208, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    // the frame's uniforms, the size main.ts makes them: a size of its own here (208) fell behind when they grew to 224 in
+    // 1.4 (#100), and the six pictures failed, which stopped the GPU drawing the stars beside any hole within 20,000 Rs
+    const frame = device.createBuffer({ size: ctx.frameBytes, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const sprites = device.createBuffer({ size: 16 + 64 * 48, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     const b = (binding: number, buffer: GPUBuffer) => ({ binding, resource: { buffer } });
     // the line of the table of light paths that belongs to the camera's present distance
@@ -1496,10 +1502,24 @@ export function createBlackHoles(ctx: Ctx) {
   //   of a stop at a time, which does not show between the bent sky and the sky beside it in passing; once it holds
   //   still, a twelfth of a stop, as they always did.
   let face = 0, faceKey = "", faceAt: V3 = [0, 0, 0], faceLit = 0, have = false, taken = 0;
+  // what the six pictures depend on, and the exposure they are drawn at: the frame's, scaled for their coarser pixels
+  // by the field of view (lookRound). The field of view was left out, so after zooming in or out they were drawn tens
+  // of times too bright or too dark, and they show beside the screen's own sky
+  function faceState(frame: ArrayBuffer) {
+    const f = new Float32Array(frame), i = new Uint32Array(frame);
+    // [19] exposure, [21] height, [35] 1 / tan(fov / 2), [24] the slider, [25] what colour means, [48] how many stars
+    return { key: [near!.name, i[24], i[25], i[48] >> 18, ctx.map()?.shows()].join(), lit: Math.log2(f[19] * (gpu!.N / (f[21] * f[35])) ** 2) };
+  }
+  // the six pictures as they are fit to be read: all six taken, for this view as it is now. Out past 20,000 Rs they are
+  // not taken again, and those from nearer in no longer fit once the view has zoomed
+  function faceFit(frame: ArrayBuffer) {
+    if (!have) return false;
+    const s = faceState(frame);
+    return s.key === faceKey && Math.abs(s.lit - faceLit) <= 1 / 4;
+  }
   function lookRound(enc: GPUCommandEncoder, frame: ArrayBuffer, gx: number, gy: number) {
     const g = gpu!, f = new Float32Array(frame), i = new Uint32Array(frame);
-    // [19] exposure, [24] the slider, [25] what colour means, [48] how many stars
-    const key = [near!.name, i[24], i[25], i[48] >> 18, ctx.map()?.shows()].join(), lit = Math.log2(f[19]);
+    const { key, lit } = faceState(frame);
     if (key !== faceKey || Math.abs(lit - faceLit) > (quiet ? 1 / 12 : 1 / 4) || len3(sub3(rel, faceAt)) > Math.max(near!.rs * 2000, near!.alone ? 1e-4 : 0)) {
       if (!faceKey.startsWith(near!.name + ",")) have = false;
       faceKey = key; faceAt = [...rel] as V3; faceLit = lit; face = 0;
@@ -1647,7 +1667,8 @@ export function createBlackHoles(ctx: Ctx) {
     data.set([s.w, s.h, ((t - T0) / 1000) % 780, 2 * th / s.h], 16);
     data.set(region, 20);
     data.set(gas === 2 ? [GAS.thick, GAS.Ts, 1.3, 13] : [GAS.thin, GAS.T, 3, 15], 24);
-    data.set(phone ? [64, gas === 2 ? 0.13 : 0.16, have ? 1 : 0, GAS.spread] : [120, gas === 2 ? 0.08 : 0.09, have ? 1 : 0, GAS.spread], 28);
+    const fit = faceFit(frame) ? 1 : 0;
+    data.set(phone ? [64, gas === 2 ? 0.13 : 0.16, fit, GAS.spread] : [120, gas === 2 ? 0.08 : 0.09, fit, GAS.spread], 28);
     data.set(quiet ? [halton(quiet, 2) - 0.5, halton(quiet, 3) - 0.5, pace, (quiet % 1024) * 0.618] : [0, 0, pace, 0], 32);
     device.queue.writeBuffer(g.view, 0, data);
     // the first still frame stands alone; after that each counts as one among those so far, up to this many
