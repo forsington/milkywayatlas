@@ -1005,14 +1005,18 @@ async function main() {
   const mapBins = new Uint32Array(MAP_N * MAP_N), distBins = new Uint32Array(DIST_N);
   // #32: the loading bar streams the file, shows progress and retries; records arrive whole and in order
   // the stars of one stretch of rows, for the counts and charts
+  // #100: read through typed arrays where the records start on a word (they do as the tiles give them), and with no
+  // Math.hypot: on a flight on Full the pages come at hundreds a second, and this was the main thread's largest cost
   function took(rec: Uint8Array, base: number) {
-    const dv = new DataView(rec.buffer, rec.byteOffset, rec.byteLength);
-    for (let i = 0; i < rec.length / 16; i++) {
-      const q = rec[i * 16 + 15]; qArr[base + i] = q; qHist[q]++;
-      const x = dv.getFloat32(i * 16, true), y = dv.getFloat32(i * 16 + 4, true), z = dv.getFloat32(i * 16 + 8, true);
+    const n = rec.length >> 4;
+    const r = rec.byteOffset & 3 ? rec.slice() : rec;
+    const f = new Float32Array(r.buffer, r.byteOffset, n * 4), u = new Uint32Array(r.buffer, r.byteOffset, n * 4);
+    for (let i = 0; i < n; i++) {
+      const q = u[i * 4 + 3] >>> 24; qArr[base + i] = q; qHist[q]++;
+      const x = f[i * 4], y = f[i * 4 + 1], z = f[i * 4 + 2];
       const mx = Math.floor((x / MAP_R + 1) * 0.5 * MAP_N), my = Math.floor((1 - y / MAP_R) * 0.5 * MAP_N);
       if (mx >= 0 && mx < MAP_N && my >= 0 && my < MAP_N) mapBins[my * MAP_N + mx]++;
-      const db = Math.floor((Math.log10(Math.hypot(x, y, z) * PC_IN_LY) - DIST_LO) / DIST_STEP);
+      const db = Math.floor((Math.log10(Math.sqrt(x * x + y * y + z * z) * PC_IN_LY) - DIST_LO) / DIST_STEP);
       if (db >= 0 && db < DIST_N) distBins[db]++;
     }
   }
@@ -1628,16 +1632,19 @@ async function main() {
     face: (t) => { faceTo(t); nudgeIntoView(t); }, nudge: (t) => nudgeIntoView(t), tag: document.getElementById("tag")!,
     onPick: () => { structs?.escape(); hideUnplaced(); closeCard(); tagSide = "R"; },
   });
+  // the canvas's size in CSS pixels, read once a drawing of the markers: read for every point projected, it cost more
+  // than the projecting (#100, a profile of flights on Full)
+  let projW = 0, projH = 0;
   function project(p: V3, m: Float64Array): [number, number] | null {
     const x = p[0] - cam.pos[0], y = p[1] - cam.pos[1], z = p[2] - cam.pos[2];
     const cx = m[0] * x + m[4] * y + m[8] * z + m[12];
     const cy = m[1] * x + m[5] * y + m[9] * z + m[13];
     const cw = m[3] * x + m[7] * y + m[11] * z + m[15];
     if (cw <= 1e-14) return null;   // behind the camera. The floor is below a kilometre: beside a planet everything is that near
-    return [(cx / cw * 0.5 + 0.5) * canvas.clientWidth, (0.5 - cy / cw * 0.5) * canvas.clientHeight];
+    return [(cx / cw * 0.5 + 0.5) * projW, (0.5 - cy / cw * 0.5) * projH];
   }
   function polyline(pts: V3[], m: Float64Array) {
-    return clippedPath(pts.map((p) => project(p, m)), canvas.clientWidth, canvas.clientHeight);
+    return clippedPath(pts.map((p) => project(p, m)), projW, projH);
   }
   const circle = (c: V3, r: number, n = 128): V3[] => Array.from({ length: n + 1 }, (_, i) => {
     const a = i / n * 2 * Math.PI; return [c[0] + r * Math.cos(a), c[1] + r * Math.sin(a), c[2]] as V3;
@@ -1659,7 +1666,8 @@ async function main() {
     const veil = bh!.veil();
     if (veil !== veiled) { overlayEl.style.opacity = String(1 - veil); veiled = veil; if (veil >= 1) { overlay.draw([]); structs!.letGo(); } }
     if (veil >= 1) return;
-    const m = viewProj(cam.pos, canvas.clientWidth / canvas.clientHeight);
+    projW = canvas.clientWidth; projH = canvas.clientHeight;
+    const m = viewProj(cam.pos, projW / projH);
     const C = look.key === "C";
     const stroke = C ? "rgba(150,180,255,0.35)" : "rgba(200,210,230,0.22)";
     const text = C ? "rgba(190,205,240,0.85)" : "rgba(210,215,225,0.6)";
@@ -2098,7 +2106,7 @@ async function main() {
         allowed: !bh!.near() && !maps!.state.on && maps!.state.box === null && certainty !== 1 };
       const keep = still ? still.step(rest) : { fill: false, rebake: false, a: 0, allowance: 0, drop: false };
       pool.update({ pos: cam.pos, f, r, u, tanY: Math.tan(cam.fov / 2), W, H, exposure: ff[19], tone: look.tone, dt, limit: Math.min(budget.limit, starCap),
-        ahead: aheadOf(dt), flying: !!(flight?.move || anim), smear: certainty === 0 || certainty === 1, keep });
+        ahead: aheadOf(dt), flying: !!(flight?.move || anim), smear: certainty === 0 || certainty === 1, sky: !!bh!.near(), keep });
       loaded = pool.resident;
       if (fillBar) { const c = pool.cutIn; fillBar.progress(c.inn, c.of); if (fillBar.over) fillBar = null; }
     } else if (budget.frame(now, intervals[intervals.length - 1], shown, loaded < N)) updateCertaintyCount();
@@ -3261,7 +3269,7 @@ async function main() {
         staged: k.staged, baked: k.baked, bakedStars: k.bakedStars, cells: c.used } : {}),
       kept: st ? { shown: st.picture, a: +st.a.toFixed(3), fading: st.fading, turning: st.turning } : null };
   });
-  (window as any).mw = { gpuMem, get still() { return still; }, get keptTimes() { return keptTimes; }, get flight() { return flight; }, forward, cam, selectSun, jumpTo, go, get selected() { return selected; }, get solar() { return solar; }, get maps() { return maps; }, get bh() { return bh; }, get star() { return star; }, get gpuTimes() { return gpuTimes; }, get mapTimes() { return mapTimes; }, set mapsOn(on: boolean) { mapsOn = on; }, get pool() { return pool; }, device, get loaded() { return loaded; },
+  (window as any).mw = { gpuMem, get exposure() { return ff[19]; }, get still() { return still; }, get keptTimes() { return keptTimes; }, get flight() { return flight; }, forward, cam, selectSun, jumpTo, go, get selected() { return selected; }, get solar() { return solar; }, get maps() { return maps; }, get bh() { return bh; }, get star() { return star; }, get gpuTimes() { return gpuTimes; }, get mapTimes() { return mapTimes; }, set mapsOn(on: boolean) { mapsOn = on; }, get pool() { return pool; }, device, get loaded() { return loaded; },
     lightSum: () => new Promise((r) => { sumAsked = r; }), picture: (crops?: number[][], cropsOnly = false) => new Promise((r) => { pictureCrops = crops ?? []; pictureOnly = cropsOnly; pictureAsked = r; }), get gpuSeen() { return gpuSeen; }, cpuParts, gpuLog, setTree: (name: string, yes: boolean) => pool?.setTree(name, yes), get opened() { return openedWith; }, get budget() { return budget; }, get anim() { return anim; }, set cap(n: number) { starCap = n; }, off, placeCam, flyToHole, lookAlong, openRow, radius: () => selected?.rec ? radiusPc(selected.rec) / RSUN_PC : NaN }; // for headless checks
   // #100: ?flight=check, the scripted flight (with ?stars=tiles): open at the Sun and wait for its cut, then fly to a
   // star about 1,000 pc off, to the Galaxy view, and back. Per leg: late (when the flight ends, how bright the
@@ -3290,6 +3298,9 @@ async function main() {
         settled, fillMs: Math.round(performance.now() - t1), MB: +((p.stats.bytes - b0) / 1048576).toFixed(1), requests: p.stats.requests - r0,
         pop: +p.pop.pop.toFixed(2), popAt: p.pop.at });
     };
+    // the Sun's card closed first: with it open, the camera keeps 1.5 radii from the Sun however it moves, and a flight
+    // to a point on the Sun's far side stayed where it was
+    closeCard();
     const star = p.starNear(1000);
     if (star) await leg(`a star ${len3(star).toFixed(0)} pc off`, () => jumpTo(star));
     await leg("the Galaxy view", () => go("out"));
