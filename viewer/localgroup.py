@@ -67,7 +67,7 @@ DISCS = {
                                    ref="van der Marel & Cioni 2001 (AJ 122, 1807), tilt and angle; RC3, size"),
     # drawn out along the line of sight, its north-east nearer: Scowcroft et al. 2016 (ApJ 816, 49), from its Cepheids
     "Small Magellanic Cloud": dict(axes_kpc=(2.5, 1.5, 6.0), pa=45.0,
-                                   ref="Scowcroft et al. 2016 (ApJ 816, 49), its depth along the line of sight"),
+                                   ref="Scowcroft et al. 2016 (ApJ 816, 49), depth along the line of sight"),
     # RC3's 25th-magnitude radius (95 arcminutes), Corbelli et al. 2010 (A&A 511, A89): inclination 77, angle 38,
     # the north-west side nearer
     "Andromeda Galaxy": dict(r_arcmin=95.3, inc=77.0, pa=38.0, near=1,

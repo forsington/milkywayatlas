@@ -202,7 +202,7 @@ def main():
         d = (c[0] ** 2 + c[1] ** 2 + c[2] ** 2) ** 0.5
         black_holes.append({"name": name, "c": c, "d": round(d, 1), "rel": round(e / plx, 4),
                             "mass": num(b["m2"]), "mass_lo": num(b["m2_lower"]), "mass_hi": num(b["m2_upper"]),
-                            "period": num(b["period"]), "how": "the companion star's Gaia parallax",
+                            "period": num(b["period"]), "how": "the Gaia parallax of the companion star",
                             "ref": "Gaia Collaboration 2026, arXiv:2612.04279", "row": r[0] if r else None})
     for b in csv.DictReader(HAND_BH.open()):
         d = float(b["dist_pc"])

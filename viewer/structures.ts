@@ -382,7 +382,7 @@ export function createStructures(ctx: Ctx) {
       source = "Stellarium modern_iau figures (Sky & Telescope for the IAU), CC BY-SA 4.0";
     } else if (it.kind === "glob") {
       facts.push(["Distance", ly(d)], ["Half-mass radius", ly(it.r1!)], ["Tidal radius", ly(it.r2!)]);
-      how = "The inner zone marks the half-mass radius and the outer zone the tidal radius. Where stars keep their individual distances, most fall outside the zone. Distance errors stretch the cluster along the line of sight.";
+      how = "The inner zone marks the half-mass radius and the outer zone the tidal radius. Where stars keep individual distances, most fall outside the zone. Distance errors stretch the cluster along the line of sight.";
       source = "Baumgardt et al., globular cluster database v4 (2023)";
     } else if (it.kind === "open") {
       facts.push(["Distance", ly(d)], ["Radius enclosing half the members", ly(it.r1!)], ["Tidal radius", ly(it.r2!)]);
@@ -393,7 +393,7 @@ export function createStructures(ctx: Ctx) {
     } else if (it.kind === "assoc") {
       const ax = it.axes!.map((a) => len3(a) * 2).sort((a, b) => b - a);
       facts.push(["Distance", ly(d)], ["Size", `${ax.map((a) => Math.round(a * PC_IN_LY)).join(" by ")} light-years`]);
-      how = "The ellipsoid shows the group's spread to one standard deviation.";
+      how = "The ellipsoid shows the spread of the group to one standard deviation.";
       source = "BANYAN Σ (Gagné et al. 2018), MIT";
     } else if (it.kind === "cloud") {
       facts.push(["Distance", ly(d)]);
@@ -411,20 +411,20 @@ export function createStructures(ctx: Ctx) {
       source = "Pelgrims et al. 2020, from the Lallement et al. 2019 dust map, CC0";
     } else if (it.kind === "gal") {
       const g: Galaxy = it.extra!.g;
-      facts.push(["Distance", ly(g.d)], g.disc ? ["Across", ly(2 * g.size)] : g.rh ? ["Half its light within", ly(g.rh)] : ["Across", ly(2 * g.size)]);
+      facts.push(["Distance", ly(g.d)], g.disc ? ["Across", ly(2 * g.size)] : g.rh ? ["Half of light within", ly(g.rh)] : ["Across", ly(2 * g.size)]);
       if (g.mv !== null) facts.push(["Brightness at 10 pc", `V ${g.mv.toFixed(1)}`]);
-      if (g.mass) facts.push(["Its stars' mass", g.mass >= 1000 ? `${sig2(g.mass / 1000)} billion times the Sun` : g.mass >= 1 ? `${sig2(g.mass)} million times the Sun` : `${Math.round(g.mass * 1e6).toLocaleString("en")} times the Sun`]);
-      how = g.disc ? "A disc at its measured tilt and angle, out to where its light fades into the night sky."
-        : g.name === "Small Magellanic Cloud" ? "An ellipsoid stretched along the line of sight, as its stars are."
-        : "The ellipse holds half its light, at its measured shape and angle on the sky. Its depth equals its width.";
-      if (g.placed) how += " The map draws the stars Gaia measured in it at its distance.";
-      else if (g.d > 270000) how += " It lies beyond the stars on the map, so only its shape is shown.";
+      if (g.mass) facts.push(["Star mass", g.mass >= 1000 ? `${sig2(g.mass / 1000)} billion times the Sun` : g.mass >= 1 ? `${sig2(g.mass)} million times the Sun` : `${Math.round(g.mass * 1e6).toLocaleString("en")} times the Sun`]);
+      how = g.disc ? "A disc at the measured tilt and angle, out to where the light fades into the night sky."
+        : g.name === "Small Magellanic Cloud" ? "An ellipsoid stretched along the line of sight, as the stars are."
+        : "The ellipse holds half the light, at the measured shape and angle on the sky. The depth equals the width.";
+      if (g.placed) how += " The map draws the stars Gaia measured in it at the distance of the galaxy.";
+      else if (g.d > 270000) how += " It lies beyond the stars on the map, so only the shape is shown.";
       source = g.ref;
     } else if (it.kind === "bh") {
       const b = it.extra?.bh;
       if (it.extra?.sgr) {
         facts.push(["Distance", ly(d)], ["Mass", "4.1 million times the Sun"]);
-        how = "The orbits of stars at the galactic centre give its mass. " + ctx.holeDrawn(it.name);
+        how = "The orbits of stars at the galactic centre give the mass. " + ctx.holeDrawn(it.name);
         source = "GRAVITY Collaboration 2018 (A&A 615, L15)";
       } else {
         facts.push(["Distance", ly(b.d)], ["Distance error", `within ${pct(b.rel)}`]);
@@ -437,11 +437,11 @@ export function createStructures(ctx: Ctx) {
       const n = it.extra!.pn;
       facts.push(["Distance", ly(n.d)], ["Distance error", `within ${pct(n.rel)}`]);
       if (n.r) facts.push(["Radius", ly(n.r)], ["Radius on the sky", n.rang >= 60 ? `${(n.rang / 60).toFixed(1)} arcminutes` : `${Math.round(n.rang)} arcseconds`]);
-      how = "Distance comes from the central star's Gaia parallax. The sphere shows the nebula's mean radius at that distance.";
+      how = "Distance comes from the Gaia parallax of the central star. The sphere shows the mean radius of the nebula at that distance.";
       source = "González-Santamaría et al. 2021 (A&A 656, A51), from Gaia EDR3";
     } else if (it.extra?.centre) {
       facts.push(["Distance", ly(d)]);
-      how = "The point marks Sagittarius A* at the map's adopted distance to the galactic centre.";
+      how = "The point marks Sagittarius A* at the adopted distance to the galactic centre.";
       source = "GRAVITY Collaboration 2018 (A&A 615, L15)";
     } else if (it.name === "Bar") {
       facts.push(["Half-length", "16,000 light-years"], ["Angle", "about 30° to the line from the Sun to the centre"]);
@@ -464,7 +464,7 @@ export function createStructures(ctx: Ctx) {
     const b = it.extra?.bh, line = (t: string, dim = "") => `<div class="t2${dim}">${t}</div>`;
     const mass = it.extra?.sgr ? "4.1 million" : b?.mass ? sig2(b.mass) : null, wide = ctx.holeWide(it.name);
     return `<button class="x" title="Close">×</button><div class="t1"><span class="dot" style="background:rgb(${KIND_COLOUR.bh})"></span><b>${esc(it.name)}</b></div>` +
-      line("Black hole", " dimmer") + line(`${ly(it.extra?.sgr ? len3(it.c) : b.d)} from the Sun`) + (mass ? line(`${mass} times the Sun's mass`) : "") + (wide ? line(`${wide} across`) : "") +
+      line("Black hole", " dimmer") + line(`${ly(it.extra?.sgr ? len3(it.c) : b.d)} from the Sun`) + (mass ? line(`${mass} times the mass of the Sun`) : "") + (wide ? line(`${wide} across`) : "") +
       `<div class="tagbtns"><button class="more">Details</button><button class="fly" title="Fly there (double-click)">${FLY}</button></div>`;
   }
   function renderInfo() {

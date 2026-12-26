@@ -25,7 +25,7 @@ import rDoradusFilm from "./pictures/r-doradus.mp4?url";
 // views: the same thing in several kinds of light, each named by its light, the first being still
 export type Picture = { still: string; film?: string; alt: string; credit: string; page: string; views?: { still: string; light: string }[] };
 
-const SUN: Picture = { still: sun304, alt: "The Sun, from NASA's Solar Dynamics Observatory",
+const SUN: Picture = { still: sun304, alt: "The Sun, from the NASA Solar Dynamics Observatory",
   credit: "Courtesy of NASA/SDO and the AIA, EVE, and HMI science teams", page: "https://sdo.gsfc.nasa.gov/",
   views: [
     { still: sun304, light: "Extreme ultraviolet, 304 Å" },

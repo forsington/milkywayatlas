@@ -30,10 +30,10 @@ export const MAP_CREDITS: [string, string][] = [
   ["Earth", "Blue Marble Next Generation, December (NASA Earth Observatory, Reto Stöckli)"],
   ["Moon", "CGI Moon Kit (NASA's Scientific Visualization Studio), from Lunar Reconnaissance Orbiter images"],
   ["Mars", "NASA 3D Resources, Mars (Viking colour mosaic)"],
-  ["Jupiter", "Cassini's map of Jupiter, PIA07782 (NASA/JPL/Space Science Institute)"],
-  ["Saturn", "NASA 3D Resources, Saturn, its colour toned down toward Cassini's true-colour views"],
+  ["Jupiter", "Cassini map of Jupiter, PIA07782 (NASA/JPL/Space Science Institute)"],
+  ["Saturn", "NASA 3D Resources, Saturn, the colour toned down toward the Cassini true-colour views"],
   ["Neptune", "NASA 3D Resources, Neptune (after Voyager 2)"],
-  ["Venus, Uranus", "a plain colour: in visible light Venus's clouds and Uranus's haze show almost no markings"],
+  ["Venus, Uranus", "a plain colour: in visible light the clouds of Venus and the haze of Uranus show almost no markings"],
 ];
 
 // Saturn's rings, inner and outer edge of each (km, from the planet's centre) and how much light each stops
@@ -379,10 +379,10 @@ export function createSolar(ctx: Ctx) {
     let dot = "#fff", title = "", sub = "", rows = "", how = "", src = "";
     if (h.kind === "planet" && h.i === MOON) {
       const P = planets[MOON], km = len3(sub3(P.pos, planets[EARTH].pos)) / KM_PC;
-      dot = css(P.p.colour, 1); title = P.p.name; sub = "Earth's moon";
+      dot = css(P.p.colour, 1); title = P.p.name; sub = "Moon of Earth";
       rows = row("From the Earth today", `${Math.round(km).toLocaleString("en")} km`) + row("Light takes", `${fmt(km / 299792.458, 1)} seconds`) +
         row("Radius", `${P.p.radiusKm.toLocaleString("en", { maximumFractionDigits: 0 })} km`) + row("Orbital period", "27.3 days");
-      how = "Today's position comes from a model of the Moon's orbit. It turns once per orbit, so the same side faces Earth. Close-ups use NASA's map.";
+      how = "The position today comes from a model of the orbit of the Moon. It turns once per orbit, so the same side faces Earth. Close-ups use the NASA map.";
       src = `J. Meeus, Astronomical Algorithms, after the lunar theory ELP-2000/82. Map: ${MAP_CREDITS.find(([n]) => n === "Moon")![1]}`;
     } else if (h.kind === "planet") {
       const P = planets[h.i].p;
@@ -391,14 +391,14 @@ export function createSolar(ctx: Ctx) {
         row("Radius", `${P.radiusKm.toLocaleString("en", { maximumFractionDigits: 0 })} km`) +
         row("A year", P.periodYr < 2 ? `${Math.round(P.periodYr * 365.25)} days` : `${fmt(P.periodYr, 1)} years`) +
         row("A day", `${Math.abs(P.dayHours) < 48 ? `${fmt(Math.abs(P.dayHours), 1)} hours` : `${Math.round(Math.abs(P.dayHours) / 24)} days`}${P.dayHours < 0 ? ", turning backward" : ""}`);
-      how = "Today's position comes from JPL's orbital elements. Close-ups use NASA maps except for Venus and Uranus, shown in plain colour.";
+      how = "The position today comes from JPL orbital elements. Close-ups use NASA maps except for Venus and Uranus, shown in plain colour.";
       src = `JPL, Approximate Positions of the Planets (Standish), valid 1800 to 2050. Map: ${MAP_CREDITS.find(([n]) => n.includes(P.name))?.[1] ?? ""}`;
     } else if (h.kind === "probe") {
       const P = probes[h.i].p;
       title = P.name; sub = "Spacecraft";
       rows = row("From the Sun", `${fmt(au, 1)} AU`) + row("Light takes", lightTime(au)) +
         row("Speed", `${fmt(probeKmS(P), 1)} km/s`) + row("Launched", P.launched);
-      how = "The map uses JPL's position on 20 December 2026 and projects it forwards at the measured speed.";
+      how = "The map uses the JPL position on 20 December 2026 and projects it forwards at the measured speed.";
       src = `JPL Horizons, spacecraft ${P.id}`;
     } else {
       const C = crossings[h.i].c;
@@ -418,7 +418,7 @@ export function createSolar(ctx: Ctx) {
     let dot = "", title = "", kind = "", lines: string[] = [];
     if (h.kind === "planet") {
       const P = planets[h.i].p, moon = h.i === MOON;
-      dot = `<span class="dot" style="background:${css(P.colour, 1)}"></span>`; title = P.name; kind = moon ? "Earth's moon" : "Planet";
+      dot = `<span class="dot" style="background:${css(P.colour, 1)}"></span>`; title = P.name; kind = moon ? "Moon of Earth" : "Planet";
       const e = len3(sub3(planets[MOON].pos, planets[EARTH].pos)) / KM_PC;
       lines = moon ? [`${km(e)} from the Earth`, `Light takes ${fmt(e / 299792.458, 1)} seconds`] : [far, `Light takes ${lightTime(au).replace("light-", "")}`];
       lines.push(`Radius ${km(P.radiusKm)}`);
@@ -537,7 +537,7 @@ export function createSolar(ctx: Ctx) {
     // the picked one on screen, for the small card's place beside it
     at: () => at,
     // names for search: the planets, then the probes, then the two crossings
-    names(): { name: string; kind: string }[] { return [...planets.map((P, i) => ({ name: P.p.name, kind: i === MOON ? "Earth's moon" : "Planet" })), ...probes.map((P) => ({ name: P.p.name, kind: "Spacecraft" })),
+    names(): { name: string; kind: string }[] { return [...planets.map((P, i) => ({ name: P.p.name, kind: i === MOON ? "Moon of Earth" : "Planet" })), ...probes.map((P) => ({ name: P.p.name, kind: "Spacecraft" })),
       ...CROSSINGS.map((C) => ({ name: crossName(C), kind: "Solar wind boundary crossing" }))]; },
     escape(): boolean { return release(); },
     pivot(): V3 | null { return picked ? posOf(picked) : null; },

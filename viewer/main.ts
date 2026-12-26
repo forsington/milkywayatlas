@@ -30,16 +30,16 @@ const NOTE = {
 };
 // #99: the layers in a sentence each, on a star's card
 const CARD_TIP = {
-  m: "Measured from this star's parallax. There is roughly a two-in-three chance its distance falls within the band.",
+  m: "Measured from the parallax of this star. There is roughly a two-in-three chance the distance falls within the band.",
   e: "Parallax alone is too uncertain. Bailer-Jones et al. (2021) estimated the distance. There is roughly a two-in-three chance it falls within the band.",
-  u: "The map uses this star's parallax, which is less than ten times its allowed error. There is roughly a two-in-three chance the distance falls within the band.",
+  u: "The map uses the parallax of this star, which is less than ten times the allowed error. There is roughly a two-in-three chance the distance falls within the band.",
 };
 const KIND_TIP = { Measured: CARD_TIP.m, Estimated: CARD_TIP.e, Uncertain: CARD_TIP.u };
 // #99 far stars: a star of a cluster or galaxy is drawn at the object's distance (pipeline/clusters.py)
 const MEMBER_TIP = {
-  globular: "The star's proper motion and parallax match a globular cluster. The map uses the cluster's better-known distance. The band shows its distance and depth.",
-  open: "The star's proper motion and parallax match an open cluster. The map uses the cluster's better-known distance. The band shows its distance and depth.",
-  galaxy: "The map uses the distance of a galaxy beyond the Milky Way's disc. Membership comes from matching proper motion and parallax or from Gaia's Magellanic Cloud lists. The band shows the galaxy's distance and depth.",
+  globular: "The proper motion and parallax of the star match a globular cluster. The map uses the better-known distance of the cluster. The band shows the distance and depth of the cluster.",
+  open: "The proper motion and parallax of the star match an open cluster. The map uses the better-known distance of the cluster. The band shows the distance and depth of the cluster.",
+  galaxy: "The map uses the distance of a galaxy beyond the disc of the Milky Way. Membership comes from matching proper motion and parallax or from the Gaia Magellanic Cloud lists. The band shows the distance and depth of the galaxy.",
 } as Record<string, string>;
 type Cluster = { name: string; kind: string; u: number[]; cone: number; d: number; near: number; far: number };
 let clusters: Promise<Cluster[]> | null = null;
@@ -2382,7 +2382,7 @@ async function main() {
     const out: [string, string, string][] = [];
     if (f.gaia && r.bias !== undefined) {
       out.push(["Corrected parallax", `${num(f.plx, 4)} mas`,
-        `${num(r.parallax, 4)} − (${num(r.bias, 4)}) mas: Gaia's published parallax minus the bias Gaia DR4 publishes for it (${esc(r.bias_from)}${r.parallax_from && r.parallax_from !== "gaia_source" ? `; parallax from ${esc(r.parallax_from)}` : ""}).`]);
+        `${num(r.parallax, 4)} − (${num(r.bias, 4)}) mas: the published Gaia parallax minus the bias Gaia DR4 publishes for it (${esc(r.bias_from)}${r.parallax_from && r.parallax_from !== "gaia_source" ? `; parallax from ${esc(r.parallax_from)}` : ""}).`]);
     } else {
       out.push(["Parallax used", `${num(f.plx, 4)} mas`, `Hipparcos new reduction, as published${r.parallax_from ? ` (${esc(r.parallax_from)})` : ""}.`]);
     }
@@ -2392,12 +2392,12 @@ async function main() {
     const g = rangeOf(r);
     const kind = kindOf(r, g);
     if (r.member) {
-      out.push(["Distance", `${lyOf(f.d)} ly (${sig(f.d, 4)} pc)`, `${MEMBER_TIP[r.member.kind] ?? MEMBER_TIP.galaxy} Its own parallax would put it at ${lyOf(1000 / f.plx)} ly.`]);
+      out.push(["Distance", `${lyOf(f.d)} ly (${sig(f.d, 4)} pc)`, `${MEMBER_TIP[r.member.kind] ?? MEMBER_TIP.galaxy} The parallax of the star alone would put it at ${lyOf(1000 / f.plx)} ly.`]);
       if (g) out.push(["Distance range", `${lyOf(g.near)} to ${lyOf(g.far)} ly`, `${esc(r.member.name)}'s distance and depth.`]);
     } else
     out.push(["Distance", `${lyOf(f.d)} ly (${sig(f.d, 4)} pc)`, g?.estimated
-      ? `${r.estimate_from === "bailer_jones" ? "Bailer-Jones et al. 2021, photogeometric" : "The catalogue's"} estimate: parallax alone is too uncertain.`
-      : kind === "Uncertain" ? `1000 ÷ ${num(f.plx, 4)} mas. The parallax is less than ten times its allowed error.`
+      ? `${r.estimate_from === "bailer_jones" ? "Bailer-Jones et al. 2021, photogeometric" : "The catalogue"} estimate: parallax alone is too uncertain.`
+      : kind === "Uncertain" ? `1000 ÷ ${num(f.plx, 4)} mas. The parallax is less than ten times the allowed error.`
       : `1000 ÷ ${num(f.plx, 4)} mas.`]);
     // GLOSSARY.md, Distance range: one meaning, two routes
     const span = (a: number, b: number) => Number.isFinite(b) ? `${lyOf(a)} to ${lyOf(b)} ly` : `${lyOf(a)} ly, no far limit`;
@@ -2407,16 +2407,16 @@ async function main() {
     if (!g?.estimated && r.distance_near_pc) out.push(["Range from the stated error alone", span(r.distance_near_pc, r.distance_far_pc ?? Infinity), `1000 ÷ (parallax ± stated error), one standard deviation.`]);
     out.push(["Distance error", `within ${pctStr(f.rel)}`, `Allowed error ÷ parallax. The default filter includes errors up to 10%.`]);
     if (r.colour_index !== undefined) out.push(["Colour index", `${num(r.colour_index, 3)}`, `From ${esc(r.colour_from)}${r.colour_from === "bp_rp" ? " (Gaia BP − RP)" : ""}.`]);
-    if (r.temperature_k !== undefined) out.push(["Temperature", r.colour_from === "none" ? "N/A" : tempStr(r), r.colour_from === "none" ? `No measured colour. The map uses the Sun's colour and gives no temperature.` : `A colour–temperature fit converts the colour index to temperature. The map uses the black-body colour at that temperature.`]);
+    if (r.temperature_k !== undefined) out.push(["Temperature", r.colour_from === "none" ? "N/A" : tempStr(r), r.colour_from === "none" ? `No measured colour. The map uses the colour of the Sun and gives no temperature.` : `A colour–temperature fit converts the colour index to temperature. The map uses the black-body colour at that temperature.`]);
     if (r.v_mag !== undefined) out.push(["Brightness seen from the Sun", `V ${num(r.v_mag, 2)}`, `From ${esc(r.v_from)}${r.v_from === "g_and_colour" ? " (G converted with the colour)" : ""}. No dust correction.`]);
     if (r.abs_mag_v !== undefined) out.push(["Brightness at 10 pc", `V ${num(r.abs_mag_v, 2)}`, `V − 5 log₁₀(distance ÷ 10 pc).`]);
     const sz = starSize(r, T_of, f.rel);
-    if (sz.total) out.push(["Luminosity", lumStr(sz.L), `Brightness at 10 pc plus the temperature-dependent bolometric correction (Torres 2010, from Flower 1996), relative to the Sun's 4.83. This covers all wavelengths.`]);
+    if (sz.total) out.push(["Luminosity", lumStr(sz.L), `Brightness at 10 pc plus the temperature-dependent bolometric correction (Torres 2010, from Flower 1996), relative to 4.83 for the Sun. This covers all wavelengths.`]);
     out.push(["Size", sz.R === null ? "N/A" : `${sig(sz.R, 2)} × Sun`, sz.R === null
       ? `${sz.why}. Sized only between ${SIZE_T[0].toLocaleString("en")} and ${SIZE_T[1].toLocaleString("en")} K, within 20% distance error and 1,000 light-years, or from a published size.`
       : sz.pub ? `${esc(sz.why)}, so the size is ${esc(sz.pub.note[0].toLowerCase() + sz.pub.note.slice(1))}. ${esc(sz.pub.ref)}`
       : `√(light) ÷ (temperature ÷ 5,772 K)², the radius for this luminosity and temperature.`]);
-    out.push(["Placement", `x ${sig(r.x, 5)}, y ${sig(r.y, 5)}, z ${sig(r.z, 5)} pc`, `Sun-centred galactic: x toward the galaxy's centre, z toward its north pole. From position and distance.`]);
+    out.push(["Placement", `x ${sig(r.x, 5)}, y ${sig(r.y, 5)}, z ${sig(r.z, 5)} pc`, `Sun-centred galactic: x toward the galactic centre, z toward the galactic north pole. From position and distance.`]);
     return out;
   }
 
@@ -2468,8 +2468,8 @@ async function main() {
     const t = Math.round(r.temperature_k ?? 0).toLocaleString("en");
     const vis = r.v_mag < 6.5 ? "bright enough to see without a telescope" : r.v_mag < 9 ? "visible in binoculars" : "visible only in a telescope";
     const p1 = `<p class="lead">${name} is <b>${lyOf(f.d)} light-years</b> from the Sun. The estimated error is ${pctStr(f.rel)}. The likely range is between ${lyOf(f.near)} and ${lyOf(f.far)} light-years.</p>`;
-    const p2 = `<p>${who} measured its parallax, the tiny shift in its position as Earth goes round the Sun, as ${num(r.parallax ?? f.plx, 3)} milliarcseconds${f.gaia && r.bias !== undefined ? `, and Gaia's own correction makes that ${num(f.plx, 3)}` : ""}. A parallax of one milliarcsecond means 1,000 parsecs, 3,262 light-years.</p>`;
-    const p3 = `<p>Its colour suggests a surface temperature of about ${t} kelvin. The map shows the corresponding colour. Seen from the Sun, it has magnitude ${num(r.v_mag, 1)} (${vis}). At 10 parsecs it would have magnitude ${num(r.abs_mag_v, 1)}.</p>`;
+    const p2 = `<p>${who} measured the parallax, the tiny shift in position as Earth goes round the Sun, as ${num(r.parallax ?? f.plx, 3)} milliarcseconds${f.gaia && r.bias !== undefined ? `, and the Gaia correction makes that ${num(f.plx, 3)}` : ""}. A parallax of one milliarcsecond means 1,000 parsecs, 3,262 light-years.</p>`;
+    const p3 = `<p>The colour suggests a surface temperature of about ${t} kelvin. The map shows the corresponding colour. Seen from the Sun, it has magnitude ${num(r.v_mag, 1)} (${vis}). At 10 parsecs it would have magnitude ${num(r.abs_mag_v, 1)}.</p>`;
     return `<button class="x" title="Close (Esc)">×</button><div class="srow"><span class="dot" style="background:${swatch(r)}"></span><div>${p1}${p2}${p3}</div></div>
       <details><summary>The record: ${esc(f.id)}</summary>${table3(published(r))}
       <table class="der">${derived(r, f).map(([l, v, how]) => `<tr><td>${l}</td><td class="n">${v}</td></tr><tr class="how"><td colspan="2">${how}</td></tr>`).join("")}</table>
@@ -2510,7 +2510,7 @@ async function main() {
       <div class="t2">V ${num(SUN.V, 2)}, absolute ${num(SUN.MV, 2)}</div>
       <div class="t2">${SUN.T.toLocaleString("en")} K, ${SUN.TYPE}</div>
       <div class="t2">${num(SUN.AGE_MYR / 1000, 2)} billion years old</div>
-      <div class="t2 dimmer">${lyOf(Math.hypot(R0, ZSUN))} ly from the galaxy's centre</div>
+      <div class="t2 dimmer">${lyOf(Math.hypot(R0, ZSUN))} ly from the galactic centre</div>
       <div class="tagbtns"><button class="more">Details</button>${FLY_BTN}</div>`;
   }
 
@@ -2684,7 +2684,7 @@ async function main() {
       // a record that cannot be read must say so, not hang on "Reading the record"
       if (selected?.row !== row) return;
       console.error(e);
-      selected.rec = { catalogue: "?", error: "This star's record could not be loaded." };
+      selected.rec = { catalogue: "?", error: "The record for this star could not be loaded." };
       renderCard(); return;
     }
     if (res.ok && rec.member) rec.member = await clusterNamed(rec.member).catch(() => null);
@@ -2702,7 +2702,7 @@ async function main() {
   async function treeCard(row: number, tree: string): Promise<Rec> {
     const name = TREE_NAMES[tree] ?? tree;
     const c = await starCard(tileBuild!, row).catch(() => null);
-    if (!c) return { catalogue: "?", tree: name, error: `This ${name.toLowerCase()} star's card could not be read.` };
+    if (!c) return { catalogue: "?", tree: name, error: `The card for this ${name.toLowerCase()} star could not be read.` };
     const dist = Math.hypot(c.x, c.y, c.z);
     const member = await memberOf(c.x, c.y, c.z, c.near, c.far).catch(() => null);
     // abs_mag_v and colour_index as the splat pass reads them from the same record: the size it is drawn at up close
@@ -2739,7 +2739,7 @@ async function main() {
   function treeSheet(r: Rec) {
     const sub = r.member ? `In ${esc(r.member.name)}` : esc(r.tree);
     const distTip = r.member ? MEMBER_TIP[r.member.kind] ?? MEMBER_TIP.galaxy : r.tree === TREE_NAMES.v ? CARD_TIP.m : CARD_TIP.e;
-    const distFrom = r.member ? `The distance of ${esc(r.member.name)}` : r.tree === TREE_NAMES.v ? "Its own Gaia DR4 parallax" : "Bailer-Jones et al. 2021, from its parallax and a model of the galaxy";
+    const distFrom = r.member ? `The distance of ${esc(r.member.name)}` : r.tree === TREE_NAMES.v ? "The Gaia DR4 parallax of the star" : "Bailer-Jones et al. 2021, from the parallax and a model of the galaxy";
     return starSheet.treeHtml(r, { sub, distTip, distFrom, link: treeLink(r) });
   }
 
@@ -3109,10 +3109,10 @@ async function main() {
     const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
     const k = (...ks: string[]) => ks.map((x) => `<kbd>${x}</kbd>`).join(" ");
     const rows: [string, string][] = touch
-      ? [["One finger", "Turn"], ["Pinch", "Move forward or back"], ["Two fingers", "Slide"], ["Tap", "Pick a star"], ["Double-tap", "Fly to it"], ["Light, Measured, Full", "Choose stars below the count. The map remembers your choice"]]
+      ? [["One finger", "Turn"], ["Pinch", "Move forward or back"], ["Two fingers", "Slide"], ["Tap", "Pick a star"], ["Double-tap", "Fly to it"], ["Light, Measured, Full", "Choose stars below the count. The map remembers the choice"]]
       : [["Drag", "Look around or orbit the selected star"], ["Wheel", "Move towards the selected star"], [k("W", "A", "S", "D"), "Fly (hold Shift to go faster)"],
         [k("Q", "E"), "Down and up"], ["Click", "Pick a star"], ["Double-click", "Fly to it"], [k("1") + " to " + k("6"), "Switch views"],
-        [k("/"), "Search"], [k("Esc"), "Close panel or clear selection"], ["Light, Measured, Full", "Choose stars below the count. The map remembers your choice"]];
+        [k("/"), "Search"], [k("Esc"), "Close panel or clear selection"], ["Light, Measured, Full", "Choose stars below the count. The map remembers the choice"]];
     ctlEl.innerHTML = `<button class="x" title="Close">×</button><h4>Controls</h4>` +
       `<dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>` +
       `<p class="again">Find these controls under <b>?</b> in the menu.</p>`;
@@ -3146,23 +3146,23 @@ async function main() {
       { name: "Praesepe", kind: "open", line: "The Beehive looks like a faint patch in Cancer to the naked eye" },
     ]],
     ["Orion arm", [
-      { name: "Polaris", kind: "star", line: "The North Star, almost straight above Earth's north pole" },
-      { name: "Betelgeuse", kind: "star", line: "A red supergiant on Orion's shoulder and one of the largest known stars" },
+      { name: "Polaris", kind: "star", line: "The North Star, almost straight above the north pole of Earth" },
+      { name: "Betelgeuse", kind: "star", line: "A red supergiant on the shoulder of Orion and one of the largest known stars" },
       { name: "Orion", kind: "cloud", line: "The nearest large star-forming region contains the Orion Nebula" },
       { name: "Helix Nebula", kind: "pn", line: "One of the nearest planetary nebulae. A dying Sun-like star shed this shell" },
       { name: "Radcliffe Wave", kind: "wave", line: "A wave of gas and young stars about 9,000 light-years long" },
     ]],
     ["Black holes", [
-      { name: "Gaia BH21", kind: "bh", line: "The nearest black hole on the map is 650 light-years away. It was found in Gaia's 2026 data" },
+      { name: "Gaia BH21", kind: "bh", line: "The nearest black hole on the map is 650 light-years away. It was found in the Gaia 2026 data" },
       { name: "Gaia BH1", kind: "bh", line: "The first quiet black hole Gaia found. A Sun-like star orbits it every 185 days" },
-      { name: "Gaia BH3", kind: "bh", line: "At about 31 times the Sun's mass, it ranks among the heaviest black holes known to have formed from a star in the Milky Way" },
-      { name: "Cygnus X-1", kind: "bh", line: "The first black hole astronomers agreed on has about 21 times the Sun's mass. It draws gas from a blue supergiant" },
+      { name: "Gaia BH3", kind: "bh", line: "At about 31 times the mass of the Sun, it ranks among the heaviest black holes known to have formed from a star in the Milky Way" },
+      { name: "Cygnus X-1", kind: "bh", line: "The first black hole astronomers agreed on has about 21 times the mass of the Sun. It draws gas from a blue supergiant" },
       { name: "V404 Cygni", kind: "bh", line: "After 26 quiet years it became one of the brightest X-ray sources in the sky in 2015" },
-      { name: "GRS 1915+105", kind: "bh", line: "Its jets appear to move faster than light" },
+      { name: "GRS 1915+105", kind: "bh", line: "The jets appear to move faster than light" },
       { name: "Galactic centre", kind: "bh", line: "Sagittarius A*, the black hole at the centre of the Milky Way" },
     ]],
     ["Halo", [
-      { name: "Omega Centauri", kind: "glob", line: "The most massive globular cluster in the Milky Way, about 3.6 million times the Sun's mass" },
+      { name: "Omega Centauri", kind: "glob", line: "The most massive globular cluster in the Milky Way, about 3.6 million times the mass of the Sun" },
       { name: "47 Tucanae", kind: "glob", line: "A bright globular cluster visible to the naked eye beside the Small Magellanic Cloud" },
       { name: "M13", kind: "glob", line: "The 1974 Arecibo message was aimed at this great globular cluster in Hercules" },
     ]],

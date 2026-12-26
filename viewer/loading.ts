@@ -96,7 +96,7 @@ export function beginLoading() {
 function failed(): Promise<void> {
   const box = el("div"), btn = el("button", "", "Try again");
   box.id = "failed";
-  box.append(el("p", "", "Download stopped. Check your connection."), btn);
+  box.append(el("p", "", "Download stopped. Check the connection."), btn);
   document.body.append(box);
   return new Promise((r) => btn.addEventListener("click", () => { box.remove(); r(); }, { once: true }));
 }

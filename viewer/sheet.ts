@@ -103,7 +103,7 @@ function published(r: Rec, rel: number): PubSize | null {
   if (p) return { R: p[0], note: `Published, ${p[2]}`, ref: `${p[3]}. ${p[1]}.` };
   const j = PUB.jmdc[r.hip];
   if (j && rel <= SIZE_REL && Number.isFinite(r.distance_pc))
-    return { R: RSUN_PER_MAS_PC * j[0] * r.distance_pc, note: `From its measured disc (${j[2].slice(0, 4)}) and the distance used here`,
+    return { R: RSUN_PER_MAS_PC * j[0] * r.distance_pc, note: `From the measured disc (${j[2].slice(0, 4)}) and the distance used here`,
       ref: `Disc ${j[0]} ± ${j[1]} mas across, limb-darkened, from JMDC (Duvert 2016): ${j[2]}. Radius = disc ÷ 2 × distance.` };
   return null;
 }
@@ -125,10 +125,10 @@ function ownSize(r: Rec, T_of: (ci: number) => number, rel: number): Size {
   const inT = T >= SIZE_T[0] && T <= SIZE_T[1];
   const L = inT ? 10 ** (-0.4 * (M - 4.83 + bcV(T) - BC_SUN)) : Lvis;
   const no = (why: string): Size => ({ R: null, why, L, total: inT, T });
-  if (!inT) return no(T < SIZE_T[0] ? "Too cool to size from its colour" : "Too hot to size from its colour");
+  if (!inT) return no(T < SIZE_T[0] ? "Too cool to size from the colour" : "Too hot to size from the colour");
   if (rel > SIZE_REL) return no(`Distance known only within ${Math.round(rel * 100)}%`);
   if (r.distance_pc > SIZE_PC) return no("Dust would bias the size at this distance");
-  if (r.unreliable_astrometry) return no("Gaia marks its astrometry unreliable");
+  if (r.unreliable_astrometry) return no("Gaia marks the astrometry unreliable");
   return { R: Math.sqrt(L) / (T / T_SUN) ** 2, why: "", L, total: true, T };
 }
 
@@ -251,19 +251,19 @@ export function createSheet(ctx: SheetCtx) {
   const dex = (v: number) => `${v > 0 ? "+" : v < 0 ? "\u2212" : ""}${num(Math.abs(v), 2)}`;
   const gyr = (v: number) => num(v, v < 1 ? 2 : 1);
   const MH_FROM: Record<string, string> = {
-    "GSP-Phot": "Gaia DR4, GSP-Phot: fitted to the star's BP/RP spectrum, with its parallax and brightness",
-    "GSP-Spec": "Gaia DR4, GSP-Spec: fitted to the star's RVS spectrum",
-    "RR Lyrae": "Gaia DR4: from the shape of the star's light curve, as an RR Lyrae variable",
+    "GSP-Phot": "Gaia DR4, GSP-Phot: fitted to the BP/RP spectrum of the star, with the parallax and brightness",
+    "GSP-Spec": "Gaia DR4, GSP-Spec: fitted to the RVS spectrum of the star",
+    "RR Lyrae": "Gaia DR4: from the shape of the light curve of the star, as an RR Lyrae variable",
   };
   function ageRow(r: Rec, k: Read) {
-    if (!Number.isFinite(r.age)) return row("Age", "N/A", "", "No Gaia DR4 age. FLAME dates stars brighter than G 19 from the main sequence to the top of the red giant branch. Stars below half the Sun's mass change too slowly for this method.");
+    if (!Number.isFinite(r.age)) return row("Age", "N/A", "", "No Gaia DR4 age. FLAME dates stars brighter than G 19 from the main sequence to the top of the red giant branch. Stars below half the mass of the Sun change too slowly for this method.");
     const band: [number, number] | undefined = Number.isFinite(r.age_lo) && Number.isFinite(r.age_hi) ? [r.age_lo, r.age_hi] : undefined;
-    const how = `Gaia DR4’s FLAME fits BaSTI models to the star’s temperature, luminosity and metallicity.${band ? ` There is a two-in-three chance the age falls within the band of ${gyr(band[0])} to ${gyr(band[1])} billion years.` : ""}`;
+    const how = `FLAME in Gaia DR4 fits BaSTI models to the temperature, luminosity and metallicity of the star.${band ? ` There is a two-in-three chance the age falls within the band of ${gyr(band[0])} to ${gyr(band[1])} billion years.` : ""}`;
     return row("Age", `${gyr(r.age)} billion years${band ? ` <i>${gyr(band[0])} to ${gyr(band[1])}</i>` : ""}`, ageStrip(r.age, band, k.col, how), how);
   }
   function mhRow(r: Rec, k: Read) {
     if (!Number.isFinite(r.mh)) return row("Metallicity", "N/A", "", "No usable Gaia DR4 metallicity for this star. Hot stars show too little spectral detail for this estimate.");
-    const how = `Share of elements heavier than helium relative to the Sun, [M/H] ${dex(r.mh)} dex, ${xSun(10 ** r.mh)} times the Sun's share. ${MH_FROM[r.mh_from] ?? "Gaia DR4"}. The main DR4 table gives no uncertainty for this value.`;
+    const how = `Share of elements heavier than helium relative to the Sun, [M/H] ${dex(r.mh)} dex, ${xSun(10 ** r.mh)} times the share in the Sun. ${MH_FROM[r.mh_from] ?? "Gaia DR4"}. The main DR4 table gives no uncertainty for this value.`;
     return row("Metallicity", `${dex(r.mh)} dex <i>${xSun(10 ** r.mh)} × Sun</i>`, mhStrip(r.mh, k.col, how), how);
   }
   function plxChart(r: Rec, k: Read) {
@@ -291,12 +291,12 @@ export function createSheet(ctx: SheetCtx) {
       const pts: string[] = []; for (let i = 0; i <= 24; i++) { const bb = -Math.PI / 2 + (i / 24) * Math.PI; const [a, c] = ham(m, bb); pts.push(`${cx + a * rx},${cy - c * ry}`); }
       return `<polyline points="${pts.join(" ")}" fill="none" stroke="rgba(255,255,255,0.1)"/>`;
     }).join("");
-    return `<svg class="viz" viewBox="0 0 ${W} ${H + 14}"${tip(`Galactic longitude ${num((k.l * 180 / Math.PI + 360) % 360, 1)}°, latitude ${num(k.b * 180 / Math.PI, 1)}°. The line marks the Milky Way's plane. The chart is centred on the galaxy.`)}>
+    return `<svg class="viz" viewBox="0 0 ${W} ${H + 14}"${tip(`Galactic longitude ${num((k.l * 180 / Math.PI + 360) % 360, 1)}°, latitude ${num(k.b * 180 / Math.PI, 1)}°. The line marks the plane of the Milky Way. The chart is centred on the galaxy.`)}>
       <ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="rgba(255,255,255,0.025)" stroke="rgba(255,255,255,0.2)"/>${grid}
       <line x1="${cx - rx}" y1="${cy}" x2="${cx + rx}" y2="${cy}" stroke="rgba(255,255,255,0.3)" stroke-dasharray="2 3"/>
       <circle cx="${cx}" cy="${cy}" r="1.8" fill="#8c8c8c"/>
       <circle cx="${cx + hx * rx}" cy="${cy - hy * ry}" r="4.5" fill="${k.col}" stroke="#fff" stroke-width="1"/>
-      <text x="4" y="${H + 12}" fill="#8c8c8c" font-size="10">the Milky Way's plane</text>
+      <text x="4" y="${H + 12}" fill="#8c8c8c" font-size="10">the plane of the Milky Way</text>
       <text x="${cx}" y="${H + 12}" fill="#8c8c8c" font-size="10" text-anchor="middle">centre</text>
       <text x="${W - 4}" y="${H + 12}" fill="#8c8c8c" font-size="10" text-anchor="end">l ${num((k.l * 180 / Math.PI + 360) % 360, 0)}°, b ${num(k.b * 180 / Math.PI, 0)}°</text></svg>`;
   }
@@ -397,7 +397,7 @@ export function createSheet(ctx: SheetCtx) {
       ? `<circle cx="${xStar}" cy="${D / 2 + 2}" r="${D / 4}" fill="none" stroke="rgba(255,255,255,0.25)" stroke-dasharray="3 4"/>
          <text x="${xStar}" y="${D / 2 + 6}" fill="#8c8c8c" font-size="11" text-anchor="middle">size N/A</text>`
       : `<circle cx="${xStar}" cy="${D / 2 + 2}" r="${ds / 2}" fill="${k.col}"/>`;
-    const svg = `<svg class="viz" viewBox="0 0 ${W} ${D + 26}"${tip(R === null ? `${k.size.why}.` : `To scale: ${xSun(R)} times the Sun's radius.${k.size.pub ? ` ${k.size.pub.note}.` : ""}`)}>
+    const svg = `<svg class="viz" viewBox="0 0 ${W} ${D + 26}"${tip(R === null ? `${k.size.why}.` : `To scale: ${xSun(R)} times the radius of the Sun.${k.size.pub ? ` ${k.size.pub.note}.` : ""}`)}>
       <circle cx="${xSunDisc}" cy="${D / 2 + 2}" r="${dsun / 2}" fill="${sunCol}"/>${star}
       <text x="${xSunDisc}" y="${D + 20}" fill="#8c8c8c" font-size="11" text-anchor="middle">Sun</text>
       <text x="${xStar}" y="${D + 20}" fill="#d0d0d0" font-size="11" text-anchor="middle">${esc(k.f.title)}</text></svg>`;
@@ -506,9 +506,9 @@ export function createSheet(ctx: SheetCtx) {
       ["Turn, at 16° latitude", num(SUN.ROT_16, 2), "", "days"],
       ["Sunspot cycle", `about ${SUN.CYCLE_YR}`, "", "years"],
       ["Distance from Earth, 1 AU", (SUN.AU_M / 1000).toLocaleString("en", { maximumFractionDigits: 1 }), "", "km"],
-      ["To the galaxy's centre", ctx.R0.toLocaleString("en"), String(SUN.R0_ERR), "pc"],
+      ["To the galactic centre", ctx.R0.toLocaleString("en"), String(SUN.R0_ERR), "pc"],
       ["Height above the plane", num(zSun, 1), num(SUN.Z_ERR, 1), "pc"],
-      ["Sagittarius A* in our sky", num(SUN.MU_SGR, 3), num(SUN.MU_ERR, 3), "mas/yr"],
+      ["Sagittarius A* in the sky", num(SUN.MU_SGR, 3), num(SUN.MU_ERR, 3), "mas/yr"],
       ["Motion relative to nearby stars", `${U}, ${V}, ${Wz}`, "", "km/s, U V W"],
     ];
     const src: [string, string][] = [
@@ -536,22 +536,22 @@ export function createSheet(ctx: SheetCtx) {
       <section class="sh-sun">${twoStates(disc, pictureOf({ sun: true })!)}</section>
       ${row("Distance from Earth", `1 AU <i>${num(mins, 1)} light-minutes</i>`,
         strip({ lo: 0.98, hi: 1.02, value: earth.now, band: [earth.near, earth.far], refs: [{ v: 1, label: "1 AU" }], ends: ["0.98 AU", "1.02 AU"],
-          tipText: `The mark is Earth today, ${num(earth.now, 3)} AU from the Sun. The band shows the yearly range, ${num(earth.near, 3)} AU in early January, ${num(earth.far, 3)} AU in early July. The map uses JPL's orbital elements for Earth and the other planets.` }),
+          tipText: `The mark is Earth today, ${num(earth.now, 3)} AU from the Sun. The band shows the yearly range, ${num(earth.near, 3)} AU in early January, ${num(earth.far, 3)} AU in early July. The map uses JPL orbital elements for Earth and the other planets.` }),
         `The astronomical unit, 149,597,870,700 m exactly (IAU 2012 Resolution B2). Light crosses it in ${Math.round(SUN.AU_M / SUN.C)} seconds.`)}
       ${row("Size", `${SUN.R_KM.toLocaleString("en")} km <i>${Math.round(SUN.R_KM / SUN.RE_KM)} × Earth</i>`,
         strip({ lo: 0.01, hi: 1000, log: true, value: 1, dot: sunCol, ends: ["1/100", "1,000 × Sun"],
-          tipText: `White dwarfs have about a hundredth of the Sun's radius. The largest red supergiants have over a thousand times its radius.` }),
-        `Radius, the nominal value of IAU 2015 Resolution B3. Earth's equator is 6,378.1 km from its centre (the same resolution).`)}
+          tipText: `White dwarfs have about a hundredth of the radius of the Sun. The largest red supergiants have over a thousand times that radius.` }),
+        `Radius, the nominal value of IAU 2015 Resolution B3. The equator of Earth is 6,378.1 km from the centre (the same resolution).`)}
       ${row("Temperature", `${Kfmt(T_SUN)} <i>${SUN.TYPE}</i>`, tempStrip(sunCol),
-        `At the surface: the nominal effective temperature of IAU 2015 Resolution B3. Spectral type G2 V, a main-sequence star, burning hydrogen in its core (NASA Sun Fact Sheet).`)}
+        `At the surface: the nominal effective temperature of IAU 2015 Resolution B3. Spectral type G2 V, a main-sequence star, burning hydrogen in the core (NASA Sun Fact Sheet).`)}
       ${row("Brightness seen from Earth", `V ${num(SUN.V, 2)}`,
         strip({ lo: -28, hi: 7, flip: true, value: SUN.V, shade: [-28, 6.5], dot: sunCol,
           refs: [{ v: 6.5, label: "eye limit" }, { v: -1.44, label: "Sirius" }, { v: -12.74, label: "full Moon" }], ends: ["V 7, fainter", "brighter, V −28"],
           tipText: `Sirius, the brightest star at night, is V −1.44 (Hipparcos). The full Moon is V −12.74 (NASA Moon Fact Sheet).` }),
-        `V magnitude seen from Earth, NASA Sun Fact Sheet. At 10 pc the Sun would be V ${num(SUN.MV, 2)}. The map uses this as its reference brightness.`)}
+        `V magnitude seen from Earth, NASA Sun Fact Sheet. At 10 pc the Sun would be V ${num(SUN.MV, 2)}. The map uses this as the reference brightness.`)}
       ${row("Luminosity", `${ten(SUN.L_W)} W`,
         strip({ lo: 1e-4, hi: 1e6, log: true, value: 1, dot: sunCol, ends: ["1/10,000", "1,000,000 × Sun"],
-          tipText: `Red dwarfs emit a ten-thousandth of the Sun's light. The brightest stars emit a million times as much.` }),
+          tipText: `Red dwarfs emit a ten-thousandth of the light of the Sun. The brightest stars emit a million times as much.` }),
         `In all wavelengths, the nominal luminosity of IAU 2015 Resolution B3: absolute bolometric magnitude ${num(SUN.MBOL, 2)} (IAU 2015 Resolution B2). At Earth that is ${SUN.S.toLocaleString("en")} W on each square metre facing the Sun (IAU 2015 B3; measured 1,360.8 ± 0.5 by Kopp and Lean 2011).`)}
       ${row("Mass", `${ten(M)} kg <i>${(Math.round(SUN.GM / SUN.GME / 1000) * 1000).toLocaleString("en")} × Earth</i>`,
         strip({ lo: 0.08, hi: 100, log: true, value: 1, dot: sunCol, ends: ["0.08", "100 × Sun"],
@@ -559,28 +559,28 @@ export function createSheet(ctx: SheetCtx) {
         `GM, the nominal mass parameter of IAU 2015 Resolution B3, ${ten(SUN.GM)} m³/s², divided by G (CODATA 2018).`)}
       ${row("Age", `${num(SUN.AGE_MYR / 1000, 2)} billion years`,
         ageStrip(SUN.AGE_MYR / 1000, undefined, sunCol, `The universe is 13.8 billion years old (Planck Collaboration 2020).`, false),
-        `The oldest solids in meteorites, the first to form round the young Sun, dated by their lead: 4,567.30 ± 0.16 million years (Connelly et al. 2012). The only star whose age is known from rock.`)}
+        `The oldest solids in meteorites, the first to form round the young Sun, dated by the lead in them: 4,567.30 ± 0.16 million years (Connelly et al. 2012). The only star whose age is known from rock.`)}
       ${row("Rotation period", `${num(SUN.ROT_16, 1)} days <i>at 16° latitude</i>`,
         strip({ lo: 22, hi: 36, value: SUN.ROT_16, band: [rot(0), rot(90)], refs: [{ v: rot(0), label: "equator" }, { v: rot(90), label: "poles" }], ends: ["22 days", "36 days"],
-          tipText: `The Sun is not solid: its equator turns once in ${num(rot(0), 1)} days, its poles in ${num(rot(90), 1)}. The mark is the period at 16°, where sunspots are most often seen.` }),
+          tipText: `The Sun is not solid: the equator turns once in ${num(rot(0), 1)} days, the poles in ${num(rot(90), 1)}. The mark is the period at 16°, where sunspots are most often seen.` }),
         `Against the stars, from (14.37 − 2.33 sin² latitude − 1.56 sin⁴ latitude) degrees a day (NASA Sun Fact Sheet).`)}
       ${row("Composition", `${Math.round(SUN.X * 100)}% hydrogen, ${Math.round(SUN.Y * 100)}% helium`,
         mixChart([["hydrogen", SUN.X], ["helium", SUN.Y], ["heavier", SUN.Z]],
           `By mass, at the surface today: hydrogen ${SUN.X}, helium ${SUN.Y}, everything heavier ${SUN.Z} (Asplund, Amarsi and Grevesse 2021).`),
-        `The Sun is the reference for metallicity. Its [Fe/H] is 0 by definition.`)}
-      ${row("Metallicity", `0 dex <i>the reference</i>`, mhStrip(0, sunCol, `Every star's metallicity on its sheet is measured against the Sun's: [M/H] 0 is the Sun's share of elements heavier than helium, ${num(SUN.Z * 100, 2)}% of its mass.`, false),
+        `The Sun is the reference for metallicity. [Fe/H] for the Sun is 0 by definition.`)}
+      ${row("Metallicity", `0 dex <i>the reference</i>`, mhStrip(0, sunCol, `The metallicity on every star sheet is measured against the Sun: [M/H] 0 is the share of elements heavier than helium in the Sun, ${num(SUN.Z * 100, 2)}% of the mass.`, false),
         `The Sun defines 0 on the [M/H] scale.`)}
       ${row("Sunspot cycle", `about ${SUN.CYCLE_YR} years`, "",
         `Sunspots and flares come and go over about ${SUN.CYCLE_YR} years (Hathaway 2015).`)}
       ${row("In the galaxy", `${lyOf(fromCentre)} ly from the centre`, galaxyChart({ x: 0, y: 0 }, sunCol, fromCentre, true),
         `${ctx.R0.toLocaleString("en")} ± ${SUN.R0_ERR} pc to Sagittarius A*, from the stars that orbit it (GRAVITY Collaboration 2018).`)}
-      ${row("Above the galaxy's plane", `${Math.round(lyz)} ly <i>${num(zSun, 1)} pc</i>`,
+      ${row("Above the galactic plane", `${Math.round(lyz)} ly <i>${num(zSun, 1)} pc</i>`,
         strip({ lo: -3000, hi: 3000, value: lyz, band: [-SUN.THIN_PC * 3.2615637771674333, SUN.THIN_PC * 3.2615637771674333], dot: sunCol,
           refs: [{ v: 0, label: "the plane" }], ends: ["3,000 ly below", "3,000 ly above"],
-          tipText: `The band is the thin disc, where most of the disc's stars are: their number falls by e every ${Math.round(SUN.THIN_PC * 3.2615637771674333 / 10) * 10} light-years (${SUN.THIN_PC} pc) from the plane (Bland-Hawthorn and Gerhard 2016).` }),
-        `${num(zSun, 1)} ± ${num(SUN.Z_ERR, 1)} pc north of the plane, from the stars' density either side of it in Gaia DR2 (Bennett and Bovy 2019).`)}
+          tipText: `The band is the thin disc, where most stars of the disc are: the number falls by e every ${Math.round(SUN.THIN_PC * 3.2615637771674333 / 10) * 10} light-years (${SUN.THIN_PC} pc) from the plane (Bland-Hawthorn and Gerhard 2016).` }),
+        `${num(zSun, 1)} ± ${num(SUN.Z_ERR, 1)} pc north of the plane, from the density of stars either side of it in Gaia DR2 (Bennett and Bovy 2019).`)}
       ${row("Galactic orbit", `${Math.round(v)} km/s <i>once in ${Math.round(orbitMyr / 10) * 10} million years</i>`, "",
-        `The Sun’s motion makes Sagittarius A* appear to move by ${SUN.MU_SGR} ± ${SUN.MU_ERR} mas a year (Reid and Brunthaler 2020). Multiplying that angular rate by the distance gives the speed. Of that, ${V} km/s is the Sun's extra speed relative to its neighbours. It also moves ${U} km/s toward the centre and ${Wz} km/s north, out of the plane (Schönrich, Binney and Dehnen 2010).`)}
+        `The motion of the Sun makes Sagittarius A* appear to move by ${SUN.MU_SGR} ± ${SUN.MU_ERR} mas a year (Reid and Brunthaler 2020). Multiplying that angular rate by the distance gives the speed. Of that, ${V} km/s is the extra speed of the Sun relative to the neighbouring stars. It also moves ${U} km/s toward the centre and ${Wz} km/s north, out of the plane (Schönrich, Binney and Dehnen 2010).`)}
       <h3>Published values</h3><table class="sh-pub">${pub.map(([l, val, e, u]) => `<tr><td>${l}</td><td class="n">${val}</td><td class="n e">${e ? "± " + e : ""}</td><td class="u">${u}</td></tr>`).join("")}</table>
       <h3>Source</h3><table class="sh-src">${src.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join("")}</table>
       <div class="sh-links">${links.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(t)} ↗</a>`).join("")}</div>`;
@@ -602,9 +602,9 @@ export function createSheet(ctx: SheetCtx) {
     return `${head(col, title, `<div class="sh-sub">${o.sub}</div>`)}
       ${row("Distance", `${lyOf(r.dist)} ly <i>${sig(r.dist, 4)} pc</i>`, r.range ? `<div${tip(o.distTip)}>${rangeSvg(r.range, lyOf, W, "viz")}</div>` : "", o.distTip)}
       ${Number.isFinite(M) ? row("Brightness from the Sun", `V ${num(V, 2)} <i>${eye}</i>`, strip({ lo: -2, hi: 21, flip: true, value: V, shade: [-2, 6.5], dot: col,
-        refs: [{ v: 6.5, label: "eye limit" }], ends: ["V 21, fainter", "brighter, V −2"], tipText: "Its brightness in V as seen from the Sun, not corrected for dust." }))
+        refs: [{ v: 6.5, label: "eye limit" }], ends: ["V 21, fainter", "brighter, V −2"], tipText: "Brightness in V as seen from the Sun, not corrected for dust." }))
       + row("Visible light output", `${xSun(L)} × Sun`, strip({ lo: 1e-4, hi: 1e6, log: true, value: L, dot: col, refs: [{ v: 1, label: "Sun", colour: sunCol }],
-        ends: ["1/10,000", "1,000,000 × Sun"], tipText: `From its absolute magnitude in V, ${num(M, 2)}, against the Sun's 4.83.` })) : ""}
+        ends: ["1/10,000", "1,000,000 × Sun"], tipText: `From the absolute magnitude in V, ${num(M, 2)}, against 4.83 for the Sun.` })) : ""}
       ${age ? ageRow(r, k) : ""}
       ${mh ? mhRow(r, k) : ""}
       ${row("In the sky", `l ${num((l * 180 / Math.PI + 360) % 360, 1)}°, b ${num(b * 180 / Math.PI, 1)}°`, skyChart(k))}

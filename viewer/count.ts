@@ -4,9 +4,9 @@
 // owner's pick of three (2026-12-23)
 import { NOTES_STORE, type Atlas } from "./tiles";
 
-const TIP = "Stars centred on screen out of all stars drawn at this distance error setting. The count includes faint stars that form the Milky Way's glow.";
+const TIP = "Stars centred on screen out of all stars drawn at this distance error setting. The count includes faint stars that form the glow of the Milky Way.";
 /** The tip with the tiles (?stars=tiles): in all is every star of the layers shown, loaded or not. */
-export const TILES_TIP = "Stars centred on screen out of all stars in the active layers. The count includes faint stars that form the Milky Way's glow.";
+export const TILES_TIP = "Stars centred on screen out of all stars in the active layers. The count includes faint stars that form the glow of the Milky Way.";
 // as the menu writes star counts: millions with two decimals, smaller counts in full; from a billion on (the full
 // tiles, 1.1 billion), billions with up to two decimals, not "1095.21 million"
 const said = (n: number) => n >= 1e9 ? `${String(+(n / 1e9).toFixed(2))} billion` : n >= 1e6 ? `${(n / 1e6).toFixed(2)} million` : n.toLocaleString("en-US");
