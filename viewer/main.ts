@@ -3169,11 +3169,11 @@ async function main() {
       { name: "M4", kind: "glob", line: "One of the nearest globular clusters, about 6,000 light-years away, just beside Antares in the sky" },
     ]],
     ["Nearby galaxies", [
-      { name: "Sagittarius Dwarf", kind: "gal", line: "The Milky Way is tearing this galaxy apart, 86,000 light-years away. The globular cluster M54 sits at its heart" },
+      { name: "Sagittarius Dwarf", kind: "gal", line: "The Milky Way is tearing this galaxy apart, 86,000 light-years away. The globular cluster M54 sits at the heart" },
       { name: "Large Magellanic Cloud", kind: "gal", line: "The largest galaxy orbiting the Milky Way, 160,000 light-years away" },
-      { name: "Small Magellanic Cloud", kind: "gal", line: "The Large Cloud's smaller partner, 200,000 light-years away. Their pull on each other has stretched it along our line of sight" },
-      { name: "Fornax Dwarf", kind: "gal", line: "A dwarf galaxy 480,000 light-years away with six globular clusters of its own" },
-      { name: "Leo I", kind: "gal", line: "One of the Milky Way's farthest companions, 830,000 light-years away, just north of Regulus in the sky" },
+      { name: "Small Magellanic Cloud", kind: "gal", line: "The smaller partner of the Large Cloud, 200,000 light-years away. The pull between the two has stretched it along the line of sight" },
+      { name: "Fornax Dwarf", kind: "gal", line: "A dwarf galaxy 480,000 light-years away with six globular clusters" },
+      { name: "Leo I", kind: "gal", line: "One of the farthest companions of the Milky Way, 830,000 light-years away, just north of Regulus in the sky" },
       { name: "Andromeda Galaxy", kind: "gal", line: "The nearest large spiral, 2.6 million light-years away, with more than 30 dwarf galaxies around it" },
     ]],
   ];

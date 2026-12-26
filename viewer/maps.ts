@@ -66,7 +66,7 @@ const VALUES: Record<ValKey, { name: string; tip: string; unit: string; ticks: n
 const LY = 3.26156, ZSUN = 20.8;
 const HEIGHT = {
   name: "Height above the plane",
-  tip: "How far each star is above or below the Milky Way's plane, which runs about 70 light-years below the Sun. Young stars keep close to the plane, old ones range farther, and the halo's stars are far from it either way.",
+  tip: "How far each star is above or below the plane of the Milky Way, which runs about 70 light-years below the Sun. Young stars keep close to the plane, old ones range farther, and stars of the halo are far from it either way.",
   unit: "ly", h0: 100, hmax: 100000, ticks: [-10000, -1000, 0, 1000, 10000], sun: ZSUN * LY,
   stops: [[0.251, "#2fd0ff"], [0.5, "#f4eef4"], [0.5, "#f4eef4"], [0.749, "#ff3ad8"]] as [number, string][],   // 3,000 light-years below, the plane, 3,000 above
 };
