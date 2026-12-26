@@ -30,11 +30,20 @@
 // look's own table, so a look's colours apply. Where the stars are coloured by the distance error the map's light is
 // drawn neutral, as bright as it is. Where a map colours them (maps.ts), each bin by the map's table instead: the colour
 // of its stars on the map and how much of their light is singled out, or the look's colour times a weight; for height,
-// the table is read at the cell's place on the height scale.
+// the table is read at the cell's place on the height scale. For Star type, Metallicity and Age, a cell whose stars
+// have come (pipeline/map_cells.py, tiles.ts glowCells) takes its colour from them instead: the mix of types, or the
+// mean place on the scale, by count of stars, so the glow shows the faint many and not only the bright few.
 import type { Pool } from "./tiles";
-import { HEIGHT_PLACE } from "./maps";
-/** A map's colours for the light maps (maps.ts): 256 entries, rgb added, w times the look's colour. */
-export type MapGlow = { table: GPUBuffer; height: boolean };
+import { GLOW_ENTRIES, HEIGHT_PLACE } from "./maps";
+/** A map's colours for the light maps (maps.ts), GLOW_ENTRIES vec4f:
+ *    0-255  by bin (its middle, (k * 256 + 128) / bins): rgb added, w times the look's colour; for height, by place
+ *  256-511  by a cell's mean place on the scale: rgb its colour, luminance 1; w the share of its stars singled out
+ *  512-519  by bin: x the share of its light inside the box
+ *  520-523  by type: rgb its colour, luminance 1; w its weight (lifted when singled out, dimmed when not)
+ *      524  x lift, y the rest's weight, z the weight of stars without a value, w which value: 0 metallicity, 1 age
+ *  cells: by the cells' stars (a value map, or Star type), else by bin; height: by the cell's place.
+ *  For Star type the light maps carry the types' light, not a colour: main sequence, subgiants, giants as r, g, b. */
+export type MapGlow = { table: GPUBuffer; height: boolean; cells: "value" | "type" | null };
 
 const LEVELS = 8;                        // the most buffers below the full-size one
 const COARSEST = Math.tan(10 * Math.PI / 180);   // the coarsest buffer's pixel: about 10 degrees at the middle of the view
@@ -133,7 +142,7 @@ struct Chunk { start: u32, count: u32, side: f32, grid: u32, lo: vec4f, q: vec4u
 // the frame's largest change of a cell's light on its pixels (of 255, as the tone step shows it), the light of the
 // cells the camera is in and of all the cells drawn, the cell of that change, the cells with light
 @group(0) @binding(8) var<storage, read_write> stat: array<atomic<u32>, 8>;
-@group(0) @binding(10) var<uniform> mapGlow: array<vec4f, 256>;   // a uniform: the pass has all the storage buffers it may
+@group(0) @binding(10) var<uniform> mapGlow: array<vec4f, ${GLOW_ENTRIES}>;   // a uniform: the pass has all the storage buffers it may
 ${HEIGHT_PLACE}
 var<workgroup> part: array<f32, 256>;
 var<workgroup> lit: atomic<u32>;
@@ -247,7 +256,39 @@ fn main(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) li: u
   }
   if (li >= c.count || total <= 0.0 || inside) { return; }
   var rgb = vec3f(1.0);
-  if (P.neutral == 0u || P.neutral == 2u) {
+  // the cell's stars by count (map_cells.py): q0 the types' shares, of 255; q1 metallicity's and age's mean place and
+  // share with a value, a half each. Zero while they have not come: then the cell's parent's, which holds the same
+  // place and has come first (the maps' files are asked for parent first), up to three levels; else by bin, below
+  let vsh = 16u * u32(mapGlow[524].w);
+  var q0 = cell.q0; var q1 = cell.q1;
+  if (P.neutral >= 4u) {
+    var up = cell.up;
+    for (var j = 0u; j < 3u && up != 0xffffffffu && select(((q1 >> vsh) & 0xffffu) == 0u, q0 == 0u, P.neutral == 5u); j++) {
+      let pc = cells[up]; q0 = pc.q0; q1 = pc.q1; up = pc.up;
+    }
+  }
+  if ((P.neutral == 5u && q0 != 0u) || (P.neutral == 4u && ((q1 >> vsh) & 0xffffu) != 0u)) {
+    var inBox = 0.0;
+    for (var k = 0u; k < P.bins; k++) { inBox += R[k] * mapGlow[512u + k].x; }
+    inBox /= total;
+    let gs = mapGlow[524];
+    if (P.neutral == 4u) {
+      let e = mapGlow[256u + ((q1 >> vsh) & 255u)];
+      let has = f32((q1 >> (vsh + 8u)) & 255u) / 255.0;
+      let on = e.w * inBox;
+      rgb = e.rgb * (has * on * gs.x) + vec3f(has * (1.0 - on) * gs.y + (1.0 - has) * gs.z);
+    } else {
+      // not a colour but the light of each type, main sequence (with the few white dwarfs), subgiants, giants: the
+      // tone step colours it as it does the stars, by the type with the largest share around, so a region of dwarfs
+      // and giants does not come out grey (maps.ts TONE_TYPES)
+      var w = vec4f(0.0);
+      for (var k = 0u; k < 4u; k++) {
+        let ty = mapGlow[520u + k];
+        w[k] = f32((q0 >> (8u * k)) & 255u) / 255.0 * (inBox * ty.w + (1.0 - inBox) * gs.y);
+      }
+      rgb = vec3f(w.x + w.w, w.y, w.z);
+    }
+  } else if (P.neutral == 0u || (P.neutral >= 2u && P.neutral != 3u)) {
     rgb = vec3f(0.0);
     let B = P.bins;
     for (var k = 0u; k < B; k++) {
@@ -372,7 +413,7 @@ export function createLightMap(device: GPUDevice, common: string, pool: Pool, co
     cellsBG: GPUBindGroup; collapseBG: GPUBindGroup[]; finishBG: GPUBindGroup; table: GPUBuffer };
   const own = new Map<GPUBuffer, Own>();   // by the frame uniform it is drawn with
   const entries = (b: Record<number, GPUBuffer>) => Object.entries(b).map(([k, buffer]) => ({ binding: Number(k), resource: { buffer } }));
-  const noGlow = device.createBuffer({ label: "lightmap", size: 256 * 16, usage: GPUBufferUsage.UNIFORM });
+  const noGlow = device.createBuffer({ label: "lightmap", size: GLOW_ENTRIES * 16, usage: GPUBufferUsage.UNIFORM });
   function setUp(t: Target, table: GPUBuffer): Own {
     let o = own.get(t.frame);
     const c = pool.cells;
@@ -440,7 +481,7 @@ export function createLightMap(device: GPUDevice, common: string, pool: Pool, co
       const u = new ArrayBuffer(96 + (LEVELS + 1) * 16), uu = new Uint32Array(u), uf = new Float32Array(u);
       // the frame's own picture measures the maps' pop and the camera's cell; the black holes' do not
       const measure = !whole, read = measure ? reads.find((x) => !x.busy) : undefined;
-      uu[0] = K; uu[1] = glow ? (glow.height ? 3 : 2) : neutral ? 1 : 0; uf[2] = t.fpx; uu[3] = pool.trees[0].index.bins; uu[4] = n;
+      uu[0] = K; uu[1] = glow ? (glow.height ? 3 : glow.cells === "value" ? 4 : glow.cells === "type" ? 5 : 2) : neutral ? 1 : 0; uf[2] = t.fpx; uu[3] = pool.trees[0].index.bins; uu[4] = n;
       uu[5] = measure ? 1 : 0; uu[6] = measure ? ++frameNo : 0;
       if (kept) { uf.set([...kept.r, kept.tanX, ...kept.u, kept.tanY, ...kept.f, 0, kept.foot, kept.all, 0, 0], 8); }
       if (measure) enc.clearBuffer(stat);

@@ -674,7 +674,7 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
   const mw = new Float32Array(nT), mwWas = new Float32Array(nT);   // a map's weight
   const dW = new Float32Array(nP), dK = new Uint8Array(nP), dM = new Float32Array(nT);   // the weights D and Dk hold
   const dAt = new Uint32Array(nP);         // the frame a page's weight in D last changed: its slot is not reused then
-  const CELL = 48;                         // pos, number; the light's 8 half floats; up, tile; 0, 0
+  const CELL = 48;                         // pos, number; the light's 8 half floats; up, tile; its stars (glowCells)
   // a cell's D and Dk by bin, as shares of the bin's light (2^22 its whole, lightmap.ts), then its light as last
   // shown and the frame it was (the maps' pop)
   const ACC = 80;
@@ -762,7 +762,37 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
     if (tParent[t] >= 0 && maps[tParent[t]]) { placeUp(t); kidMaps[tParent[t]]++; }
     else device.queue.writeBuffer(cb.cells, base * CELL, rec);
     for (const c of tKids[t]) if (maps[c]) { placeUp(c); kidMaps[t]++; }
+    for (const ext of glowOn) askGlow(t, ext);
     return true;
+  }
+  // ---- what the stars in each cell are (pipeline/map_cells.py, the maps' glow), once a map colours the glow: .gt the
+  // types' shares, 4 bytes a cell, into the cell's word 10; .gm and .ga, metallicity's and age's mean and share, 2
+  // bytes a cell, into the low and high half of word 11. A map that comes later brings its own; one without (an older
+  // build) keeps zeros, and lightmap.ts colours it by its bins ----
+  const GLOW: Record<string, { size: number; word: number; shift: number; mask: number }> = {
+    ".gt": { size: 4, word: 10, shift: 0, mask: 0 }, ".gm": { size: 2, word: 11, shift: 0, mask: 0xffff0000 }, ".ga": { size: 2, word: 11, shift: 16, mask: 0xffff },
+  };
+  const glowOn = new Set<string>(), glowAsked: Record<string, Uint8Array> = {}, glowWait: [number, string][] = [];
+  let glowBusy = 0;
+  function askGlow(t: number, ext: string) {
+    const asked = glowAsked[ext] ??= new Uint8Array(nT);
+    if (asked[t] || !maps[t] || !tMapCells[t]) return;
+    asked[t] = 1; glowWait.push([t, ext]); pumpGlow();
+  }
+  function pumpGlow() {
+    while (glowBusy < AT_ONCE && glowWait.length) {
+      const [t, ext] = glowWait.shift()!, M = maps[t], g = GLOW[ext];
+      if (!M) { glowAsked[ext][t] = 0; continue; }
+      glowBusy++;
+      void stream(tPath[t] + ext, 0, M.n * g.size - 1, true).then((b) => {
+        if (maps[t] !== M) return;   // the map left, or came again, meanwhile
+        const ru = new Uint32Array(M.rec);
+        if (g.size === 4) { const v = new Uint32Array(b.buffer, b.byteOffset, M.n); for (let i = 0; i < M.n; i++) ru[i * (CELL / 4) + g.word] = v[i]; }
+        else { const v = new Uint16Array(b.buffer, b.byteOffset, M.n); for (let i = 0; i < M.n; i++) { const o = i * (CELL / 4) + g.word; ru[o] = ((ru[o] & g.mask) | (v[i] << g.shift)) >>> 0; } }
+        device.queue.writeBuffer(cb.cells, M.base * CELL, M.rec);
+        stats.typeBytes += b.length; changes++;
+      }).catch((e) => { console.warn(`tile ${tPath[t]}: no glow (${e.message ?? e})`); }).finally(() => { glowBusy--; pumpGlow(); });
+    }
   }
   // ---- the maps' budget (mapBudget): past it, maps leave, as pages do, the least wanted first. A map may leave once
   // none of its tile's pages is here or baked and no child's map is here: its light goes back to its parent's cells over
@@ -810,6 +840,7 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
     const M = maps[t]!;
     cellRuns.free(M.base, M.n); chunkRuns.free(chunk0[t], Math.ceil(M.n / CHUNK));
     maps[t] = null; leaving[t] = 0; goneAt[t] = 0; mw[t] = mwWas[t] = dM[t] = 0;
+    for (const a of Object.values(glowAsked)) a[t] = 0;
     if (tParent[t] >= 0) kidMaps[tParent[t]]--;
     mapsLeft++; changes++;   // out of mapped once this frame's leaving is done (mapsLeave)
   }
@@ -1802,6 +1833,13 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
         await Promise.all(Array.from({ length: AT_ONCE }, async () => { while (next < runs.length) await one(runs[next++]); }));
       } catch (e) { typesOn = false; typeBufs.forEach((x) => x.destroy()); typeBufs = []; throw e; }
       slabs.forEach((s, k) => { s.types = typeBufs[k]; });   // slot 0, the Sun: 0, main sequence without dust, as in the file
+    },
+    /** The maps' glow by the stars in each cell (askGlow): .gt, .gm or .ga, for every map here and every one that
+     *  comes from now on. */
+    glowCells(ext: ".gt" | ".gm" | ".ga") {
+      if (glowOn.has(ext)) return;
+      glowOn.add(ext);
+      for (const t of mapped) askGlow(t, ext);
     },
     /** A value map's side file (#99, pipeline/value_maps.py), as loadTypes does the star types: ext is .m or .a. */
     async loadSide(ext: string, progress: (share: number) => void) {

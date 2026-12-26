@@ -8,6 +8,7 @@ In the image the paths come from the environment, see deploy/Dockerfile.
   ATLAS_TILES    #100: the tiles (pipeline/build_tiles.py), by default <data>/tiles; optional
   ATLAS_VALUES   #99: today's value maps (pipeline/value_maps.py today), by default <data>/maps-1.4/today; optional
   ATLAS_TILE_MAPS  #99: a tile build's value maps when they are not beside its tiles, by default <data>/maps-1.4/<tiles' name>
+  ATLAS_TILE_GLOW  the maps' glow (pipeline/map_cells.py) when it is not beside the value maps, by default ATLAS_TILE_MAPS
   ATLAS_STRUCTURES   the structures file, where the data folder has none: a depth of the thinned sample (#99)
                 draws today's, ATLAS_STRUCTURES=../data/structures/look_structures.json
   ATLAS_WWW      the built viewer (vite build output)
@@ -67,9 +68,11 @@ TILES = pathlib.Path(os.environ.get("ATLAS_TILES") or DATA / "tiles").resolve()
 os.environ.setdefault("ATLAS_TILES", str(TILES))  # before cards reads it
 # a build's files are named by their content (its folder is a hash of them): cached for good. tiles.json, which names the
 # current build, is revalidated. The row maps beside them are the server's own and are not served
-TILE_FILE = re.compile(r"/tiles/(stars-[0-9a-f]{16}/(?:[a-z]/(?:index\.bin|r[0-7]*\.(?:bin|t|c|m|a|p))|rows\.json|maps\.json))")   # a tree's folder: v, e; .c the short cards, .m .a .p the value maps' (#99)
+TILE_FILE = re.compile(r"/tiles/(stars-[0-9a-f]{16}/(?:[a-z]/(?:index\.bin|r[0-7]*\.(?:bin|t|c|m|a|p|gt|gm|ga))|rows\.json|maps\.json))")   # a tree's folder: v, e; .c the short cards, .m .a .p the value maps' (#99), .gt .gm .ga their glow
 VALUES = pathlib.Path(os.environ.get("ATLAS_VALUES") or DATA / "maps-1.4" / "today").resolve()
 TILE_MAPS = pathlib.Path(os.environ.get("ATLAS_TILE_MAPS") or DATA / "maps-1.4" / TILES.name).resolve()
+# the maps' glow (pipeline/map_cells.py): beside the value maps, unless ATLAS_TILE_GLOW names another folder
+TILE_GLOW = pathlib.Path(os.environ.get("ATLAS_TILE_GLOW") or TILE_MAPS).resolve()
 
 DATA_FILES = {
     "/stars.bin": DATA / "look" / "stars.bin",
@@ -506,7 +509,8 @@ def make_handler(atlas, password, access, visitors, api_slots):
             m = TILE_FILE.fullmatch(path)
             if m:
                 r = rep_for(TILES / m.group(1), "public, max-age=31536000, immutable") \
-                    or rep_for(TILE_MAPS / m.group(1), "public, max-age=31536000, immutable")   # the value maps' side files
+                    or rep_for(TILE_MAPS / m.group(1), "public, max-age=31536000, immutable") \
+                    or rep_for(TILE_GLOW / m.group(1), "public, max-age=31536000, immutable")   # the value maps' side files
                 return self.send_file(r) if r else self.error(404, "not found")
             try:
                 f = resolve_static(path)
