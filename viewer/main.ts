@@ -774,6 +774,10 @@ function qFromRel(rel: number) {
 const STEPS = [1, 2, 5, 10, Infinity];
 // the Neighbourhood view (1.1): where the camera goes and what it looks at, in parsecs from the Sun
 const NEAR_FROM: V3 = [1221, -662, 576], NEAR_AT: V3 = [-250, 150, -40];
+// the Galactic neighbourhood view (smoke test 2026-12-26, Full only): 1.4 million light-years from the Sun, on the far
+// side of the Milky Way from Andromeda and a little off the line, so the disc, the Magellanic Clouds and the dwarf
+// galaxies out to Leo I fill the view, with Andromeda and Triangulum small behind them
+const GROUP_FROM: V3 = [304416, -143018, 261046], GROUP_AT: V3 = [-38083, 74760, -34566];
 // how far out the camera may go, in parsecs: 4,000,000 light-years from the Sun, past Andromeda (2.6 million) and
 // Triangulum (2.6 million), so the Milky Way's neighbours can be flown to and the Local Group seen whole (smoke test
 // 2026-12-26). It was 1,000,000 (past Leo I, the farthest galaxy the trees draw), before that 200,000. The Galaxy, Top
@@ -1040,6 +1044,8 @@ async function main() {
       // 1.1 (#38): the neighbourhood, NEAR_FROM looking at NEAR_AT: the Local Bubble, the Radcliffe Wave and the
       // nearby clusters around the Sun
       to = [...NEAR_FROM] as V3; lookTo = [...NEAR_AT] as V3;
+    } else if (view === "group") {
+      to = [...GROUP_FROM] as V3; lookTo = [...GROUP_AT] as V3;
     } else if (view === "top") {
       // issue #27: 50,000 ly above the Sun toward galactic north (+z), looking down at it, the galactic centre (+x)
       // up on screen. A hair toward the anticentre: straight down has no heading, and the camera needs one
@@ -1060,7 +1066,7 @@ async function main() {
       to = [1500, -13215, 7624]; lookTo = [1500, 0, 0];
     }
     flight = null; cam.fov = 60 * Math.PI / 180; // ticket #10: a view resets the telescope zoom of "turn to it"
-    anim = { t0: performance.now(), dur: view === "out" || view === "top" || view === "side" || len3(cam.pos) > 10000 ? 3200 : 2200, from, to, lookFrom, lookTo, centre: [0, 0, 0], k: view === "sun" ? 1e-7 : 1 };
+    anim = { t0: performance.now(), dur: view === "group" ? 4200 : view === "out" || view === "top" || view === "side" || len3(cam.pos) > 10000 ? 3200 : 2200, from, to, lookFrom, lookTo, centre: [0, 0, 0], k: view === "sun" ? 1e-7 : 1 };
   }
   function stepAnim(now: number) {
     if (!anim) return;
@@ -1095,6 +1101,7 @@ async function main() {
     if (e.key === "4") go("out");
     if (e.key === "5") go("top");
     if (e.key === "6") go("side");
+    if (e.key === "7" && document.querySelector("#views button[data-view=group]:not(.hidden)")) go("group");
     if (e.key === "d" && e.altKey) {}
     if (e.key === "t") { showDials = !showDials; buildDials(); }
     if (e.key === "c" && look.key === "D") setErrorColours(!certaintyColour);
@@ -1937,11 +1944,14 @@ async function main() {
     notes: { measured: `Measured ${NOTE.measured}`, full: `Full ${NOTE.full}` },
     pick: pickAtlas,
   });
+  // the Galactic neighbourhood view is Full's alone (the owner, 2026-12-26)
+  function showGroupView() { document.querySelector("#views button[data-view=group]")?.classList.toggle("hidden", atlasNow !== "full"); }
+  showGroupView();
   function pickAtlas(a: Atlas) {
     if (a === atlasNow) return;
     keepAtlas(a);   // the next visit opens on it
     if (pool && atlasNow === "measured" && a === "full" && hasE) {
-      pool.setTree("e", true); atlasNow = "full"; updateCertaintyCount();
+      pool.setTree("e", true); atlasNow = "full"; updateCertaintyCount(); showGroupView();
       const q = new URLSearchParams(location.search); q.delete("stars"); q.delete("trees"); q.set("atlas", "full");
       history.replaceState(null, "", "?" + q.toString().replace(/=(&|$)/g, "$1"));
       fillBar = switchBar(fullStars);   // the Estimated pages come in under the same bar a new page shows
