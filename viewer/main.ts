@@ -78,6 +78,7 @@ import { kindOf, rangeOf } from "./range";
 import { startNetlog } from "./netlog";
 import { trackGpu } from "./gpumem";
 import aboutCharts from "./about/charts.json";
+import qhist from "./qhist.json";
 
 type Meta = {
   count: number;
@@ -1318,9 +1319,10 @@ async function main() {
     const mode = !pool ? null : pool.treesOn.includes("e") ? "full" : "measured", at = mode && aboutCharts[mode];
     document.getElementById("fig-map-what")!.textContent = mode ? `All ${WHAT[mode]} stars` : "All loaded stars";
     document.getElementById("fig-dist-cap")!.textContent = `${WHAT[mode ?? "light"]} stars by distance from the Sun.`;
-    // the Stars slider hides none of the streamed stars (frame upload, #100), so their bars are all white
-    document.getElementById("fig-err-cap")!.textContent = mode === "full" ? "Measured and Estimated stars by the distance error from parallax alone."
-      : mode ? "Measured stars by distance error." : "Loaded stars by distance error. White bars show which groups pass the current filter.";
+    document.getElementById("fig-err-what")!.textContent = mode === "full" ? "Measured and Estimated stars by the distance error from parallax alone."
+      : `${WHAT[mode ?? "light"]} stars by distance error.`;
+    // by certainty byte: the streamed trees' from qhist.json (scripts/qhist.py), Light's as it loads
+    const qOf = mode === "full" ? qhist.v.map((n, q) => n + qhist.e[q]) : mode ? qhist.v : qHist;
     // the map: log density, white on black, the Sun ringed
     {
       const cv = document.getElementById("fig-map") as HTMLCanvasElement, g = cv.getContext("2d")!;
@@ -1372,9 +1374,9 @@ async function main() {
     {
       const edges = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, Infinity], names = ["1%", "2%", "5%", "10%", "20%", "50%", "100%", "more"];
       const v = new Array(edges.length).fill(0);
-      for (let q = 0; q < 256; q++) { const rel = Math.pow(10, q / 255 * 3.5 - 3); v[edges.findIndex((e) => rel <= e)] += (at ? at.q : qHist)[q]; }
+      for (let q = 0; q < 256; q++) { const rel = Math.pow(10, q / 255 * 3.5 - 3); v[edges.findIndex((e) => rel <= e)] += qOf[q]; }
       const relCut = relFromSlider(sliderPos), all = sliderPos >= 100;
-      bars("fig-err", v, (i) => (i < 7 ? "≤ " : "") + names[i], (i) => mode || all || edges[i] <= relCut * 1.001 ? "#e8e8e8" : "#444");
+      bars("fig-err", v, (i) => (i < 7 ? "≤ " : "") + names[i], (i) => all || edges[i] <= relCut * 1.001 ? "#e8e8e8" : "#444");
     }
     // the layers, in their own colours
     {

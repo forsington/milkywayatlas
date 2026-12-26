@@ -9,9 +9,8 @@ when the About panel opens in Measured or Full):
 
   viewer/about/map-measured.png   the view from galactic north, as main.ts draws it: MAP_N cells a side over MAP_R pc
   viewer/about/map-full.png       each way from the Sun, log density scaled to the 99.5th percentile, white on black
-  viewer/about/charts.json        the build counted; per position its stars by distance (DIST_N bins of log10 ly,
-                                  DIST_STEP wide) and by certainty byte (the distance error from parallax, which the
-                                  Stars slider filters on in both trees)
+  viewer/about/charts.json        the build counted, and per position its stars by distance (DIST_N bins of log10
+                                  ly, DIST_STEP wide). By certainty byte they come from viewer/qhist.json
 
 Measured is tree v, Full is v and e. Run again after a new tile build.
 """
@@ -119,8 +118,7 @@ def main():
         grid = sum(counts[t][0] for t in trees)
         (OUT / f"map-{mode}.png").write_bytes(png(tone(grid)))
         out[mode] = {"stars": int(sum(counts[t][2].sum() for t in trees)),
-                     "dist": [int(v) for v in sum(counts[t][1] for t in trees)],
-                     "q": [int(v) for v in sum(counts[t][2] for t in trees)]}
+                     "dist": [int(v) for v in sum(counts[t][1] for t in trees)]}
     (OUT / "charts.json").write_text(json.dumps(out, separators=(",", ":")) + "\n")
     for f in sorted(OUT.iterdir()):
         print(f"{f.relative_to(ROOT)}: {f.stat().st_size:,} bytes")
