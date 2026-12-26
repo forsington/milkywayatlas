@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" sizes="any" href="./favicon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="A map of 1.11 billion stars, 111.7 million of them placed by their own parallax.">
+<meta name="description" content="A 3D map of the Milky Way: 1.11 billion stars, 111.7 million of them placed by parallax.">
 <link rel="stylesheet" href="./font.css">
 <link rel="stylesheet" href="./landing.css">
 <script>
@@ -469,15 +469,15 @@
 <div id="loading"></div>
 <div id="still"></div>
 <div id="landing">
-  <img class="sky" src="./landing.webp" alt="The Milky Way toward the galactic centre, drawn from the atlas's own stars" fetchpriority="high">
+  <img class="sky" src="./landing.webp" alt="View towards the galactic centre using stars from the map" fetchpriority="high">
   <div class="door">
     <h1><img src="./logo.svg" alt="" width="56" height="56">Milky Way Atlas</h1>
-    <p class="what">A map of 1.11 billion stars, 111.7 million of them placed by their own parallax.</p>
+    <p class="what">A 3D map of the Milky Way: 1.11 billion stars, 111.7 million of them placed by parallax.</p>
     <div class="act"></div>
   </div>
   <a class="credits" href="/credits.html">Credits</a>
   <a class="gh" href="https://github.com/forsington/milkywayatlas" target="_blank" rel="noopener" title="Code on GitHub" aria-label="Code on GitHub"><svg class="ghico" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
-  <a class="version" href="https://github.com/forsington/milkywayatlas/blob/main/CHANGELOG.md" title="What changed in each release">v1.3</a>
+  <a class="version" href="https://github.com/forsington/milkywayatlas/blob/main/CHANGELOG.md" title="Release notes">v1.3</a>
 </div>
 <div id="where" class="ui"></div>
 <div id="fade"></div>
@@ -493,15 +493,15 @@
     <button data-view="side" title="Side (6)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><ellipse cx="12" cy="12" rx="10" ry="1.6"/><ellipse cx="12" cy="12" rx="3.2" ry="2.6" fill="currentColor" stroke="none"/></svg><span class="vlab">Side</span><span class="vtiny">Side</span></button>
   </div>
   <span class="sep"></span>
-  <button id="placesbtn" class="dbtn" title="Places to look at"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M12 21s-6.5-5.8-6.5-10.5a6.5 6.5 0 0 1 13 0C18.5 15.2 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg><span>Places</span></button>
-  <button id="mapsbtn" class="dbtn hidden" title="Colour stars by type, and the colour and brightness chart"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M3.5 6.5l5.5-2 6 2 5.5-2v13l-5.5 2-6-2-5.5 2z"/><path d="M9 4.5v13M15 6.5v13"/></svg><span>Maps</span></button>
+  <button id="placesbtn" class="dbtn" title="Fly to a place"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M12 21s-6.5-5.8-6.5-10.5a6.5 6.5 0 0 1 13 0C18.5 15.2 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg><span>Places</span></button>
+  <button id="mapsbtn" class="dbtn hidden" title="Colour stars and filter them on the chart"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M3.5 6.5l5.5-2 6 2 5.5-2v13l-5.5 2-6-2-5.5 2z"/><path d="M9 4.5v13M15 6.5v13"/></svg><span>Maps</span></button>
   <button id="menubtn" class="dbtn" title="Layers, stars, camera, about"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Menu</span></button>
 </div>
 <div id="menu" class="ui panel hidden">
   <section>
     <h4>Show</h4>
     <div class="show" id="show"></div>
-    <details><summary>More</summary><div class="show" id="showmore"></div></details>
+    <details><summary>More layers</summary><div class="show" id="showmore"></div></details>
   </section>
   <section>
     <h4>Stars</h4>
@@ -513,7 +513,7 @@
     <details id="camera"><summary>Camera</summary><div id="speed"></div><div id="exposure"></div></details>
   </section>
   <section class="row">
-    <button id="infobtn" title="About this atlas (I)">About</button>
+    <button id="infobtn" title="About this map (I)">About</button>
     <a href="/credits.html">Credits</a>
     <a class="gh" href="https://github.com/forsington/milkywayatlas" target="_blank" rel="noopener" title="Code on GitHub" aria-label="Code on GitHub"><svg class="ghico" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
     <button id="ctlbtn" class="qbtn" title="Controls (?)" aria-label="Controls">?</button>
@@ -533,68 +533,68 @@
 <div id="info" class="ui hidden">
   <button class="x" title="Close (Esc)">×</button>
   <a class="gh" href="https://github.com/forsington/milkywayatlas" target="_blank" rel="noopener" title="Code on GitHub" aria-label="Code on GitHub"><svg class="ghico" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
-  <h2>A map of real stars</h2>
+  <h2>About the map</h2>
 
   <section>
-    <h3>What you are looking at</h3>
+    <h3>View from galactic north</h3>
     <figure><canvas id="fig-map" width="384" height="384"></canvas>
-      <figcaption>Every loaded star seen from galactic north, <span id="fig-map-span">26,000</span> light-years across.
-        The Sun is at the centre; the galactic centre is off to the right.</figcaption></figure>
-    <p>Each point is a measured star, placed by its own parallax. Nothing is modelled or filled in.
-      The Sun is the one exception, drawn so you can find it.</p>
-    <p>The cloud is the part of the galaxy Gaia sees brighter than magnitude 14, cut short by dust.
-      It is not the shape of the Milky Way.</p>
+      <figcaption>All loaded stars in a field <span id="fig-map-span">26,000</span> light-years across.
+        The Sun is in the middle. The galactic centre is to the right.</figcaption></figure>
+    <p>In Light, each point marks an observed star. Most distances come from parallax. Some naked-eye stars use estimates.
+      The Sun is added as a reference point.</p>
+    <p>In Light, the cloud shows stars Gaia sees brighter than magnitude 14. Dust limits the view.
+      Its outline does not show the shape of the Milky Way.</p>
   </section>
 
   <section>
     <h3>Light, Measured and Full</h3>
-    <p>The switch under the star count picks the stars. Light, where the first visit starts, is
-      <span class="n">16.7 million</span> stars, read once (255 MB). After that the atlas opens on the stars you picked last;
-      if streaming fails on this device, it goes back to Light.</p>
-    <p>Measured streams <span class="n" id="info-measured">111.7 million</span> stars from Gaia DR4, each placed by its own parallax, as you fly:
-      about 0.6 GB as it opens, then 0.1 to 0.2 GB a flight. Full adds <span class="n" id="info-estimated">1 billion</span> Estimated stars,
-      whose parallax alone is too unsure. Their distance is Bailer-Jones et al. 2021’s estimate, made with a model of the
-      galaxy, and each card shows the range it may lie in. Full streams about 0.6 GB as it opens, then 0.1 to 0.5 GB a flight, the long ones the most.
-      A long session of flying around can use 3 GB or more in Measured, 5 GB or more in Full.</p>
+    <p>Choose a mode below the star count. On your first visit, Light loads
+      <span class="n">16.7 million</span> stars (255 MB, downloaded once). The map remembers your last choice.
+      If streaming fails, the map returns to Light.</p>
+    <p>Measured streams <span class="n" id="info-measured">111.7 million</span> stars as you move. Most distances come from Gaia DR4 parallaxes. Allow
+      about 0.6 GB to start and 0.1 to 0.2 GB per flight. Full adds <span class="n" id="info-estimated">1 billion</span> Estimated stars,
+      whose parallaxes alone are too uncertain. Bailer-Jones et al. (2021) estimated distances using a model of the
+      galaxy. Cluster and galaxy members can use their group’s distance instead. Each card shows a distance range. Full uses about 0.6 GB to start and 0.1 to 0.5 GB per flight. Longer flights use more.
+      A long session can use 3 GB or more in Measured and 5 GB or more in Full.</p>
   </section>
 
   <section>
-    <h3>Where the stars come from</h3>
+    <h3>Star catalogues in Light</h3>
     <figure><svg id="fig-dist" viewBox="0 0 384 150"></svg>
       <figcaption>Loaded stars by distance from the Sun.</figcaption></figure>
-    <p><span class="n">16,711,976</span> stars come from ESA’s Gaia DR4. The <span class="n">792</span> brightest come from
+    <p><span class="n">16,711,918</span> stars come from ESA’s Gaia DR4. The <span class="n">836</span> brightest come from
       Hipparcos, because Gaia cannot measure them well.</p>
-    <p>Distance is one over the parallax, after Gaia’s correction for its zero-point bias. Distances are in light-years;
-      a parsec is 3.26 light-years. Stars are drawn as seen, not corrected for dust. The Star type map is corrected.</p>
+    <p>For Gaia distances based on parallax, take the reciprocal after correcting for zero-point bias. Distances are in light-years.
+      A parsec is 3.26 light-years. The main view shows stars as seen. The Star type map corrects for dust.</p>
   </section>
 
   <section>
-    <h3>How sure each distance is</h3>
+    <h3>Distance error</h3>
     <figure><svg id="fig-err" viewBox="0 0 384 150"></svg>
-      <figcaption>Loaded stars by distance error. White bars are drawn at the slider’s setting now.</figcaption></figure>
-    <p>The Stars slider in the menu starts at “Measured only”: <span class="n">15,716,933</span> stars whose distance error
-      is at most 10 percent. Moving it right adds stars with larger errors. Bright stars such as Betelgeuse and Rigel appear
-      only then, because their distances are 18 to 55 percent uncertain.</p>
-    <p>Right now <span class="n" id="info-drawn">…</span> stars are drawn. A slower computer draws fewer, the brightest first;
-      this one draws <span class="n" id="info-limit">…</span>.</p>
+      <figcaption>Loaded stars by distance error. White bars show which groups pass the current filter.</figcaption></figure>
+    <p>By default, the Stars slider in Light includes <span class="n">15,716,933</span> stars whose distance error
+      is at most 10%. Move it right to include larger errors. Betelgeuse and Rigel appear
+      only then. Their distance errors range from 18 to 55%.</p>
+    <p><span class="n" id="info-drawn">…</span> stars are drawn. Slower devices draw fewer stars, brightest first.
+      This device can draw <span class="n" id="info-limit">…</span>.</p>
   </section>
 
   <section>
     <h3>Markers and structures</h3>
     <figure><svg id="fig-layers" viewBox="0 0 384 150"></svg>
-      <figcaption>What the layers draw, in their own colours.</figcaption></figure>
-    <p>Everything that is not a star is schematic and can be switched off under Show in the menu.
-      The Radcliffe Wave and the Local Bubble are published curves and surfaces. The spiral arms and the bar are models:
-      solid where measured, dashed where carried on.</p>
-    <p>Close up, a star’s dot becomes a globe. Its size, colour and temperature are measured, but a star without a known
-      size is drawn at the size its brightness and colour suggest; the surface is how a star of that kind looks.</p>
-    <p>Jets point where radio telescopes saw them; the knots along them are drawn, not measured.</p>
+      <figcaption>Objects per layer</figcaption></figure>
+    <p>These schematic layers can be turned off under Show in the menu.
+      The Radcliffe Wave and the Local Bubble are published curves and surfaces. The spiral arms and bar are models. Lines are
+      solid where measured and dashed where extrapolated.</p>
+    <p>Up close, each star appears as a sphere. The map uses measured values for size, colour and temperature where available. If the
+      size is unknown, the map estimates it from brightness and colour. The surface is an illustration of that type of star.</p>
+    <p>Radio observations give the jet directions. The knots are illustrative.</p>
   </section>
 
   <section>
     <h3>Credits</h3>
     <figure><svg id="fig-time" viewBox="0 0 384 110"></svg>
-      <figcaption>The two missions behind the stars.</figcaption></figure>
+      <figcaption>Hipparcos and Gaia observing periods</figcaption></figure>
     <p>Every name, figure and structure comes from published work. <a href="/credits.html">Credits</a> lists each
       catalogue with its authors and licence.</p>
   </section>

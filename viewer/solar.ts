@@ -379,10 +379,10 @@ export function createSolar(ctx: Ctx) {
     let dot = "#fff", title = "", sub = "", rows = "", how = "", src = "";
     if (h.kind === "planet" && h.i === MOON) {
       const P = planets[MOON], km = len3(sub3(P.pos, planets[EARTH].pos)) / KM_PC;
-      dot = css(P.p.colour, 1); title = P.p.name; sub = "The Earth's moon";
+      dot = css(P.p.colour, 1); title = P.p.name; sub = "Earth's moon";
       rows = row("From the Earth today", `${Math.round(km).toLocaleString("en")} km`) + row("Light takes", `${fmt(km / 299792.458, 1)} seconds`) +
-        row("Radius", `${P.p.radiusKm.toLocaleString("en", { maximumFractionDigits: 0 })} km`) + row("Once round the Earth", "27.3 days");
-      how = "Placed for today from the theory of its orbit. It turns once each time round, so the same side always faces the Earth. Up close, NASA's map of it.";
+        row("Radius", `${P.p.radiusKm.toLocaleString("en", { maximumFractionDigits: 0 })} km`) + row("Orbital period", "27.3 days");
+      how = "Today's position comes from a model of the Moon's orbit. It turns once per orbit, so the same side faces Earth. Close-ups use NASA's map.";
       src = `J. Meeus, Astronomical Algorithms, after the lunar theory ELP-2000/82. Map: ${MAP_CREDITS.find(([n]) => n === "Moon")![1]}`;
     } else if (h.kind === "planet") {
       const P = planets[h.i].p;
@@ -391,25 +391,25 @@ export function createSolar(ctx: Ctx) {
         row("Radius", `${P.radiusKm.toLocaleString("en", { maximumFractionDigits: 0 })} km`) +
         row("A year", P.periodYr < 2 ? `${Math.round(P.periodYr * 365.25)} days` : `${fmt(P.periodYr, 1)} years`) +
         row("A day", `${Math.abs(P.dayHours) < 48 ? `${fmt(Math.abs(P.dayHours), 1)} hours` : `${Math.round(Math.abs(P.dayHours) / 24)} days`}${P.dayHours < 0 ? ", turning backward" : ""}`);
-      how = "Placed for today from JPL's orbit elements. Up close, NASA's map of it.";
+      how = "Today's position comes from JPL's orbital elements. Close-ups use NASA maps except for Venus and Uranus, shown in plain colour.";
       src = `JPL, Approximate Positions of the Planets (Standish), valid 1800 to 2050. Map: ${MAP_CREDITS.find(([n]) => n.includes(P.name))?.[1] ?? ""}`;
     } else if (h.kind === "probe") {
       const P = probes[h.i].p;
       title = P.name; sub = "Spacecraft";
       rows = row("From the Sun", `${fmt(au, 1)} AU`) + row("Light takes", lightTime(au)) +
         row("Speed", `${fmt(probeKmS(P), 1)} km/s`) + row("Launched", P.launched);
-      how = "Where JPL tracked it on 20 December 2026, moved on at its measured speed.";
+      how = "The map uses JPL's position on 20 December 2026 and projects it forwards at the measured speed.";
       src = `JPL Horizons, spacecraft ${P.id}`;
     } else {
       const C = crossings[h.i].c;
       title = "Heliopause"; sub = `Where ${C.probe} crossed it`;
       rows = row("From the Sun", `${fmt(au, 1)} AU`) + row("Crossed", C.date);
-      how = "Where the Sun's wind gives way to the gas between the stars. Measured at two points only, so no surface is drawn.";
+      how = "The solar wind meets interstellar gas here. Only two points were measured, so the map shows no surface.";
       src = `${C.ref}; position from JPL Horizons`;
     }
     return `<button class="x" title="Close (Esc)" data-solar>×</button><div class="sh-head"><span class="dot" style="background:${dot}"></span><div><h2>${title}</h2><div class="sh-sub">${sub}</div></div></div>` +
       `<div class="sh-rows">${rows}</div><h3>How it is drawn</h3><p class="dim">${how}</p><h3>Source</h3><p class="dim">${src}</p>` +
-      `<div class="btns"><button class="fly" title="Fly to it (or double-click it)">${FLY}<span>Fly there</span></button></div>`;
+      `<div class="btns"><button class="fly" title="Fly there (double-click)">${FLY}<span>Fly there</span></button></div>`;
   }
   // the small card beside it, as a star has: what it is, how far, one or two facts, More and the fly button
   function tagHtml(h: SolarHit) {
@@ -418,7 +418,7 @@ export function createSolar(ctx: Ctx) {
     let dot = "", title = "", kind = "", lines: string[] = [];
     if (h.kind === "planet") {
       const P = planets[h.i].p, moon = h.i === MOON;
-      dot = `<span class="dot" style="background:${css(P.colour, 1)}"></span>`; title = P.name; kind = moon ? "The Earth's moon" : "Planet";
+      dot = `<span class="dot" style="background:${css(P.colour, 1)}"></span>`; title = P.name; kind = moon ? "Earth's moon" : "Planet";
       const e = len3(sub3(planets[MOON].pos, planets[EARTH].pos)) / KM_PC;
       lines = moon ? [`${km(e)} from the Earth`, `Light takes ${fmt(e / 299792.458, 1)} seconds`] : [far, `Light takes ${lightTime(au).replace("light-", "")}`];
       lines.push(`Radius ${km(P.radiusKm)}`);
@@ -431,7 +431,7 @@ export function createSolar(ctx: Ctx) {
     }
     return `<button class="x" title="Close">×</button><div class="t1">${dot}<b>${title}</b></div><div class="t2 dimmer">${kind}</div>` +
       lines.map((l) => `<div class="t2">${l}</div>`).join("") +
-      `<div class="tagbtns"><button class="more">More</button><button class="fly" title="Fly to it (or double-click it)">${FLY}</button></div>`;
+      `<div class="tagbtns"><button class="more">Details</button><button class="fly" title="Fly there (double-click)">${FLY}</button></div>`;
   }
   // the small card, or after More the full panel in its place; never both, like a star's card and sheet
   function show() {
@@ -537,8 +537,8 @@ export function createSolar(ctx: Ctx) {
     // the picked one on screen, for the small card's place beside it
     at: () => at,
     // names for search: the planets, then the probes, then the two crossings
-    names(): { name: string; kind: string }[] { return [...planets.map((P, i) => ({ name: P.p.name, kind: i === MOON ? "The Earth's moon" : "Planet" })), ...probes.map((P) => ({ name: P.p.name, kind: "Spacecraft" })),
-      ...CROSSINGS.map((C) => ({ name: crossName(C), kind: "Where it crossed out of the Sun's wind" }))]; },
+    names(): { name: string; kind: string }[] { return [...planets.map((P, i) => ({ name: P.p.name, kind: i === MOON ? "Earth's moon" : "Planet" })), ...probes.map((P) => ({ name: P.p.name, kind: "Spacecraft" })),
+      ...CROSSINGS.map((C) => ({ name: crossName(C), kind: "Solar wind boundary crossing" }))]; },
     escape(): boolean { return release(); },
     pivot(): V3 | null { return picked ? posOf(picked) : null; },
     stopDist(): number { return picked ? (picked.kind === "planet" ? planets[picked.i].Rpc * (planets[picked.i].p.name === "Saturn" ? 2.6 : 1.3) : 0.01 * AU_PC) : 0; },

@@ -368,56 +368,56 @@ export function createStructures(ctx: Ctx) {
       facts.push(["Stars", String(s.stars)], ["Lines", String(s.segs)]);
       source = "Stellarium modern_iau figures (Sky & Telescope for the IAU), CC BY-SA 4.0";
     } else if (it.kind === "glob") {
-      facts.push(["Distance", ly(d)], ["Half its mass within", ly(it.r1!)], ["Tidal radius", ly(it.r2!)]);
-      how = "Inner zone: half-mass radius. Outer zone: tidal radius. Its stars keep their own distances, so most lie outside the zone: the streak along the line of sight is distance error, not real stars.";
+      facts.push(["Distance", ly(d)], ["Half-mass radius", ly(it.r1!)], ["Tidal radius", ly(it.r2!)]);
+      how = "The inner zone marks the half-mass radius and the outer zone the tidal radius. Where stars keep their individual distances, most fall outside the zone. Distance errors stretch the cluster along the line of sight.";
       source = "Baumgardt et al., globular cluster database v4 (2023)";
     } else if (it.kind === "open") {
-      facts.push(["Distance", ly(d)], ["Half its members within", ly(it.r1!)], ["Tidal radius", ly(it.r2!)]);
+      facts.push(["Distance", ly(d)], ["Radius enclosing half the members", ly(it.r1!)], ["Tidal radius", ly(it.r2!)]);
       if (it.extra?.n) facts.push(["Members", Number(it.extra.n).toLocaleString("en")]);
       if (it.extra?.age) facts.push(["Age", `about ${Number(it.extra.age).toLocaleString("en")} million years`]);
-      how = "Inner zone: radius holding half the members. Outer zone: tidal radius.";
+      how = "The inner zone encloses half the members. The outer zone marks the tidal radius.";
       source = "Hunt & Reffert 2024 (A&A 686, A42)";
     } else if (it.kind === "assoc") {
       const ax = it.axes!.map((a) => len3(a) * 2).sort((a, b) => b - a);
       facts.push(["Distance", ly(d)], ["Size", `${ax.map((a) => Math.round(a * PC_IN_LY)).join(" by ")} light-years`]);
-      how = "The ellipsoid holds the group's members to one standard deviation.";
+      how = "The ellipsoid shows the group's spread to one standard deviation.";
       source = "BANYAN Σ (Gagné et al. 2018), MIT";
     } else if (it.kind === "cloud") {
       facts.push(["Distance", ly(d)]);
-      how = "Distance only: the catalogue gives no size, so no zone is drawn.";
+      how = "The catalogue gives a distance but no size, so the map shows no zone.";
       source = "Zucker et al. 2020 (A&A 633, A51)";
     } else if (it.kind === "wave") {
-      notes.push("A 2.7 kpc ripple of dense gas holding many of the nearby star-forming clouds.");
+      notes.push("A 2.7 kpc wave of dense gas containing many nearby star-forming clouds.");
       facts.push(["Height", "up to about 500 light-years above and below the plane"]);
       how = "The line is the best-fit curve through the clouds.";
       source = "Alves et al. 2020; Konietzka et al. 2024 fit, CC0";
     } else if (it.kind === "bubble") {
       notes.push("A cavity of hot, thin gas round the Sun.");
       facts.push(["Inner edge", "250 to 1,000 light-years away"]);
-      how = "The surface is the inner edge of its dust shell, smoothed.";
+      how = "The surface shows the smoothed inner edge of the dust shell.";
       source = "Pelgrims et al. 2020, from the Lallement et al. 2019 dust map, CC0";
     } else if (it.kind === "bh") {
       const b = it.extra?.bh;
       if (it.extra?.sgr) {
         facts.push(["Distance", ly(d)], ["Mass", "4.1 million times the Sun"]);
-        how = "At the galaxy's centre, its mass measured from the stars that orbit it. " + ctx.holeDrawn(it.name);
+        how = "The orbits of stars at the galactic centre give its mass. " + ctx.holeDrawn(it.name);
         source = "GRAVITY Collaboration 2018 (A&A 615, L15)";
       } else {
-        facts.push(["Distance", ly(b.d)], ["How sure", `within ${pct(b.rel)}`]);
+        facts.push(["Distance", ly(b.d)], ["Distance error", `within ${pct(b.rel)}`]);
         if (b.mass) facts.push(["Mass", b.mass_lo && b.mass_hi ? `${sig2(b.mass)} times the Sun, ${sig2(b.mass_lo)} to ${sig2(b.mass_hi)}` : `${sig2(b.mass)} times the Sun`]);
         if (b.period) facts.push(["Orbit", b.period >= 730 ? `${(b.period / 365.25).toFixed(1)} years` : b.period < 10 ? `${b.period.toFixed(1)} days` : `${Math.round(b.period)} days`]);
-        how = "Placed by " + (b.row !== null && !b.xray ? b.how + ", its orbit's width from the star the atlas draws" : b.how) + ". " + ctx.holeDrawn(it.name);
+        how = "Placed by " + (b.row !== null && !b.xray ? b.how + ". The map places the black hole one orbit width from the star" : b.how) + ". " + ctx.holeDrawn(it.name);
         source = b.ref;
       }
     } else if (it.kind === "pn") {
       const n = it.extra!.pn;
-      facts.push(["Distance", ly(n.d)], ["How sure", `within ${pct(n.rel)}`]);
+      facts.push(["Distance", ly(n.d)], ["Distance error", `within ${pct(n.rel)}`]);
       if (n.r) facts.push(["Radius", ly(n.r)], ["Radius on the sky", n.rang >= 60 ? `${(n.rang / 60).toFixed(1)} arcminutes` : `${Math.round(n.rang)} arcseconds`]);
-      how = "Placed by its central star's Gaia parallax. The sphere is the nebula's mean radius at that distance.";
+      how = "Distance comes from the central star's Gaia parallax. The sphere shows the nebula's mean radius at that distance.";
       source = "González-Santamaría et al. 2021 (A&A 656, A51), from Gaia EDR3";
     } else if (it.extra?.centre) {
       facts.push(["Distance", ly(d)]);
-      how = "A point where the black hole Sagittarius A* sits, at the distance the atlas uses for the centre.";
+      how = "The point marks Sagittarius A* at the map's adopted distance to the galactic centre.";
       source = "GRAVITY Collaboration 2018 (A&A 615, L15)";
     } else if (it.name === "Bar") {
       facts.push(["Half-length", "16,000 light-years"], ["Angle", "about 30° to the line from the Sun to the centre"]);
@@ -441,7 +441,7 @@ export function createStructures(ctx: Ctx) {
     const mass = it.extra?.sgr ? "4.1 million" : b?.mass ? sig2(b.mass) : null, wide = ctx.holeWide(it.name);
     return `<button class="x" title="Close">×</button><div class="t1"><span class="dot" style="background:rgb(${KIND_COLOUR.bh})"></span><b>${esc(it.name)}</b></div>` +
       line("Black hole", " dimmer") + line(`${ly(it.extra?.sgr ? len3(it.c) : b.d)} from the Sun`) + (mass ? line(`${mass} times the Sun's mass`) : "") + (wide ? line(`${wide} across`) : "") +
-      `<div class="tagbtns"><button class="more">More</button><button class="fly" title="Fly to it (or double-click it)">${FLY}</button></div>`;
+      `<div class="tagbtns"><button class="more">Details</button><button class="fly" title="Fly there (double-click)">${FLY}</button></div>`;
   }
   function renderInfo() {
     const small = picked?.kind === "bh" && !more, ours = ctx.tag.querySelector("[data-hole]") !== null;
@@ -457,7 +457,7 @@ export function createStructures(ctx: Ctx) {
     if (!picked) { infoEl.classList.add("hidden"); return; }
     infoEl.classList.remove("hidden");
     const canFly = picked.kind !== "const" && picked.kind !== "bubble";
-    infoEl.innerHTML = `<button class="x" title="Close (Esc)">×</button>${infoHtml(picked)}` + (canFly ? `<div class="btns"><button class="fly" title="Fly to it (or double-click it)">${FLY}<span>Fly there</span></button></div>` : "");
+    infoEl.innerHTML = `<button class="x" title="Close (Esc)">×</button>${infoHtml(picked)}` + (canFly ? `<div class="btns"><button class="fly" title="Fly there (double-click)">${FLY}<span>Fly there</span></button></div>` : "");
     infoEl.querySelector<HTMLButtonElement>(".x")!.onclick = unpick;
     infoEl.querySelector<HTMLButtonElement>(".fly")?.addEventListener("click", fly);
   }

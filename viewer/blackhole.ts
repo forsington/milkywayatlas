@@ -97,7 +97,7 @@ const JETS: Record<string, Jet> = {
     top: { every: 25 * 86400, to: along(0.93 * 8600, 60) },
     // Rodríguez & Mirabel 1999: flux as frequency to the -0.8 ± 0.1
     slope: 0.8,
-    note: "The jets are drawn the way they point on the sky, as radio telescopes saw them from 1994 to 2025, at 81 % of light's speed; their light is radio and infrared, shown in visible colours.",
+    note: "Jet directions follow radio observations from 1994 to 2025. The map shows the jets at 81 % of the speed of light and represents radio and infrared emission in visible colours.",
   },
   "Cygnus X-1": {
     // The jet runs to the north-west, "oriented at −26° east of north ... and stable over time" (Miller-Jones et al.
@@ -124,7 +124,7 @@ const JETS: Record<string, Jet> = {
     rung: { every: 6 * 86400, to: along(0.070 * 2220, 27.5) },
     // Its spectrum is flat from 2 to 220 GHz (Stirling et al. 2001); ASSUMED the bursts' falls as GRS 1915+105's
     slope: 0.8,
-    note: "The jets are drawn the way they point on the sky, as radio telescopes see them, at 45 % of light's speed; their light is radio and infrared, shown in visible colours.",
+    note: "Jet directions follow radio observations. The map shows the jets at 45 % of the speed of light and represents radio and infrared emission in visible colours.",
   },
   "V404 Cygni": {
     // In the outburst of June 2015 the jets swung between −30.6 and +5.6 degrees east of north, through some 30 degrees
@@ -148,7 +148,7 @@ const JETS: Record<string, Jet> = {
     // The ejecta's spectra: ASSUMED to fall as GRS 1915+105's; the compact jet's falls as frequency to the -0.46
     // (Tetarenko et al. 2017)
     slope: 0.8,
-    note: "The jets are drawn the way they point on the sky, as radio telescopes saw them in its outburst of June 2015, at 35 % of light's speed. They swung through 36 degrees within hours, and are drawn in one direction. Their light is radio and infrared, shown in visible colours.",
+    note: "Radio telescopes saw the jets swing through 36 degrees in hours during the June 2015 outburst. The map shows one direction at 35 % of the speed of light. Visible colours represent radio and infrared emission.",
   },
   "MAXI J1820+070": {
     // A pair of ejecta thrown out in July 2018; the one coming toward us "was travelling to the south", at −156.37
@@ -168,7 +168,7 @@ const JETS: Record<string, Jet> = {
     rung: { every: along(10 * 2960, 63) / (0.89 * C_KM / AU_KM), to: along(10 * 2960, 63) },
     // Bright et al. 2020 take their spectrum to fall as frequency to the -0.7
     slope: 0.7,
-    note: "The jets are drawn the way they point on the sky, as radio and X-ray telescopes saw them after its outburst of 2018, at 89 % of light's speed; their light is radio, infrared and X-rays, shown in visible colours.",
+    note: "Jet directions follow radio and X-ray observations after the 2018 outburst. The map shows the jets at 89 % of the speed of light. Visible colours represent radio, infrared and X-ray emission.",
   },
 };
 // The way a jet points in the atlas, from its direction on the sky and its tilt to the line of sight from the Sun
@@ -1756,11 +1756,11 @@ export function createBlackHoles(ctx: Ctx) {
     // on the card: how it is drawn, in one line
     drawn(name: string): string {
       const h = holes.find((x) => x.name === name);
-      if (!h) return "Its mass is not measured, so it is marked and not drawn.";
-      const size = `It is ${width(h)} across, from its mass.`;
+      if (!h) return "No mass measurement. The map shows a marker only.";
+      const size = `Its mass gives a width of ${width(h)}.`;
       if (h.gas === 0) return `${size} No gas is seen falling in, so none is drawn.`;
       // (#101) with jets the disc is no longer laid level for want of knowing: it faces the way they leave
-      if (h.jet) return `${size} The hot gas falling in is drawn square to its jets, slowed down, in visible colours. ${h.jet.note}`;
+      if (h.jet) return `${size} The map shows hot gas falling in at right angles to the jets, in slow motion and visible colours. ${h.jet.note}`;
       return `${size} ${h.gas === 1 ? "The hot gas falling in" : "The thin hot gas round it"} is drawn ${TILT_NOTE}, slowed down, in visible colours.`;
     },
     stats: () => ({ ms: +ms.toFixed(2), scale: sharp(), size: size ? [size.w, size.h] : null, have, still: quiet,

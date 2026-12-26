@@ -454,7 +454,7 @@ def open_atlas(memory_limit="6GB", threads=None):
     for hip, x, plx, v, hv, sp, ra, dec, hplx, hplx_e in con.sql(
             f"select hip, x, parallax_used, v_mag, hip_vmag, hip_sptype, coalesce(hip_ra, ra), coalesce(hip_dec, dec), hip_plx, hip_e_plx from '{EXTRA}'").fetchall():
         if hip not in hip_row:
-            hip_why[hip] = "No measured distance" if not plx or plx <= 0 else "Distance too unsure to place" if x is None else "Not matched to a star in the atlas"
+            hip_why[hip] = "No measured distance" if not plx or plx <= 0 else "Distance too uncertain to plot" if x is None else "No matching star on the map"
             hip_facts[hip] = {k: val for k, val in (("v_mag", v if v is not None else hv), ("sptype", sp), ("ra", ra), ("dec", dec),
                                                     ("parallax", hplx), ("parallax_error", hplx_e)) if val is not None}
     hd_hip = {int(a): int(b) for a, b in read_ident("ident2.doc.gz") if a.isdigit() and b.isdigit()}
@@ -528,7 +528,7 @@ def open_atlas(memory_limit="6GB", threads=None):
         others = first + list(dict.fromkeys(x["label"] for x in by_hip.get(hip, []) if x["label"] not in (label, e["label"])))[:3] if hip else first
         out["also"] = others
         if row is None:
-            out["why"] = hip_why.get(hip) or ("Not matched to a star in the atlas" if not hip else "No reliable distance")
+            out["why"] = hip_why.get(hip) or ("No matching star on the map" if not hip else "No reliable distance")
             out["unplaced"] = True
             if hip in hip_facts:
                 out["facts"] = hip_facts[hip]
@@ -546,7 +546,7 @@ def open_atlas(memory_limit="6GB", threads=None):
         for h in find(text):
             if h.get("row") is not None:
                 t = m.tile_of(h["row"])
-                h = {**h, "row": t} if t is not None else {**h, "row": None, "unplaced": True, "why": "Not drawn in this build"}
+                h = {**h, "row": t} if t is not None else {**h, "row": None, "unplaced": True, "why": "Missing from this version of the map"}
             out.append(h)
         # #99: a Gaia DR4 id with no row here may be a star new in 1.4, which only the tiles' short cards know
         g = re.fullmatch(r"(?i)\s*(gaia\s*dr4\s*)?(\d{6,19})\s*", text)
@@ -566,7 +566,7 @@ def open_atlas(memory_limit="6GB", threads=None):
             return []
         out = []
         if norm(t) in ("sun", "sol", "thesun"):
-            out.append({"label": "Sun", "sun": True, "why": "The atlas's origin"})
+            out.append({"label": "Sun", "sun": True, "why": "Map origin"})
         m = re.fullmatch(r"(?i)\s*hip\s*(\d+)\s*", t)
         if m:
             h = int(m.group(1))
@@ -585,13 +585,13 @@ def open_atlas(memory_limit="6GB", threads=None):
         if m:
             rel, sid = (m.group(2) or "dr4").lower(), int(m.group(3))
             if sid >= 2**63:  # no Gaia id is this long, and DuckDB's BIGINT would refuse it
-                return [{"label": t, "why": "No star in the atlas has this Gaia DR4 id"}]
+                return [{"label": t, "why": "No match for this Gaia DR4 ID on the map"}]
             if rel != "dr4":
-                return [{"label": t, "why": f"A Gaia {rel.upper()} id: the atlas keeps only DR4 ids"}]
+                return [{"label": t, "why": f"This is a Gaia {rel.upper()} ID. Use a DR4 ID."}]
             rows, _ = q("select row, v_mag from cards where source_id = ?", sid)
             if rows:
                 return [{"label": f"Gaia DR4 {sid}", "source": "Gaia DR4 source id", "row": rows[0][0], "mag": rows[0][1], "also": []}]
-            return [{"label": f"Gaia DR4 {sid}", "why": "No star in the atlas has this Gaia DR4 id"}]
+            return [{"label": f"Gaia DR4 {sid}", "why": "No match for this Gaia DR4 ID on the map"}]
         k = norm(t)
         if not k:
             return out
@@ -677,7 +677,7 @@ def main():
             try:
                 if u.path == "/api/card":
                     c = atlas.card(int(p["row"][0]), tiles)
-                    return self.send(c if c else {"error": "no such row"}, 200 if c else 404)
+                    return self.send(c if c else {"error": "Star record not found"}, 200 if c else 404)
                 if u.path == "/api/search":
                     return self.send(atlas.search(p.get("q", [""])[0], tiles))
                 if u.path == "/api/summary":

@@ -43,13 +43,13 @@ const TYPES = [
 const VALUES: Record<ValKey, { name: string; tip: string; unit: string; ticks: number[]; sun: number; stops: [number, string][] }> = {
   mh: {
     name: "Metallicity",
-    tip: "How much of a star is made of elements heavier than helium, against the Sun: [M/H] in dex. 0 is the Sun's share, -1 a tenth of it, +0.3 twice it. Old stars of the halo are poor in metals; young stars of the disc are rich. From Gaia DR4: GSP-Phot, from the star's BP/RP spectrum, and for 1.3 million bright stars GSP-Spec, from its RVS spectrum. Hot stars have none here: their spectra say too little about it.",
+    tip: "[M/H] compares the share of elements heavier than helium with the Sun's, in dex. 0 means the same share, -1 a tenth and +0.3 twice as much. Old halo stars are metal-poor and young disc stars metal-rich. Gaia DR4 uses BP/RP spectra (GSP-Phot) and, for 1.3 million bright stars, RVS spectra (GSP-Spec). Hot stars lack enough spectral detail for this map.",
     unit: "dex", ticks: [-1, -0.5, 0, 0.5], sun: 0,
     stops: [[0, "#ff2f86"], [0.533, "#ff4f9c"], [0.633, "#f4eef4"], [0.747, "#2fe87a"]],   // -1, -0.2, -0.05 (the median), +0.12
   },
   age: {
     name: "Age",
-    tip: "How long ago the star formed, in billions of years. From Gaia DR4's FLAME, which fits stellar models to the star's temperature, luminosity and metallicity. Red dwarfs of under half the Sun's mass have none here: they change too slowly for their age to show.",
+    tip: "Age in billions of years. Gaia DR4's FLAME fits models to temperature, luminosity and metallicity. Red dwarfs below half the Sun's mass change too slowly to date this way.",
     unit: "Gyr", ticks: [0.1, 0.3, 1, 3, 10], sun: 4.6,
     stops: [[0.326, "#ffd23a"], [0.548, "#ff4f6a"], [0.72, "#d84dff"], [0.887, "#6a4dff"]],   // 0.5, 1.5, 3.5 and 8 Gyr
   },
@@ -361,7 +361,7 @@ export function createMaps(h: Host) {
     loading = 0; progress();
     if (h.pool) {
       try { await h.pool.loadSide(EXT[key], (share) => { loading = share; progress(); }); valBufs[key] = h.pool.slabs[0].side[EXT[key]]; return true; }
-      catch (e) { console.error(e); h.toast("The map did not download. Try again."); return false; }
+      catch (e) { console.error(e); h.toast("Map download failed. Try again."); return false; }
       finally { loading = null; progress(); fetching = "type"; }
     }
     try {
@@ -383,7 +383,7 @@ export function createMaps(h: Host) {
       valBufs[key] = buf;
       return true;
     } catch (e) {
-      console.error(e); h.toast("The map did not download. Try again.");
+      console.error(e); h.toast("Map download failed. Try again.");
       return false;
     } finally { loading = null; progress(); fetching = "type"; }
   }
@@ -396,7 +396,7 @@ export function createMaps(h: Host) {
     if (h.pool) {
       // #100: a file of types a tile, at the same places as the stars in the slabs
       try { await h.pool.loadTypes((share) => { loading = share; progress(); }); ofBuf = h.pool.slabs[0].types; return true; }
-      catch (e) { console.error(e); h.toast("The map did not download. Try again."); return false; }
+      catch (e) { console.error(e); h.toast("Map download failed. Try again."); return false; }
       finally { loading = null; progress(); }
     }
     try {
@@ -419,7 +419,7 @@ export function createMaps(h: Host) {
       device.queue.writeBuffer(ofBuf, 0, all);
       return true;
     } catch (e) {
-      console.error(e); h.toast("The map did not download. Try again.");
+      console.error(e); h.toast("Map download failed. Try again.");
       return false;
     } finally { loading = null; progress(); }
   }
@@ -537,7 +537,7 @@ export function createMaps(h: Host) {
     };
     foot.append(el("span", "", "Hotter"));
     if (box) foot.append(click(el("button", "", "Show every star"), () => { void single(null, null); }));
-    else foot.append(el("span", "", "Drag a box to single stars out"));
+    else foot.append(el("span", "", "Drag a box to filter stars"));
     foot.append(el("span", "", "Cooler"));
     const side = el("div", "mside"); side.append(el("span", "", "Brighter"), el("span", "", "Fainter"));
     wrap.append(cv, side, foot);
@@ -604,7 +604,7 @@ export function createMaps(h: Host) {
     none.append(sw, el("span", "", "No value, dimmed"), el("span", "mn", said(vals!.count - I.count)));
     none.title = `${said(I.count)} of ${said(vals!.count)} stars have a ${V.name.toLowerCase()}`;
     if (range) foot.append(el("span", "", `${fmt(key, I, range[0])} to ${fmt(key, I, range[1])} ${V.unit}`), click(el("button", "", "Show every star"), () => singleRange(null)));
-    else foot.append(el("span", "", "Drag along the scale to single stars out"));
+    else foot.append(el("span", "", "Drag on the scale to select a range"));
     wrap.append(cv, foot, none);
     return wrap;
   }
