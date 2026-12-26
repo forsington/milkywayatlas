@@ -651,12 +651,11 @@ def today_table():
     return t
 
 
-def lookups(work):
-    """The sorted lookups the classify pass shares: the fetched bias, the Cloud members, today's ids."""
-    out = work / "lookups"
+def bias_and_cloud_lookups(out):
+    """The fetched bias and Gaia's list of Cloud members, sorted by source_id, into out: what the members pass reads
+    (also light_members.py's). Returns how many of each."""
     out.mkdir(parents=True, exist_ok=True)
     con = database()
-    step("lookups: the bias from all_source_astrometry, Gaia's list of Cloud members, today's stars")
     twin = con.sql(f"""SELECT source_id, tentative_parallax_bias FROM read_parquet('{TWIN}/*.parquet')
                        WHERE tentative_parallax_bias IS NOT NULL
                        QUALIFY ROW_NUMBER() OVER (PARTITION BY source_id ORDER BY parallax_error) = 1
@@ -671,7 +670,15 @@ def lookups(work):
     np.save(out / "cloud_which.npy", cl["which"].astype(np.int8))    # 1 the LMC, 2 the SMC (clusters.py)
     n_twin, n_clouds = len(twin["source_id"]), len(clouds)
     con.close()                                           # its memory back before today's table is read
-    del twin, clouds
+    shutil.rmtree(WORK / "duck_tmp", ignore_errors=True)
+    return n_twin, n_clouds
+
+
+def lookups(work):
+    """The sorted lookups the classify pass shares: the fetched bias, the Cloud members, today's ids."""
+    out = work / "lookups"
+    step("lookups: the bias from all_source_astrometry, Gaia's list of Cloud members, today's stars")
+    n_twin, n_clouds = bias_and_cloud_lookups(out)
     t = today_table()
     sid = t["has_sid"]
     status = np.where(~t["in_v"], TE, np.where(t["from_hip"], THIP, TV)).astype(np.uint8)
@@ -682,7 +689,6 @@ def lookups(work):
     np.save(out / "today_row.npy", rows[order].astype(np.int64))
     print(f"  {n_twin:,} bias values, {n_clouds:,} Cloud members, {len(t['in_v']):,} stars of today "
           f"({int(t['in_v'].sum()):,} stay in v)")
-    shutil.rmtree(WORK / "duck_tmp", ignore_errors=True)
     return t
 
 

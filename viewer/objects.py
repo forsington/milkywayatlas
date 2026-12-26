@@ -179,7 +179,7 @@ def main():
     # ---------- white dwarfs ----------
     wd = tsv(source("white_dwarfs.tsv"))
     wrows = rows_by("source_id", [int(w["GaiaEDR3"]) for w in wd])
-    white_dwarfs = [[r[0], round(r[1], 4), round(r[2], 4), round(r[3], 4)] for r in wrows.values()]
+    white_dwarfs = [[r[0], round(r[1], 4), round(r[2], 4), round(r[3], 4)] for r in sorted(wrows.values())]   # by row: the same file every run
     print(f"white dwarfs: {len(wd)} with P(WD) > 0.75 and G < 14.6; in the atlas {len(white_dwarfs)}")
 
     # ---------- black holes ----------
