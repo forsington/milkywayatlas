@@ -859,7 +859,8 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
   // ---- the numbers of the scripted flight and the checks ----
   let C = curve(2), mapCells = 0, pathTiles: number[] = [], pathStars = 0;
   let pop = 0, popAt = "", popEver = 0;
-  const stats = { bytes: 0, requests: 0, typeBytes: 0, cpuMs: 0, dropped: 0, noRoom: 0 };
+  // need, room: on a flight, the end's pages not yet in and the slots they can have (#100); free: slots free
+  const stats = { bytes: 0, requests: 0, typeBytes: 0, cpuMs: 0, dropped: 0, noRoom: 0, need: 0, room: 0, free: 0 };
   const cpuLog: number[] = [];
   // and its parts: the cut, the weights, the kept picture's pages, the maps' remainders, the lists, fetching
   const partLog: number[][] = [];
@@ -1200,7 +1201,9 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
         if (wantedAhead[p] === stamp || vis1(t) || pathTiles.includes(t)) continue;
         wanted[p] = 0; cutStars -= pCount[p]; flightRoom++;
       }
-    }
+      stats.need = need; stats.room = room;
+    } else { stats.need = 0; stats.room = 0; }
+    stats.free = free.length;
     // the maps' weights, in tile order, parents first: toward 1 once a map is here, its tree is on and its parent's is
     // in, never more than its parent's. A map's light moves between its own cells and its parent's, so its weight eases
     // as a page's does (ease): what comes in starts where it shows as one step, on the cells it comes to, and what goes
