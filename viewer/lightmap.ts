@@ -204,7 +204,6 @@ fn main(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) li: u
     R[k] = r; total += r;
   }
   if (li >= c.count) { total = 0.0; }
-  /*far:cell*/
   let rc = fromCam(cell.pos);
   let d2 = max(dot(rc, rc), 1e-30);
   let spx = c.side * P.fpx / sqrt(d2);
@@ -335,10 +334,10 @@ export type Target = { frame: GPUBuffer; light: GPUBuffer; w: number; h: number;
  *  covers a cell and everywhere. */
 export type KeptView = { r: number[]; u: number[]; f: number[]; tanX: number; tanY: number; foot: number; all: number };
 
-export function createLightMap(device: GPUDevice, common: string, pool: Pool, colours: GPUBuffer, patch = (code: string) => code) {
+export function createLightMap(device: GPUDevice, common: string, pool: Pool, colours: GPUBuffer) {
   const compute = (code: string, entryPoint: string) =>
     device.createComputePipeline({ layout: "auto", compute: { module: device.createShaderModule({ code }), entryPoint } });
-  const cellsPipe = compute(patch(common + CELLS), "main");
+  const cellsPipe = compute(common + CELLS, "main");
   const changes = device.createShaderModule({ code: CHANGES });
   const changePipe = (entryPoint: string) => device.createComputePipeline({ layout: "auto", compute: { module: changes, entryPoint } });
   const pagePipe = changePipe("page"), kidPipe = changePipe("kid"), clearPipe = changePipe("clearK");
