@@ -2239,17 +2239,26 @@ async function main() {
         tsRead!.unmap(); tsBusy = false;
         const ms = Number(t[1] - t[0]) / 1e6;
         // the kept picture's pass is timed apart: the budget sees the frame without it, as it would draw at no rest
-        const km = keeping && t[5] > t[4] ? Number(t[5] - t[4]) / 1e6 : 0;
+        const km = keeping && t[5] > t[4] && Number(t[5] - t[4]) < 1e9 ? Number(t[5] - t[4]) / 1e6 : 0;
         // and only the time the frame's own passes ran: on a GPU other programs share, a frame's first and last
         // timestamps can be tens of ms apart while its passes took a few (#100: lone frames of 10 to 76 ms, between the
         // passes, with the frames still coming at the screen's pace). The passes' own times overlap a little, so their
         // sum is the larger in a frame nothing came between
-        const d = (a: number, b: number) => t[b] > t[a] ? Number(t[b] - t[a]) / 1e6 : 0;
+        const d = (a: number, b: number) => { const x = t[b] > t[a] ? Number(t[b] - t[a]) / 1e6 : 0; return x < 1000 ? x : 0; };
         const mm = Number(t[3] - t[2]) / 1e6;
-        const own = d(0, 6) + km + (mapping && mm > 0 && mm < 1000 ? mm : 0) + d(7, 1);
-        if (ms > 0 && ms < 1000) {
-          gpuMs = gpuMs * 0.9 + ms * 0.1; budget.gpuSample((own > 0 ? Math.min(ms, own) : ms) - km); gpuTimes.push(ms); gpuSeen++; if (gpuTimes.length > 1000) gpuTimes.shift();
-          if (keeping) { still!.timing(km, (own > 0 ? Math.min(ms, own) : ms) - km); keptTimes.push(km); if (keptTimes.length > 1000) keptTimes.shift(); }
+        const computed = d(0, 6) + km + (mapping && mm > 0 && mm < 1000 ? mm : 0), own = computed + d(7, 1);
+        // The frame's first and last timestamps are from different passes, the last from the render pass. Firefox's
+        // are not on one clock: its span reads negative on most frames and short of the passes in it on the rest, and
+        // its render pass reads nothing on most frames and a frame's worth on others. So the budget had no samples
+        // there and drew every star. A span is the frame's only where it holds the passes in it; else the compute
+        // passes' own sum is, without the render pass (a triangle over the screen and the selected star: little)
+        const wide = ms > 0 && ms < 1000 && ms >= 0.75 * own;
+        const gpuFrame = wide ? (own > 0 ? Math.min(ms, own) : ms) : computed;
+        if (gpuFrame > 0 && gpuFrame < 1000) {
+          const span = wide ? ms : computed;
+          // the stars' pass on its own too: the budget changes the stars by their share of the frame
+          gpuMs = gpuMs * 0.9 + span * 0.1; budget.gpuSample(gpuFrame - km, d(0, 6)); gpuTimes.push(span); gpuSeen++; if (gpuTimes.length > 1000) gpuTimes.shift();
+          if (keeping) { still!.timing(km, gpuFrame - km); keptTimes.push(km); if (keptTimes.length > 1000) keptTimes.shift(); }
         }
         if (mapping && mm > 0 && mm < 1000) { mapTimes.push(mm); if (mapTimes.length > 1000) mapTimes.shift(); }
         gpuLog.push([fid, ms, km, mapping ? mm : 0, d(0, 6), d(7, 1)]); if (gpuLog.length > 2000) gpuLog.shift();
