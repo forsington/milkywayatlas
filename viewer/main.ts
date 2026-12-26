@@ -13,7 +13,7 @@ import { clippedPath } from "./clip";
 import { createOverlay, type Op, type Shade } from "./overlay";
 import { createSpeed } from "./speed";
 import { createCount, TILES_TIP } from "./count";
-import { createCtl, keptPos, maxQAt, total } from "./stars-control";
+import { createCtl, keptPos, maxQAt, total, setLight } from "./stars-control";
 import { createMeter, type MeterStar } from "./meter";
 import { smallCard, rangeHtml, type Fact } from "./smallcard";
 // The atlas switch's data use (the owner, 2026-12-23), measured on layers-1.4/all in Edge with an empty cache, 1440 x 900:
@@ -1028,6 +1028,7 @@ async function main() {
     device.queue.writeBuffer(starBuf, off, rec);
     took(rec, off / 16);
     loaded = (off + rec.length) / 16;
+    if (loaded >= IN_FILE) setLight(qHist);   // the whole file in: its own counts, the same the build gave qhist.json
     updateCertaintyCount();
   }, IN_FILE * 16);
 
@@ -2207,7 +2208,7 @@ async function main() {
       countRead.mapAsync(GPUMapMode.READ).then(() => {
         const n = new Uint32Array(countRead.getMappedRange())[0];
         countRead.unmap(); countBusy = false;
-        counter.show(n, pool ? total(atlasNow, sliderPos) : drawnCount());
+        counter.show(n, total(atlasNow, sliderPos));   // the Stars control's number: every star of the position at the slider, drawn yet or not
       });
     }
     if (doTs) {
