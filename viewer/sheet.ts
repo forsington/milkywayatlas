@@ -584,5 +584,31 @@ export function createSheet(ctx: SheetCtx) {
       <h3>Source</h3><table class="sh-src">${src.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join("")}</table>
       <div class="sh-links">${links.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(t)} ↗</a>`).join("")}</div>`;
   }
-  return { html, sunHtml, wire };
+  /** The sheet of a star new in 1.4 (#99), which has no card on the server: what its tile's files say (place,
+   *  distance and its range, absolute magnitude, age and metallicity where Gaia DR4 gives them), each with its chart.
+   *  A value the files do not have is left out, not shown as N/A. o: the line under the name (its layer or the
+   *  cluster or galaxy it is in), what the distance rests on (a tip and a source line) and its Gaia DR4 record. */
+  function treeHtml(r: Rec, o: { sub: string; distTip: string; distFrom: string; link: string }) {
+    const col = swatch({ colour_index: r.colour_byte / 255 * 5.6 - 0.6 });
+    const title = r.source_id ? `Gaia DR4 ${r.source_id}` : r.hip ? `HIP ${r.hip}` : "A star";
+    const l = Math.atan2(r.y, r.x), b = Math.atan2(r.z, Math.hypot(r.x, r.y)), fromCentre = Math.hypot(r.x - ctx.R0, r.y, r.z);
+    const k = { col, l, b } as Read;
+    const M = r.abs_mag as number, V = M + 5 * Math.log10(r.dist / 10), L = 10 ** (-0.4 * (M - 4.83));
+    const eye = V < 6.5 ? "seen by eye" : V < 9 ? "binoculars" : "telescope";
+    const src: [string, string][] = [["Position and brightness", "ESA Gaia DR4"], ["Distance", o.distFrom]];
+    if (Number.isFinite(r.age) || Number.isFinite(r.mh)) src.push(["Age and metallicity", "ESA Gaia DR4"]);
+    return `${head(col, title, `<div class="sh-sub">${o.sub}</div>`)}
+      ${row("Distance", `${lyOf(r.dist)} ly <i>${sig(r.dist, 4)} pc</i>`, r.range ? `<div${tip(o.distTip)}>${rangeSvg(r.range, lyOf, W, "viz")}</div>` : "", o.distTip)}
+      ${Number.isFinite(M) ? row("Brightness seen from here", `V ${num(V, 2)} <i>${eye}</i>`, strip({ lo: -2, hi: 14, flip: true, value: V, shade: [-2, 6.5], dot: col,
+        refs: [{ v: 6.5, label: "eye limit" }], ends: ["V 14, fainter", "brighter, V −2"], tipText: "Its brightness in V as seen from the Sun, not corrected for dust." }))
+      + row("Light it gives out, visible", `${xSun(L)} × Sun`, strip({ lo: 1e-4, hi: 1e6, log: true, value: L, dot: col, refs: [{ v: 1, label: "Sun", colour: sunCol }],
+        ends: ["1/10,000", "1,000,000 × Sun"], tipText: `From its absolute magnitude in V, ${num(M, 2)}, against the Sun's 4.83.` })) : ""}
+      ${Number.isFinite(r.age) ? ageRow(r, k) : ""}
+      ${Number.isFinite(r.mh) ? mhRow(r, k) : ""}
+      ${row("In the sky", `l ${num((l * 180 / Math.PI + 360) % 360, 1)}°, b ${num(b * 180 / Math.PI, 1)}°`, skyChart(k))}
+      ${row("In the galaxy", `${lyOf(fromCentre)} ly from the centre`, galaxyChart(r, col, fromCentre))}
+      <h3>Source</h3><table class="sh-src">${src.map(([a, c]) => `<tr><td>${a}</td><td>${c}</td></tr>`).join("")}</table>
+      ${o.link ? `<div class="sh-links"><a href="${o.link}" target="_blank" rel="noopener">Gaia DR4 record (ESA archive) ↗</a></div>` : ""}`;
+  }
+  return { html, sunHtml, treeHtml, wire };
 }

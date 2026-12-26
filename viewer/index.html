@@ -12,6 +12,20 @@
 <meta name="description" content="A map of 1.11 billion stars, 111.7 million of them placed by their own parallax.">
 <link rel="stylesheet" href="./font.css">
 <link rel="stylesheet" href="./landing.css">
+<script>
+  // A page the atlas switch opened (main.ts, leave: the address carries the camera) shows the view it left, a still of
+  // it, behind the loading bar, never the landing page (loading.ts)
+  (function () {
+    var q = new URLSearchParams(location.search);
+    if (!q.has("cam") || !q.has("enter")) return;
+    document.documentElement.classList.add("switching");
+    try {
+      var still = sessionStorage.getItem("mw-switch-still");
+      sessionStorage.removeItem("mw-switch-still");
+      if (still) document.documentElement.style.setProperty("--still", 'url("' + still + '")');
+    } catch (e) { /* no still: black behind the bar */ }
+  })();
+</script>
 <style>
   /* 1.1 design (#38, take S3): black and white; colour only on what is drawn in space, each layer in its own colour.
      Oxanium (landing.css), rounded panels, no blur. The dock at the bottom holds search, the views, Places and the menu. */
@@ -97,6 +111,10 @@
   #count .hidden { display: none; }
   #tag a { color: #fff; text-decoration: underline; text-decoration-color: rgba(255,255,255,0.35); }
   body.sheet-open #count { right: 400px; }
+  /* a structure's panel (#sinfo, 296 px wide with its padding) opens at the top right too: the counts and the switch
+     move to its left, and never sit over it */
+  body:has(#sinfo:not(.hidden)) #count { right: 322px; }
+  body.sheet-open:has(#sinfo:not(.hidden)) #count { right: 708px; }
   #dials { right: 14px; top: 50px; width: 240px; background: var(--panel); border: 1px solid var(--line);
     border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
   #dials .row { display: grid; grid-template-columns: 92px 1fr 38px; align-items: center; gap: 6px; font-size: 12px; }
@@ -407,7 +425,8 @@
     #count .ct-atlas button { padding: 5px 9px 6px; }
     #count .ct-atlas button:first-child { padding-left: 14px; } #count .ct-atlas button:last-child { padding-right: 14px; }
     #count .ct-note { width: min(250px, calc(100vw - 44px)); font-size: 12px; }
-    body.sheet-open #count { right: max(22px, env(safe-area-inset-right)); }   /* the sheet sits low on a phone */
+    body.sheet-open #count, body:has(#sinfo:not(.hidden)) #count, body.sheet-open:has(#sinfo:not(.hidden)) #count {
+      right: max(22px, env(safe-area-inset-right)); }   /* the sheet and the panel sit low on a phone */
     #search { order: 1; width: 100%; margin-bottom: 4px; }
     #search .list { width: 100%; box-sizing: border-box; }
     #views { order: 2; flex: 1 1 0; min-width: 0; justify-content: space-around; }
@@ -448,6 +467,7 @@
 <canvas id="gpu"></canvas>
 <canvas id="overlay"></canvas>
 <div id="loading"></div>
+<div id="still"></div>
 <div id="landing">
   <img class="sky" src="./landing.webp" alt="The Milky Way toward the galactic centre, drawn from the atlas's own stars" fetchpriority="high">
   <div class="door">

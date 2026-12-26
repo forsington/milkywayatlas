@@ -7,7 +7,7 @@
 import { createStructures, KIND_COLOUR, type Kind, type MarkerLabel } from "./structures";
 import { enter, MESSAGE, starsInWords } from "./landing";
 import { createSheet, drawnSize, pubReady, starSize, SIZE_T, SUN, sunLightMinutes } from "./sheet";
-import { loadStars, starsThatFit, tilesBar } from "./loading";
+import { loadStars, starsThatFit, switchBar, tilesBar } from "./loading";
 import { createDrawBudget } from "./budget";
 import { clippedPath } from "./clip";
 import { createOverlay, type Op } from "./overlay";
@@ -1861,6 +1861,8 @@ async function main() {
   // in this page, the Estimated tree's pages coming in beside the Measured ones'. Every other change is a new page: Light
   // draws stars.bin with none of the streaming engine, and going down from Full frees what the Estimated pages took,
   // which a pool keeps (its slabs only grow). The camera, the star picked and its open sheet go along in the address
+  let fillBar: ReturnType<typeof switchBar> | null = null;   // Measured to Full: the bar, until the first stars are in
+  let snapping: (() => void) | null = null;                   // a new page for another position: after the next frame
   let atlasNow: Atlas = !pool ? "light" : pool.treesOn.includes("e") ? "full" : "measured";
   const hasE = !!pool?.trees.some((t) => t.name === "e");
   // the counts: the build's when streaming; in Light, which reads no tiles, the build's from tiles.json alone, or
@@ -1888,9 +1890,28 @@ async function main() {
       pool.setTree("e", true); atlasNow = "full"; updateCertaintyCount();
       const q = new URLSearchParams(location.search); q.delete("stars"); q.delete("trees"); q.set("atlas", "full");
       history.replaceState(null, "", "?" + q.toString().replace(/=(&|$)/g, "$1"));
+      fillBar = switchBar(fullStars);   // the Estimated pages come in under the same bar a new page shows
       return;
     }
-    location.replace(addressFor(a));
+    leave(addressFor(a));
+  }
+  /** Another position in a new page (pickAtlas): a still of the view goes along in sessionStorage, and the new page
+   *  shows it behind the loading bar, not the landing page, until its own stars are in (index.html, loading.ts). */
+  function leave(to: string) {
+    fillBar?.cancel(); fillBar = null;
+    try { sessionStorage.removeItem("mw-switch-still"); } catch { /* none kept */ }
+    let gone = false;
+    const go = () => { if (!gone) { gone = true; location.replace(to); } };
+    snapping = () => {
+      try {
+        const w = canvas.clientWidth, h = canvas.clientHeight, c = document.createElement("canvas");
+        c.width = w; c.height = h;
+        c.getContext("2d")!.drawImage(canvas, 0, 0, w, h);
+        sessionStorage.setItem("mw-switch-still", c.toDataURL("image/jpeg", 0.85));
+      } catch { /* no still: the new page's bar shows on black */ }
+      go();
+    };
+    setTimeout(go, 500);   // no frame drawn by then: go without the still
   }
   /** The address of this view in another position: the camera, the star picked (by its row in stars.bin, or with the
    *  tiles to the tiles its row in tile order, the same in Measured and Full) and whether its sheet is open. */
@@ -1998,6 +2019,7 @@ async function main() {
       pool.update({ pos: cam.pos, f, r, u, tanY: Math.tan(cam.fov / 2), W, H, exposure: ff[19], tone: look.tone, dt, limit: Math.min(budget.limit, starCap),
         ahead: aheadOf(dt), flying: !!(flight?.move || anim), smear: certainty === 0 || certainty === 1, keep });
       loaded = pool.resident;
+      if (fillBar) { const c = pool.cutIn; fillBar.progress(c.inn, c.of); if (fillBar.over) fillBar = null; }
     } else if (budget.frame(now, intervals[intervals.length - 1], shown, loaded < N)) updateCertaintyCount();
     const drawN = shown + 2;
     fu[22] = drawN; fu[48] = shown; fu[49] = extra; fu[50] = SUN_ROW;
@@ -2085,6 +2107,7 @@ async function main() {
     if (doTs) { enc.resolveQuerySet(tsQuery!, 0, 8, tsResolve!, 0); enc.copyBufferToBuffer(tsResolve!, 0, tsRead!, 0, 64); }
     device.queue.submit([enc.finish()]);
     lastSubmit = performance.now(); submitted++;
+    if (snapping) { const f = snapping; snapping = null; f(); }   // the atlas switch's still, of the frame just drawn
     const c3 = performance.now();
     if (picked) readPick();
     if (summing) summing();
@@ -2481,9 +2504,13 @@ async function main() {
     const r = selected.rec;
     if (!r) { tagEl.className = "ui"; tagEl.innerHTML = `<div class="t2">Reading the record…</div>`; return; }
     if (r.error) { tagEl.className = "ui"; tagEl.innerHTML = `<div class="t2">${esc(r.error)}</div>`; return; }
-    if (r.treeOnly) { tagEl.className = "ui"; tagEl.innerHTML = treeTag(r); tagEl.querySelector<HTMLButtonElement>(".fly")?.addEventListener("click", flyToSelected); tagEl.querySelector<HTMLButtonElement>(".x")?.addEventListener("click", closeCard); return; }
+    if (r.treeOnly) {
+      // a star new in 1.4 (#99): its small card, and with More its sheet, as every other star's
+      if (more) { cardEl.className = "ui sheet"; cardEl.innerHTML = treeSheet(r); if (sheetRow !== selected.row) { cardEl.scrollTop = 0; sheetRow = selected.row; } }
+      else { tagEl.className = "ui"; tagEl.innerHTML = treeTag(r); tagEl.querySelector<HTMLButtonElement>(".more")!.onclick = () => { more = true; renderCard(); if (selected && Number.isFinite(selected.pos[0])) nudgeIntoView(selected.pos); }; }
+    }
     // the Sun has the same card and sheet in every look (#88)
-    if (r.sun || cardLook.key === "D") {
+    else if (r.sun || cardLook.key === "D") {
       if (more) {
         cardEl.className = "ui sheet"; cardEl.innerHTML = r.sun ? starSheet.sunHtml(ZSUN) : starSheet.html(r);
         starSheet.wire(cardEl);
@@ -2611,21 +2638,32 @@ async function main() {
   function treeValues(r: Rec) {
     if (!("mh" in r)) return "";
     const gyr = (v: number) => num(v, v < 1 ? 2 : 1), dex = (v: number) => `${v > 0 ? "+" : v < 0 ? "\u2212" : ""}${num(Math.abs(v), 2)}`;
-    const age = r.age === null ? "N/A" : `${gyr(r.age)} billion years${r.age_lo !== null && r.age_hi !== null ? ` (${gyr(r.age_lo)} to ${gyr(r.age_hi)})` : ""}`;
-    return `<div class="t2" title="Gaia DR4, FLAME; in brackets where it lies with two chances in three">age ${age}</div>
-      <div class="t2" title="[M/H] against the Sun's, Gaia DR4${r.mh_from ? `, ${esc(r.mh_from)}` : ""}">metallicity ${r.mh === null ? "N/A" : `${dex(r.mh)} dex`}</div>`;
+    const age = r.age === null ? "" : `${gyr(r.age)} billion years${r.age_lo !== null && r.age_hi !== null ? ` (${gyr(r.age_lo)} to ${gyr(r.age_hi)})` : ""}`;
+    // a value Gaia DR4 does not give is left out
+    return (age ? `<div class="t2" title="Gaia DR4, FLAME; in brackets where it lies with two chances in three">age ${age}</div>` : "") +
+      (r.mh === null ? "" : `<div class="t2" title="[M/H] against the Sun's, Gaia DR4${r.mh_from ? `, ${esc(r.mh_from)}` : ""}">metallicity ${dex(r.mh)} dex</div>`);
   }
+  const treeLink = (r: Rec) => r.source_id ? `https://gea.esac.esa.int/tap-server/tap/sync?REQUEST=doQuery&LANG=ADQL&FORMAT=csv&QUERY=${encodeURIComponent(`SELECT * FROM gaiadr4.gaia_source WHERE source_id = ${r.source_id}`)}` : "";
+  // the line under the name: the cluster or galaxy it is in, else its layer, each with what its distance rests on
+  const treeKind = (r: Rec) => r.member ? `<div class="t2 kind est"${tip(MEMBER_TIP[r.member.kind] ?? MEMBER_TIP.galaxy)}>In ${esc(r.member.name)}</div>`
+    : `<div class="t2 kind${r.tree === TREE_NAMES.v ? "" : " est"}"${tip(r.tree === TREE_NAMES.v ? CARD_TIP.m : CARD_TIP.e)}>${esc(r.tree)}</div>`;
   function treeTag(r: Rec) {
     const id = r.source_id ? `Gaia DR4 ${esc(r.source_id)}` : r.hip ? `HIP ${r.hip}` : "";
-    const link = r.source_id ? `https://gea.esac.esa.int/tap-server/tap/sync?REQUEST=doQuery&LANG=ADQL&FORMAT=csv&QUERY=${encodeURIComponent(`SELECT * FROM gaiadr4.gaia_source WHERE source_id = ${r.source_id}`)}` : "";
+    const link = treeLink(r);
     return `<button class="x" title="Close">×</button><div class="t1"><b>${id || "A star"}</b></div>
-      ${r.member ? `<div class="t2 kind est"${tip(MEMBER_TIP[r.member.kind] ?? MEMBER_TIP.galaxy)}>In ${esc(r.member.name)}</div>`
-        : `<div class="t2 kind${r.tree === TREE_NAMES.v ? "" : " est"}"${tip(r.tree === TREE_NAMES.v ? CARD_TIP.m : CARD_TIP.e)}>${esc(r.tree)}</div>`}
+      ${treeKind(r)}
       <div class="t2">${lyOf(r.dist)} ly</div>${r.range ? rangeSvg(r.range, lyOf) : ""}
       <div class="t2">absolute magnitude ${num(r.abs_mag, 1)}</div>
       ${treeValues(r)}
       ${link ? `<div class="t2 dimmer"><a href="${link}" target="_blank" rel="noopener">Gaia DR4 record (ESA archive)</a></div>` : ""}
-      <div class="tagbtns">${FLY_BTN}</div>`;
+      <div class="tagbtns"><button class="more">More</button>${FLY_BTN}</div>`;
+  }
+  /** The sheet of a star new in 1.4: what treeTag says, with charts (sheet.ts). */
+  function treeSheet(r: Rec) {
+    const sub = r.member ? `In ${esc(r.member.name)}` : esc(r.tree);
+    const distTip = r.member ? MEMBER_TIP[r.member.kind] ?? MEMBER_TIP.galaxy : r.tree === TREE_NAMES.v ? CARD_TIP.m : CARD_TIP.e;
+    const distFrom = r.member ? `The distance of ${esc(r.member.name)}` : r.tree === TREE_NAMES.v ? "Its own Gaia DR4 parallax" : "Bailer-Jones et al. 2021, from its parallax and a model of the galaxy";
+    return starSheet.treeHtml(r, { sub, distTip, distFrom, link: treeLink(r) });
   }
 
   function widenTarget(row: number): number | null {

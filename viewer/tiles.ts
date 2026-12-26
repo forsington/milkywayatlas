@@ -608,7 +608,7 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
   // ---- what is drawn: the pages' weights ----
   const listed = new Uint8Array(nP), w = new Float32Array(nP), wWas = new Float32Array(nP);
   let drawnList: number[] = [];
-  let drawn = 0, resident = 0, opened = false;
+  let drawn = 0, resident = 0, opened = false, cutIn = { inn: 0, of: 0 };
   // ---- the kept picture's pages (still.ts) ----
   // staged: in the batch fading in toward the picture, drawn by the stage lists; baked: in the picture. fillWant: the
   // frame the page was last wanted for the picture. The cut may list a baked page, at its weight times what the picture
@@ -1157,14 +1157,18 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
     else if (!A) { nAhead = 0; aheadFrom = null; }
     for (let k = 0; k < nAhead; k++) { wantedAhead[aheadP[k]] = stamp; rankAhead[aheadP[k]] = k; }
     const tCut = performance.now();
-    // the atlas opens once the first OPEN stars of the cut are all in
-    if (!opened) {
+    // the atlas opens once the first OPEN stars of the cut are all in; once open, the same count says how far a tree
+    // turned on (Measured to Full) has come in
+    {
       let s = 0, inn = 0, k = 0;
       const first = Math.min(OPEN, v.limit, totalStars);
       for (; k < nCut && s < first; k++) { s += pCount[cutP[k]]; if (state[cutP[k]] === 2) inn += pCount[cutP[k]]; }
-      openPages = k;
-      onProgress(Math.min(inn, first), first);
-      if (inn >= s) { opened = true; onOpen(); }
+      cutIn = { inn: Math.min(inn, s), of: s };
+      if (!opened) {
+        openPages = k;
+        onProgress(Math.min(inn, first), first);
+        if (inn >= s) { opened = true; onOpen(); }
+      }
     }
     // in view: within the field of view and 140 px past it (a star's glow), or near enough for a star to be a sprite
     const mY = v.tanY * (1 + 280 / v.H), mX = v.tanY * (v.W / v.H) * (1 + 280 / v.W);
@@ -1483,6 +1487,8 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
     /** stars in the slabs */
     get resident() { return resident; },
     get opened() { return opened; },
+    /** Of the first stars of the cut (as many as the atlas opens on), how many are in. */
+    get cutIn() { return cutIn; },
     /** map cells with light left to draw, in view (read back from the GPU a frame or two late) */
     get mapCells() { return litCells; },
     /** map cells drawn: of the maps in view */

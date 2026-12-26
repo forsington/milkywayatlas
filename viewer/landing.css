@@ -30,6 +30,14 @@
   text-decoration: none; text-shadow: 0 0 4px #000; }
 #landing .version:hover { color: #c9d0db; }
 
+/* a page the atlas switch opened (index.html): no landing page; the view it left, still, under the bar until the
+   stars are in, the controls above it */
+html.switching #landing { display: none; }
+#still { display: none; }
+html.switching #still { display: block; position: fixed; inset: 0; z-index: 1; pointer-events: none; transition: opacity 0.5s ease;
+  background: #000 var(--still, none) center / 100% 100% no-repeat; }
+#still.gone { opacity: 0; }
+
 /* errors from the atlas itself show above the front door; empty while all is well */
 #loading:not(:empty) { z-index: 45; pointer-events: auto; }
 
