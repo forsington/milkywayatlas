@@ -772,22 +772,39 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
   // types' shares, 4 bytes a cell, into the cell's word 10; .gm and .ga, metallicity's and age's mean and share, 2
   // bytes a cell, into the low and high half of word 11. A map that comes later brings its own; one without (an older
   // build) keeps zeros, and lightmap.ts colours it by its bins ----
-  // .gq (pipeline/map_shares.py), once the certainty slider is below "any": the share of each cell's light at each step of
-  // the slider (SHARE_Q), 4 bytes a cell, never 0, into word 9
+  // .gq (pipeline/map_shares.py): the share of each cell's light at each step of the certainty slider (SHARE_Q), 4 bytes
+  // a cell, never 0, into word 9. Asked for before the slider first moves (smoke test round 8: in Firefox the first
+  // slide's glow shrank tile by tile for four seconds and more as they came, each written to the GPU with its map's whole
+  // record, 250 MB in all; a later slide's followed the slider): once no page has been on its way for SHARES_QUIET
+  // frames, and while the slider is at "any" only while none is, SHARES_LOW at a time. Below "any", at once
   const GLOW: Record<string, { size: number; word: number; shift: number; mask: number }> = {
     ".gt": { size: 4, word: 10, shift: 0, mask: 0 }, ".gm": { size: 2, word: 11, shift: 0, mask: 0xffff0000 }, ".ga": { size: 2, word: 11, shift: 16, mask: 0xffff },
     ".gq": { size: 4, word: 9, shift: 0, mask: 0 },
   };
+  const SHARES_QUIET = 60, SHARES_LOW = 4, SHARES_EVERY = 4;
   const glowOn = new Set<string>(), glowAsked: Record<string, Uint8Array> = {}, glowWait: [number, string][] = [];
-  let glowBusy = 0, sharesCame = false;
+  let glowBusy = 0, sharesCame = false, sharesAt = 0, quietFor = 0;
+  function glowCells(ext: string) {
+    if (glowOn.has(ext)) return;
+    glowOn.add(ext);
+    for (const t of mapped) askGlow(t, ext);
+  }
   function askGlow(t: number, ext: string) {
     const asked = glowAsked[ext] ??= new Uint8Array(nT);
     if (asked[t] || !maps[t] || !tMapCells[t]) return;
     asked[t] = 1; glowWait.push([t, ext]); pumpGlow();
   }
+  // The maps whose cells changed since the frame's last write (glowDone): each written to the GPU once a frame, not
+  // once a file, up to GLOW_FRAME bytes a frame. A map's whole record goes, so a frame of many small files is one
+  // write each, not one per file
+  const glowDirty = new Set<number>(), sharesNew = new Uint8Array(nT), GLOW_FRAME = 8 << 20;
   function pumpGlow() {
-    while (glowBusy < AT_ONCE && glowWait.length) {
-      const [t, ext] = glowWait.shift()!, M = maps[t], g = GLOW[ext];
+    for (let i = 0; glowBusy < AT_ONCE && i < glowWait.length;) {
+      const [t, ext] = glowWait[i];
+      // the shares while the slider is at "any": not while pages are on their way, and a few at a time
+      if (ext === ".gq" && gateWant === 255 && (inflight > 0 || glowBusy >= SHARES_LOW)) { i++; continue; }
+      glowWait.splice(i, 1);
+      const M = maps[t], g = GLOW[ext];
       if (!M) { glowAsked[ext][t] = 0; continue; }
       glowBusy++;
       void stream(tPath[t] + ext, 0, M.n * g.size - 1, true).then((b) => {
@@ -795,11 +812,24 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
         const ru = new Uint32Array(M.rec);
         if (g.size === 4) { const v = new Uint32Array(b.buffer, b.byteOffset, M.n); for (let i = 0; i < M.n; i++) ru[i * (CELL / 4) + g.word] = v[i]; }
         else { const v = new Uint16Array(b.buffer, b.byteOffset, M.n); for (let i = 0; i < M.n; i++) { const o = i * (CELL / 4) + g.word; ru[o] = ((ru[o] & g.mask) | (v[i] << g.shift)) >>> 0; } }
-        device.queue.writeBuffer(cb.cells, M.base * CELL, M.rec);
-        if (ext === ".gq") sharesCame = true;   // the children's part in their parents' cells at the slider is worked out again (addKid)
-        stats.typeBytes += b.length; changes++;
+        glowDirty.add(t); if (ext === ".gq") sharesNew[t] = 1;
+        stats.typeBytes += b.length;
       }).catch((e) => { console.warn(`tile ${tPath[t]}: no glow (${e.message ?? e})`); }).finally(() => { glowBusy--; pumpGlow(); });
     }
+  }
+  /** This frame's part of the cells the glow files changed, to the GPU; true when some shares (.gq) went. */
+  function glowDone() {
+    let bytes = 0, shares = false;
+    for (const t of glowDirty) {
+      if (bytes >= GLOW_FRAME) break;
+      glowDirty.delete(t);
+      const M = maps[t];
+      if (!M) continue;
+      device.queue.writeBuffer(cb.cells, M.base * CELL, M.rec);
+      bytes += M.rec.byteLength; changes++;
+      if (sharesNew[t]) { sharesNew[t] = 0; shares = true; }
+    }
+    return shares;
   }
   // ---- the maps' budget (mapBudget): past it, maps leave, as pages do, the least wanted first. A map may leave once
   // none of its tile's pages is here or baked and no child's map is here: its light goes back to its parent's cells over
@@ -848,6 +878,7 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
     cellRuns.free(M.base, M.n); chunkRuns.free(chunk0[t], Math.ceil(M.n / CHUNK));
     maps[t] = null; leaving[t] = 0; goneAt[t] = 0; mw[t] = mwWas[t] = dM[t] = 0;
     for (const a of Object.values(glowAsked)) a[t] = 0;
+    glowDirty.delete(t); sharesNew[t] = 0;
     if (tParent[t] >= 0) kidMaps[tParent[t]]--;
     mapsLeft++; changes++;   // out of mapped once this frame's leaving is done (mapsLeave)
   }
@@ -1535,9 +1566,12 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
       changes++;
     }
     // a map's part in its parent's cells: by bin as its weight changes; and at the gate, worked out whole each time
-    // (each child cell keeps what it put in), so a moved slider or shares come do all the maps in D again
-    const kidsAgain = gateMoved || sharesCame;
-    sharesCame = false;
+    // (each child cell keeps what it put in), so a moved slider, or shares come while it is below "any", do all the maps
+    // in D again: shares coming, at most every SHARES_EVERY frames. At "any" the shares are not read (shareAt)
+    if (glowDone()) sharesCame = true;
+    const kidsAgain = gateMoved || (sharesCame && gate < 255 && stamp - sharesAt >= SHARES_EVERY);
+    if (kidsAgain || gate === 255) sharesCame = false;
+    if (kidsAgain) sharesAt = stamp;
     for (const t of mapped) {
       const want = tParent[t] >= 0 && maps[t]!.up ? mw[t] : 0;
       if (want !== dM[t] || (kidsAgain && (want > 0 || dM[t] > 0))) { addKid(t, dM[t], want); dM[t] = want; }
@@ -1597,6 +1631,10 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
     });
     const tLists = performance.now();
     fetchMore(P, v.flying);
+    // the shares by certainty, before the slider first moves: once no page has been on its way for a second
+    quietFor = opened && inflight === 0 && !v.flying ? quietFor + 1 : 0;
+    if (quietFor >= SHARES_QUIET) glowCells(".gq");
+    if (glowWait.length) pumpGlow();
     const ms = performance.now() - t0;
     stats.cpuMs = stats.cpuMs * 0.95 + ms * 0.05;
     partLog.push([tCut - t0, tWeights - tCut, tKept - tWeights, tMaps - tKept, tLists - tMaps, t0 + ms - tLists]); if (partLog.length > 1000) partLog.shift();
@@ -1858,20 +1896,16 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
       slabs.forEach((s, k) => { s.types = typeBufs[k]; });   // slot 0, the Sun: 0, main sequence without dust, as in the file
     },
     /** The certainty slider's byte (stars-control.ts maxQAt): the glow follows it from the next frame on. Below 255
-     *  the maps' shares by certainty come (.gq). */
+     *  the maps' shares by certainty (.gq) not yet come are fetched at once, pages or not. */
     set gate(q: number) {
       gateWant = Math.max(0, Math.min(255, Math.round(q)));
-      if (gateWant < 255) this.glowCells(".gq");
+      if (gateWant < 255) { glowCells(".gq"); pumpGlow(); }
     },
     /** The gate the maps' D holds now (lightmap.ts draws at it). */
     get gate() { return gate; },
     /** The maps' glow by the stars in each cell (askGlow): .gt, .gm or .ga, for every map here and every one that
      *  comes from now on; .gq the shares by certainty. */
-    glowCells(ext: ".gt" | ".gm" | ".ga" | ".gq") {
-      if (glowOn.has(ext)) return;
-      glowOn.add(ext);
-      for (const t of mapped) askGlow(t, ext);
-    },
+    glowCells(ext: ".gt" | ".gm" | ".ga" | ".gq") { glowCells(ext); },
     /** A value map's side file (#99, pipeline/value_maps.py), as loadTypes does the star types: ext is .m or .a. */
     async loadSide(ext: string, progress: (share: number) => void) {
       if (sideBufs[ext]) return;
