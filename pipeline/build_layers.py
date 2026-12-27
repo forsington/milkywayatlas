@@ -34,8 +34,9 @@ WHO IS IN WHICH LAYER. Words as in GLOSSARY.md.
                  place it. A star of today's atlas that misses the bar and is not naked-eye goes here, where the
                  catalogue has it, whatever its own row of the full fetch says.
   Members        a star of a cluster or galaxy of clusters.csv (clusters.py: its proper motion and parallax agree with
-                 the object's, or Gaia's list puts it in a Magellanic Cloud) is drawn at the object's distance, with
-                 its depth, and carries the object's range: in v when its own parallax passes the bar, else in e,
+                 the object's, or Gaia's list puts it in a Magellanic Cloud) is drawn at the object's distance: a
+                 cluster's within its depth, a galaxy's inside the shape the viewer draws for it (clusters.place),
+                 and carries the object's range: in v when its own parallax passes the bar, else in e,
                  whatever its estimate says, and whether or not it has one. The 25 kpc limit and the Cloud rule below
                  are for the other stars: a galaxy's members are drawn out to Leo I, 254 kpc away. Today's stars of v
                  that are members are moved along their line of sight to the object (members pass, then moved()).
