@@ -1,5 +1,5 @@
 // &netlog (dev only, no UI): what a visit asks of the tile host, to price a real visitor on R2. Every request for tile data
-// (.t .c .m .a .p, index.bin, rows.json, maps.json and the value maps under /values/) is counted per 10 s, split into the
+// (.bin .t .c .m .a .p, the glow .gt .gm .ga .gq, index.bin, rows.json, maps.json and the value maps under /values/) is counted per 10 s, split into the
 // ones that went to the network and the ones the browser answered from its cache, with their bytes. Moves are marked: a
 // flight to a star or a hole, a preset view, flying by hand. Every 10 s and on pagehide the changed buckets and the new
 // marks go to /__netlog, which the dev server (vite.config.ts) appends to ~/.cache/mw-netlog/<session>.jsonl.
@@ -10,7 +10,7 @@
 // errors) and, once a second, the star pass's heartbeat (main.ts's beat(): frames drawn and submitted, how long the GPU
 // has left its queue's last check unanswered, the GPU memory held, the pool's state, the kept picture). A gap in the
 // beats is a page that stopped running; a check unanswered for seconds is a GPU that stopped answering.
-const TILE_DATA = /\/(tiles\/stars-[0-9a-f]{16}\/(?:[a-z]\/(?:index\.bin|r[0-7]*\.(?:bin|t|c|m|a|p))|rows\.json|maps\.json)|values\/[a-z]+\.bin)$/;
+const TILE_DATA = /\/(tiles\/stars-[0-9a-f]{16}\/(?:[a-z]\/(?:index\.bin|r[0-7]*\.(?:bin|t|c|m|a|p|gt|gm|ga|gq))|rows\.json|maps\.json)|values\/[a-z]+\.bin)$/;
 const BUCKET_MS = 10_000, HAND_STILL_MS = 500;
 type Kind = "fly" | "view" | "hand";
 type Bucket = { t: number; net: number; netBytes: number; cache: number; cacheBytes: number; ext: Record<string, number> };

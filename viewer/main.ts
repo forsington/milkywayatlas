@@ -1971,7 +1971,7 @@ async function main() {
   document.getElementById("info-estimated")!.textContent = starsInWords(fullStars - measuredStars);
   const lightMB = Math.round(N * 16 / 2 ** 20);   // as the landing page says it
   const everything = (trees: string[]) => {
-    const n = bytesOf(tileBuild ? tileBuild.base.split("/")[2] : null, trees, "all");
+    const n = bytesOf(tileBuild ? tileBuild.build : null, trees, "all");
     return n === null ? "" : sizeOf(n);
   };
   const counter = createCount(pool ? TILES_TIP : undefined, {
