@@ -388,7 +388,7 @@ export function createSolar(ctx: Ctx) {
       src = `J. Meeus, Astronomical Algorithms, after the lunar theory ELP-2000/82. Map: ${MAP_CREDITS.find(([n]) => n === "Moon")![1]}`;
     } else if (h.kind === "planet") {
       const P = planets[h.i].p;
-      dot = css(P.colour, 1); title = P.name; sub = "Planet";
+      dot = css(P.colour, 1); title = P.name; sub = P.name === "Earth" ? "Planet. Mostly harmless." : "Planet";
       rows = row("From the Sun", `${fmt(au, au < 10 ? 2 : 1)} AU`) + row("Light takes", lightTime(au).replace(/^/, "")) +
         row("Radius", `${P.radiusKm.toLocaleString("en", { maximumFractionDigits: 0 })} km`) +
         row("A year", P.periodYr < 2 ? `${Math.round(P.periodYr * 365.25)} days` : `${fmt(P.periodYr, 1)} years`) +
@@ -426,7 +426,7 @@ export function createSolar(ctx: Ctx) {
         return smallCard({ title: P.name, dot: css(P.colour, 1), main: km(e), mainTip: "From the Earth", kind: "Moon",
           facts: [["Light takes", `${fmt(e / 299792.458, 1)} seconds`, "From the Earth to it"], ["Radius", km(P.radiusKm)], ["From the Sun", far]], buttons });
       }
-      return smallCard({ title: P.name, dot: css(P.colour, 1), main: far, mainTip: "From the Sun", kind: "Planet",
+      return smallCard({ title: P.name, dot: css(P.colour, 1), main: far, mainTip: "From the Sun", kind: P.name === "Earth" ? "Planet. Mostly harmless." : "Planet",
         facts: [light(lightTime(au).replace("light-", "")), ["Radius", km(P.radiusKm)]], buttons });
     }
     if (h.kind === "probe") {
