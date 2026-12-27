@@ -52,16 +52,27 @@ async function clusterNamed(name: unknown): Promise<Cluster | null> {
   clusters ??= import("./clusters.json").then((m) => m.default as Cluster[]);
   return (await clusters).find((c) => c.name === name) ?? null;
 }
-/** The cluster or galaxy a star of the trees was drawn in, or null: its direction within the object's cone and its card's
- *  range the object's (the build gives every member exactly that range; rounded to 1/65535 of the distance on the card). */
+// A member's range is its object's, on the short card to 1 part in 65,535 of its distance: within 3e-5 of the object's.
+// 1e-4 keeps every member, and no star of the field whose own range happens to fall close to an object's
+// (pipeline/hf_export.py MATCH; at 1e-3, about 150 such stars showed as members of 69 open clusters)
+const MEMBER_MATCH = 1e-4;
+/** The cluster or galaxy a star of the trees was drawn in, or null, as pipeline/hf_export.py objects_of decides it: the
+ *  first object whose cone holds the star's direction and whose range the card's range matches. A member is drawn at
+ *  its object's distance plus an offset for the object's depth, so a third of them land outside the object's range, and
+ *  the short card clips the bound they passed to the star's own distance (build_layers.short_card: 65535). Those match
+ *  on the other bound alone. A card with both bounds clipped names no object. */
 async function memberOf(x: number, y: number, z: number, near: number, far: number): Promise<Cluster | null> {
-  if (!(near > 0) || !Number.isFinite(far)) return null;
+  const d = Math.hypot(x, y, z);
+  if (!(d > 0)) return null;
+  // a clipped bound is the distance itself; the nearest bound short of it is 1 part in 65,535 away
+  const nearOpen = near > d * (1 - 1e-6), farOpen = far < d * (1 + 1e-6);
+  const useNear = near > 0 && !nearOpen, useFar = Number.isFinite(far) && !farOpen;
+  if (!(useNear && useFar) && !(useNear && farOpen) && !(useFar && nearOpen)) return null;
   clusters ??= import("./clusters.json").then((m) => m.default as Cluster[]);
-  const list = await clusters, d = Math.hypot(x, y, z);
-  for (const c of list) {
+  for (const c of await clusters) {
     const cos = (x * c.u[0] + y * c.u[1] + z * c.u[2]) / d;
     if (cos < Math.cos(c.cone * Math.PI / 180)) continue;
-    if (Math.abs(near / c.near - 1) < 1e-3 && Math.abs(far / c.far - 1) < 1e-3) return c;
+    if ((!useNear || Math.abs(near / c.near - 1) < MEMBER_MATCH) && (!useFar || Math.abs(far / c.far - 1) < MEMBER_MATCH)) return c;
   }
   return null;
 }
@@ -2761,6 +2772,10 @@ async function main() {
       if (!got.error && (then === "jump" || flyWhenReady)) flyToSelected(); else if (!got.error && !flight?.move) faceSelected();
       return;
     }
+    // Measured and Full name a star of Light a member as its tile's card does (memberOf, as pipeline/hf_export.py), not
+    // as Light's member column does: for 11 stars they differ (an object's cone, a range just past the match)
+    const tileMember = TILES && tileBuild ? starCard(tileBuild, row).then((c) => c ? memberOf(c.x, c.y, c.z, c.near, c.far) : undefined)
+      .catch(() => undefined) : undefined;
     try {
       res = await fetch(`/api/card?row=${row}${ROWS}`); rec = await res.json(); if (TILES && res.ok) rec.tree = TREE_NAMES.v;
       // a Measured star new in 1.4 has no card on the server: its short card, as an Estimated star's (#99)
@@ -2781,7 +2796,13 @@ async function main() {
       selected.rec = { catalogue: "?", error: "The record for this star could not be loaded." };
       renderCard(); return;
     }
-    if (res.ok && rec.member) rec.member = await clusterNamed(rec.member).catch(() => null);
+    const fromTile = res.ok ? await tileMember : undefined;
+    if (fromTile !== undefined) {
+      rec.member = fromTile;
+      // a member's range is its object's (range.ts reads it from these)
+      if (fromTile) { rec.member_near_pc = fromTile.near; rec.member_far_pc = fromTile.far; }
+    }
+    else if (res.ok && rec.member) rec.member = await clusterNamed(rec.member).catch(() => null);
     if (selected?.row !== row) return;
     selected.rec = res.ok ? rec : { catalogue: "?", error: rec.error };
     if (res.ok) selected.pos = [rec.x, rec.y, rec.z];
@@ -2802,7 +2823,9 @@ async function main() {
     // abs_mag_v and colour_index as the splat pass reads them from the same record: the size it is drawn at up close
     const M = (c.p & 0xffff) / 1000 - 15, ci = (c.p >>> 16) & 255;
     return { treeOnly: true, tree: name, member, x: c.x, y: c.y, z: c.z, dist, abs_mag: M, colour_byte: ci, abs_mag_v: M, colour_index: ci / 255 * 5.6 - 0.6,
-      source_id: c.id, hip: c.hip, range: c.near > 0 ? { near: c.near, d: dist, far: c.far, estimated: tree !== "v" } : null,
+      // a member's range is its object's (a clipped bound is not), as pipeline/hf_export.py writes it
+      source_id: c.id, hip: c.hip, range: member ? { near: member.near, d: dist, far: member.far, estimated: tree !== "v" }
+        : c.near > 0 ? { near: c.near, d: dist, far: c.far, estimated: tree !== "v" } : null,
       ...(c.values ? { mh: c.values.mh, mh_from: c.values.mhFrom, age: c.values.age, age_lo: c.values.ageLo, age_hi: c.values.ageHi } : {}) };
   }
   const treeLink = (r: Rec) => r.source_id ? `https://gea.esac.esa.int/tap-server/tap/sync?REQUEST=doQuery&LANG=ADQL&FORMAT=csv&QUERY=${encodeURIComponent(`SELECT * FROM gaiadr4.gaia_source WHERE source_id = ${r.source_id}`)}` : "";
@@ -2820,8 +2843,11 @@ async function main() {
     const f = facts(r), g = rangeOf(r), kind = kindOf(r, g);
     const L = starSize(r, T_of, f.rel).L;
     const eye = r.v_mag < 6.5 ? "seen by eye" : r.v_mag < 9 ? "seen in binoculars" : "seen only in a telescope";
+    // a member names its object, as a tree star's card does
     return smallCard({ title: f.title, dot: swatch(r), also: f.others.slice(0, 2).join(", "), main: `${lyOf(f.d)} ly`,
-      kind, kindEst: kind !== "Measured", kindTip: KIND_TIP[kind] + (g?.estimated && r.estimate_from === "bailer_jones" ? " Distance from Bailer-Jones et al. (2021)." : ""),
+      kind: r.member ? `In ${r.member.name}` : kind, kindEst: !!r.member || kind !== "Measured",
+      kindTip: r.member ? MEMBER_TIP[r.member.kind] ?? MEMBER_TIP.galaxy
+        : KIND_TIP[kind] + (g?.estimated && r.estimate_from === "bailer_jones" ? " Distance from Bailer-Jones et al. (2021)." : ""),
       range: g ? rangeRow(g) : "",
       facts: [
         ["Brightness", `V ${num(r.v_mag, 1)}`, `Magnitude seen from here, ${eye}`],
