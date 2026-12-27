@@ -783,12 +783,9 @@ const NEAR_FROM: V3 = [1221, -662, 576], NEAR_AT: V3 = [-250, 150, -40];
 // light-years from the Sun, beyond the galactic centre and below the plane, looking across the Milky Way and Andromeda
 // at 24 degrees apart, so every galaxy of localgroup.json is in the frame, clear of the dock, down to the 3:2 window:
 // the two clumps and the dwarfs that orbit neither, out to the NGC 3109 group (2026-12-27; it was 1.4 million
-// light-years out, the Milky Way's dwarfs filling the view, until the owner asked where the rest of the group was)
+// light-years out, the Milky Way's dwarfs filling the view, until the owner asked where the rest of the group was;
+// he compared both and kept this one)
 const GROUP_FROM: V3 = [1486511, 420251, -672561], GROUP_AT: V3 = [-149200, 15687, -320453];
-// TRY (2026-12-27, remove once the owner picks): the earlier close framing, 1.4 million light-years out, the Milky Way's
-// dwarfs filling the view, beside the wide one above; two buttons in the Local Group view switch between them
-const GROUP_CLOSE_FROM: V3 = [304416, -143018, 261046], GROUP_CLOSE_AT: V3 = [-38083, 74760, -34566];
-let groupClose = sessionStorage.getItem("mw-try-lg") === "close";
 // how far out the camera may go, in parsecs: 6,000,000 light-years from the Sun, past Andromeda (2.6 million),
 // Triangulum (2.6 million), Andromeda XVIII (4.4 million, the farthest of Andromeda's satellites) and Sextans A
 // (4.7 million, the farthest of the NGC 3109 group, localgroup.py), so the Milky Way's neighbours can be flown to and
@@ -1047,24 +1044,8 @@ async function main() {
   // aim: the view turns by direction, not by sliding a look point (the solar system view, where the look point would
   // sit parsecs ahead of a camera a few dozen AU from the Sun); k: the radius is interpolated in log of r + k
   let anim: null | { t0: number; dur: number; from: V3; to: V3; lookFrom: V3; lookTo: V3; centre: V3; aim?: V3; k?: number } = null;
-  // TRY (remove once the owner picks): Close or Wide for the Local Group view, shown only in that view
-  const tryLg = document.createElement("div");
-  tryLg.id = "trylg"; tryLg.hidden = true;
-  tryLg.innerHTML = `<button data-f="close">Close</button><button data-f="wide">Wide</button>`;
-  const tryCss = document.createElement("style");
-  tryCss.textContent = `#trylg { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 30; display: flex; gap: 8px; }
-    #trylg[hidden] { display: none; }
-    #trylg button { font: 14px Oxanium, sans-serif; color: #ddd; background: rgba(10,10,10,.85); border: 1px solid #555; border-radius: 999px; padding: 5px 14px; cursor: pointer; }
-    #trylg button.on { background: #fff; color: #000; border-color: #fff; }`;
-  document.head.append(tryCss); document.body.append(tryLg);
-  const tryMark = () => tryLg.querySelectorAll<HTMLButtonElement>("button").forEach((b) => b.classList.toggle("on", (b.dataset.f === "close") === groupClose));
-  tryLg.addEventListener("click", (ev) => {
-    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>("button[data-f]"); if (!b) return;
-    groupClose = b.dataset.f === "close"; sessionStorage.setItem("mw-try-lg", groupClose ? "close" : "wide"); tryMark(); go("group");
-  });
   function go(view: string) {
     netlog?.mark("view", { view });
-    tryLg.hidden = view !== "group"; tryMark();
     document.querySelectorAll<HTMLButtonElement>("#views button[data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === view));
     const from = [...cam.pos] as V3;
     const lookFrom = add3(cam.pos, mul3(forward(), Math.max(len3(sub3(cam.pos, [0, 0, 0])), 50)));
@@ -1079,7 +1060,7 @@ async function main() {
       // nearby clusters around the Sun
       to = [...NEAR_FROM] as V3; lookTo = [...NEAR_AT] as V3;
     } else if (view === "group") {
-      to = [...(groupClose ? GROUP_CLOSE_FROM : GROUP_FROM)] as V3; lookTo = [...(groupClose ? GROUP_CLOSE_AT : GROUP_AT)] as V3;
+      to = [...GROUP_FROM] as V3; lookTo = [...GROUP_AT] as V3;
     } else if (view === "top") {
       // issue #27: 50,000 ly above the Sun toward galactic north (+z), looking down at it, the galactic centre (+x)
       // up on screen. A hair toward the anticentre: straight down has no heading, and the camera needs one
