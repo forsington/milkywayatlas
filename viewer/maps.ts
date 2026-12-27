@@ -372,6 +372,37 @@ export function createMaps(h: Host) {
   let loading: number | null = null;                    // the share of star-types.bin that is in, while it downloads
   const tune = { even: 0.5, pivot: 2, rest: 0.03, reach: 7, region: 0.85, sharp: 6, gain: 3 };
   const vtune = { even: 0.5, pivot: 2, rest: 0.03, none: 0.35, reach: 7, region: 0.85, gain: 3 };
+  // The map and what is singled out on it, kept for the tab across a change of position (a new page) and a reload, as
+  // the star picked, the meter and the slider are (smoke test round 7). Put back once offer() knows which maps this
+  // position has: one it lacks (no value maps) is left out quietly, and the rest kept. A value map's range is kept
+  // as values, not places on its scale, which may differ between positions
+  const MAP_KEY = "mw-map";
+  type Kept = { kind: Kind; only: number | null; box: Box | null; range: [number, number] | null };
+  let kept: Kept | null = null;
+  try { kept = JSON.parse(sessionStorage.getItem(MAP_KEY) ?? "null"); } catch { /* none kept */ }
+  let restoring = true;   // until offer() is done, nothing is written over what was kept
+  function keep() {
+    if (restoring) return;
+    const vk = valOf(), r = range && vk && vals ? range.map((t) => valueAt(vals![vk].scale, t)) as [number, number] : range;
+    try { sessionStorage.setItem(MAP_KEY, JSON.stringify({ kind, only, box, range: r })); } catch { /* not kept */ }
+  }
+  async function restore() {
+    const k = kept;
+    kept = null;
+    // nothing kept, no maps here, or something picked meanwhile
+    if (!k || !info || kind !== "temp" || box || only !== null || range) { restoring = false; keep(); return; }
+    const has = k.kind === "type" || k.kind === "z" || ((k.kind === "mh" || k.kind === "age") && !!vals);
+    if (has) await colourBy(k.kind);
+    const fine = (b: unknown): b is Box => Array.isArray(b) && b.length === 4 && b.every(Number.isFinite);
+    if (fine(k.box)) await single(k.box, null);
+    else if ((kind as Kind) === "type" && Number.isInteger(k.only) && k.only! >= 0 && k.only! < TYPES.length) await single(null, k.only);
+    const vk = valOf();
+    if ((kind as Kind) === k.kind && scaled() && Array.isArray(k.range) && k.range.every(Number.isFinite)) {
+      const r = (vk ? k.range.map((v) => place(vals![vk].scale, v)) : k.range) as [number, number];
+      if (r[1] - r[0] >= 0.01) singleRange(r);
+    }
+    restoring = false; keep();
+  }
   // stars without a value: dimmed while nothing is singled out; while something is, as dim as the others left out
   // (owner, smoke test 2026-12-26), points and glow alike
   const noneNow = () => range || box ? vtune.rest : vtune.none;
@@ -643,7 +674,7 @@ export function createMaps(h: Host) {
     if (singled() && !(await need())) { box = null; only = null; }
     changed();
   }
-  function changed() { send(); sendVal(); sendGlow(); render(); }
+  function changed() { send(); sendVal(); sendGlow(); render(); keep(); }
 
   // ---------- the panel ----------
   const el = (tag: string, cls = "", text = "") => { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; };
@@ -872,7 +903,7 @@ export function createMaps(h: Host) {
       render();
     } catch (e) { console.info("no 1.4 maps:", e); }
   }
-  void offer();
+  void offer().then(restore);
 
   return {
     render,

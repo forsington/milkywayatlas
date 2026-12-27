@@ -12,7 +12,7 @@ const data = process.env.ATLAS_DATA ? resolve(process.env.ATLAS_DATA) : fileURLT
 const structures = resolve(process.env.ATLAS_STRUCTURES ?? resolve(data, "structures/look_structures.json"));
 // #100: the tiles (?stars=tiles) from ATLAS_TILES, by default <data>/tiles: tiles.json and the build it names
 const tiles = resolve(process.env.ATLAS_TILES ?? resolve(data, "tiles"));
-const TILE_FILE = /^\/(tiles\.json|stars-[0-9a-f]{16}\/([a-z]\/(index\.bin|r[0-7]*\.(bin|t|c|m|a|p|gt|gm|ga))|rows\.json|maps\.json))$/;   // a tree's folder: v, e; .c the short cards, .m .a .p the value maps' (#99), .gt .gm .ga their glow
+const TILE_FILE = /^\/(tiles\.json|stars-[0-9a-f]{16}\/([a-z]\/(index\.bin|r[0-7]*\.(bin|t|c|m|a|p|gt|gm|ga|gq))|rows\.json|maps\.json))$/;   // a tree's folder: v, e; .c the short cards, .m .a .p the value maps' (#99), .gt .gm .ga their glow, .gq its shares by certainty
 // 1.4's value maps, Metallicity and Age (#99, pipeline/value_maps.py): today's stars' files (/values/) from ATLAS_VALUES, by
 // default <data>/maps-1.4/today; a tile build's side files from beside its tiles, else from ATLAS_TILE_MAPS, by default
 // <data>/maps-1.4/<the tiles' folder name>
@@ -20,6 +20,8 @@ const values = resolve(process.env.ATLAS_VALUES ?? resolve(data, "maps-1.4/today
 const tileMaps = resolve(process.env.ATLAS_TILE_MAPS ?? resolve(data, "maps-1.4", basename(tiles)));
 // the maps' glow (pipeline/map_cells.py): beside the value maps, unless ATLAS_TILE_GLOW names another folder
 const tileGlow = resolve(process.env.ATLAS_TILE_GLOW ?? tileMaps);
+// the glow's shares by certainty (pipeline/map_shares.py, .gq): beside the glow, unless ATLAS_TILE_SHARES names another folder
+const tileShares = resolve(process.env.ATLAS_TILE_SHARES ?? tileGlow);
 const VALUE_FILE = /^\/(values\.json|mh\.bin|age\.bin)$/;
 // the card and search server /api goes to: ATLAS_API, by default cards.py on its port
 const api = process.env.ATLAS_API ?? "http://127.0.0.1:5178";
@@ -54,7 +56,10 @@ export default defineConfig(({ command }) => ({
         file = resolve(tileMaps, m[1]);   // the value maps' side files, kept apart from the build
         try { st = statSync(file); } catch {
           file = resolve(tileGlow, m[1]);
-          try { st = statSync(file); } catch { res.statusCode = 404; return res.end(); }
+          try { st = statSync(file); } catch {
+            file = resolve(tileShares, m[1]);
+            try { st = statSync(file); } catch { res.statusCode = 404; return res.end(); }
+          }
         }
       }
       const size = st.size;
