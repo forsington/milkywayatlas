@@ -1974,6 +1974,9 @@ async function main() {
     },
     open: { light: `${pool ? 255 : lightMB} MB`, measured: "0.6 GB", full: "0.6 GB" },
     flight: { light: "none", measured: "up to 0.2 GB", full: "up to 0.5 GB" },
+    // every file of the tree(s) plus the value maps, glow and shares beside them; summed on disk for the build
+    // stars-37191353ad0c6006 (2026-12-27): v 3.36 + 1.26 GB, e 30.15 + 11.24 GB. Light has no more than its start
+    all: { light: `${pool ? 255 : lightMB} MB`, measured: "4.6 GB", full: "46 GB" },
   });
   starsCtl.sync(); barOf(total(atlasNow, sliderPos));
   function pickAtlas(a: Atlas) {
