@@ -1975,7 +1975,7 @@ async function main() {
     if (a === atlasNow) return;
     keepAtlas(a);   // the next visit opens on it
     if (pool && atlasNow === "measured" && a === "full" && hasE) {
-      pool.setTree("e", true); atlasNow = "full"; updateCertaintyCount(); showGroupView();
+      pool.setTree("e", true); atlasNow = "full"; updateCertaintyCount(); showGroupView(); maps?.render();   // its counts are Full's
       const q = new URLSearchParams(location.search); q.delete("stars"); q.delete("trees"); q.set("atlas", "full");
       history.replaceState(null, "", "?" + q.toString().replace(/=(&|$)/g, "$1"));
       fillBar = switchBar(total("full", sliderPos));   // the Estimated pages come in under the same bar a new page shows
@@ -2023,6 +2023,10 @@ async function main() {
   // the page has to load again; back from the back/forward cache the address keeps the position alone again
   for (const a of document.querySelectorAll<HTMLAnchorElement>('a[href="/credits.html"]'))
     a.addEventListener("click", () => history.replaceState(null, "", addressFor(atlasNow)));
+  // leaving for another site: the view's address goes along, for a Back that loads the page again (index.html)
+  addEventListener("pagehide", () => {
+    try { sessionStorage.setItem("mw-resume", JSON.stringify({ at: location.pathname + location.search, to: addressFor(atlasNow) })); } catch { /* none */ }
+  });
   addEventListener("pageshow", (e) => {
     if (!e.persisted) return;
     const p = new URLSearchParams(location.search);
@@ -2041,7 +2045,8 @@ async function main() {
     history.replaceState(null, "", q ? "?" + q : location.pathname);
     const place = () => { if (c?.length === 6 && c.every(Number.isFinite)) { anim = null; flight = null; cam.pos = [c[0], c[1], c[2]]; cam.yaw = c[3]; cam.pitch = c[4]; cam.fov = c[5]; } };
     place();
-    if (star === "sun") { if (sheet) { more = true; renderCard(); } return; }
+    // the Sun picked again too (smoke test 2026-12-27: it was left unpicked), the view as it was
+    if (star === "sun") { selectSun(false); place(); if (sheet) { more = true; renderCard(); } return; }
     let row: number | null = null;
     if (trow && pool) row = Number(trow);
     else if (star && !pool) row = Number(star);
@@ -2530,7 +2535,7 @@ async function main() {
   // the fly-to button: one markup for the small card, the Sun's card and the star sheet (#84)
   const FLY_BTN = `<button class="fly" title="Fly to star (double-click)"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/><path d="M8 0v3M8 13v3M0 8h3M13 8h3"/></svg></button>`;
   let sheetRow = -1;
-  const starSheet = createSheet({ facts, published, provenance, derived, esc, num, sig, lyOf, pctStr, swatch, T_of, R0, fly: FLY_BTN });
+  const starSheet = createSheet({ facts, published, provenance, derived, esc, num, sig, lyOf, pctStr, swatch, T_of, R0, fly: FLY_BTN, record: (r: Rec) => recLink(r) });
   const SUN_REC = { sun: true };
   function sunTag() {
     return smallCard({ title: "Sun", dot: swatch({ colour_index: 0.82 }), main: "Origin", mainTip: `Every distance on the map is from the Sun. ${num(sunLightMinutes(), 1)} light-minutes from the Earth`,
@@ -2793,9 +2798,9 @@ async function main() {
         ["Brightness", `V ${num(r.v_mag, 1)}`, `Magnitude seen from here, ${eye}`],
         ["Temperature", r.colour_from === "none" ? "N/A" : `${Math.round(r.temperature_k ?? 0).toLocaleString("en")} K`, `Surface temperature, from the colour${r.hip_sptype ? `; type ${String(r.hip_sptype).replace(/\.+$/, "")}` : ""}`],
         ["Light", lumStr(L), "Light given out, compared with the Sun"]],
-      buttons: `<button class="more">Details</button>${recLink(r)}${FLY_BTN}` });
+      buttons: `<button class="more">Details</button>${FLY_BTN}` });
   }
-  // the star's record: Gaia DR4 in the ESA archive, else Hipparcos (the new reduction) in VizieR, else none
+  // the star's record, in the head of its sheet: Gaia DR4 in the ESA archive, else Hipparcos (the new reduction) in VizieR, else none
   function recLink(r: Rec) {
     const gaia = treeLink(r), url = gaia || (r.hip ? `https://vizier.cfa.harvard.edu/viz-bin/VizieR-5?-source=I/311/hip2&HIP=${r.hip}` : "");
     return url ? `<a class="rec" href="${url}" target="_blank" rel="noopener" title="${gaia ? "Gaia DR4 record in the ESA archive" : "Hipparcos record, new reduction (VizieR)"}">Record ↗</a>` : "";
@@ -2811,7 +2816,7 @@ async function main() {
     return smallCard({ title: id, main: `${lyOf(r.dist)} ly`,
       kind: r.member ? `In ${r.member.name}` : r.tree, kindEst: !!r.member || r.tree !== TREE_NAMES.v,
       kindTip: r.member ? MEMBER_TIP[r.member.kind] ?? MEMBER_TIP.galaxy : r.tree === TREE_NAMES.v ? CARD_TIP.m : CARD_TIP.e,
-      range: r.range ? rangeRow(r.range) : "", facts: fs, buttons: `<button class="more">Details</button>${recLink(r)}${FLY_BTN}` });
+      range: r.range ? rangeRow(r.range) : "", facts: fs, buttons: `<button class="more">Details</button>${FLY_BTN}` });
   }
 
   function widenTarget(row: number): number | null {

@@ -6,6 +6,7 @@ import numpy as np
 
 import build_tiles as T
 import map_cells as C
+import map_counts as M
 
 K, PAGE, FOLD, GRID = 512, 64, 64, 8
 rng = np.random.default_rng(99)
@@ -67,6 +68,11 @@ with tempfile.TemporaryDirectory() as tmp:
             worst = max(worst, np.abs(g[has > 0, 0] - np.maximum(mean[has > 0] * 255, 1)).max())
             assert (g[:, 0] >= 1).all(), f"{t['path']}: a mean of 0 reads as not yet come"
     assert worst <= 0.5 + 1e-9, f"off by {worst} of 255"
+
+    # the Maps panel's counts (map_counts.py): every star of the tree, by type
+    got = M.count_tree(build / "v")
+    assert got["stars"] == n, got
+    assert got["types"] == {name: int(((types & 3) == k).sum()) for k, name in enumerate(M.NAMES)}, got
 
     # a side file of the wrong length is refused
     t = tiles[-1]

@@ -45,5 +45,4 @@ css(`
 #tag .pc-facts div:last-child:not(:first-child) { text-align: right; }
 #tag .pc-facts span { display: block; font-size: 10.5px; line-height: 13px; color: #7c7c7c; }
 #tag .tagbtns { margin-top: 8px; }
-#tag a.rec { font-size: 12px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; text-decoration: none; color: #ddd; display: inline-flex; align-items: center; }
 `);

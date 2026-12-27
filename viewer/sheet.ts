@@ -65,6 +65,7 @@ export type SheetCtx = {
   lyOf: (pc: number) => string; pctStr: (r: number) => string; swatch: (r: Rec) => string;
   T_of: (ci: number) => number; R0: number;
   fly: string;   // the small card's fly-to button, as markup
+  record: (r: Rec) => string;   // the star's Record link (Gaia DR4 in the ESA archive, else Hipparcos in VizieR), as markup, or ""
 };
 
 // ---------- size and light, from brightness, colour and distance ----------
@@ -433,14 +434,15 @@ export function createSheet(ctx: SheetCtx) {
   }
 
   const row = (label: string, value: string, chart: string, t = "") => `<section class="sh-row"><div class="sh-v"${tip(t)}><span>${label}</span><b>${value}</b></div>${chart}</section>`;
-  // the head: the name, and at its right the small card's fly-to button (#84)
+  // the head: the name, and at its right the star's Record link (here, not on the small card: the owner, 2026-12-27)
+  // and the small card's fly-to button (#84)
   // the head stays at the top as the sheet scrolls, the close button in it (the owner, 2026-12-26)
-  const head = (col: string, title: string, sub: string) => `<div class="sh-head"><span class="dot" style="background:${col}"></span><div><h2>${esc(title)}</h2>${sub}</div>${ctx.fly}<button class="x" title="Close (Esc)">×</button></div>`;
+  const head = (col: string, title: string, sub: string, rec = "") => `<div class="sh-head"><span class="dot" style="background:${col}"></span><div><h2>${esc(title)}</h2>${sub}</div>${rec}${ctx.fly}<button class="x" title="Close (Esc)">×</button></div>`;
 
   function html(r: Rec) {
     const k = read(r), { f } = k;
     const pub = ctx.published(r);
-    return `${head(k.col, f.title, f.others.length || isWhiteDwarf(r.row) ? `<div class="sh-sub">${[...(isWhiteDwarf(r.row) ? ["White dwarf"] : []), ...f.others].map(esc).join(", ")}</div>` : "")}
+    return `${head(k.col, f.title, f.others.length || isWhiteDwarf(r.row) ? `<div class="sh-sub">${[...(isWhiteDwarf(r.row) ? ["White dwarf"] : []), ...f.others].map(esc).join(", ")}</div>` : "", ctx.record(r))}
       ${nextToSun(k, pictureOf(r))}
       ${row("Distance", `${lyOf(f.d)} ly <i>${sig(f.d, 4)} pc</i>`, distChart(r, k), k.how["Distance"])}
       ${row("Size", k.R === null ? "N/A" : `${xSun(k.R)} × Sun`, k.R === null ? ""
@@ -599,7 +601,7 @@ export function createSheet(ctx: SheetCtx) {
     const src: [string, string][] = [["Position and brightness", "ESA Gaia DR4"], ["Distance", o.distFrom]];
     const age = Number.isFinite(r.age), mh = Number.isFinite(r.mh);
     if (age || mh) src.push([age && mh ? "Age and metallicity" : age ? "Age" : "Metallicity", "ESA Gaia DR4"]);
-    return `${head(col, title, `<div class="sh-sub">${o.sub}</div>`)}
+    return `${head(col, title, `<div class="sh-sub">${o.sub}</div>`, ctx.record(r))}
       ${row("Distance", `${lyOf(r.dist)} ly <i>${sig(r.dist, 4)} pc</i>`, r.range ? `<div${tip(o.distTip)}>${rangeSvg(r.range, lyOf, W, "viz")}</div>` : "", o.distTip)}
       ${Number.isFinite(M) ? row("Brightness from the Sun", `V ${num(V, 2)} <i>${eye}</i>`, strip({ lo: -2, hi: 21, flip: true, value: V, shade: [-2, 6.5], dot: col,
         refs: [{ v: 6.5, label: "eye limit" }], ends: ["V 21, fainter", "brighter, V −2"], tipText: "Brightness in V as seen from the Sun, not corrected for dust." }))
