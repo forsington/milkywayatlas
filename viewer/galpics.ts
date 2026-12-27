@@ -1,23 +1,21 @@
-// TRY (owner, 2026-12-27: "are there pictures of the other galaxies that we can use instead of just a glow?" ... "try a
-// few but only ones we have no stars for"): five of the Local Group's galaxies whose stars the atlas does not draw wear
-// the Digitized Sky Survey's picture of them (viewer/galpics.py made them: the Milky Way's stars and the sky taken out,
-// the edge faded to black). The picture is the galaxy as seen from Earth; how it is laid on the galaxy's shape:
-//   a disc (Andromeda, Triangulum): on the disc's plane, each point of the plane taking the picture's pixel that lies on
-//     the line from the Sun through it. From the Sun's side it is the photograph exactly; from elsewhere it is the
-//     photograph stretched back onto the plane (by 1 / cos of the tilt across the line of nodes), and it fades as the
-//     disc turns edge on. It ends at the disc's radius: what the photograph shows past it, seen at a slant, is the
-//     disc's thickness and halo, which the plane cannot hold
-//   an ellipsoid (M32, M110, NGC 6822): a card facing the camera, its picture's long and short axes stretched to the
-//     ellipsoid's outline from there, so from Earth it is the photograph and from elsewhere the same light in the
-//     shape the atlas gives the galaxy
+// Pictures of the Local Group's galaxies whose stars the atlas does not draw (owner, 2026-12-27: "try a few but only ones
+// we have no stars for", then "that looks really good ... do all you can"): each wears the Digitized Sky Survey's
+// picture of it (viewer/galpics.py made them: the Milky Way's stars and the sky taken out, the edge faded to black;
+// pictures/galaxies.json lists them). The picture is the galaxy as seen from Earth; how it is laid on the galaxy's shape:
+//   a disc (Andromeda, Triangulum, NGC 3109): on the disc's plane, each point of the plane taking the picture's pixel
+//     that lies on the line from the Sun through it. From the Sun's side it is the photograph exactly; from elsewhere it
+//     is the photograph stretched back onto the plane (by 1 / cos of the tilt across the line of nodes), and it fades
+//     as the disc turns edge on. It ends at the disc's radius: what the photograph shows past it, seen at a slant, is
+//     the disc's thickness and halo, which the plane cannot hold
+//   an ellipsoid (the rest): a card facing the camera, its picture's long and short axes stretched to the ellipsoid's
+//     outline from there, so from Earth it is the photograph and from elsewhere the same light in the shape the atlas
+//     gives the galaxy (owner: "its fine if they are 2d sprites")
 // Added to the sky after the tone map, as the planets are: black adds nothing. It fades in once the picture is some
-// pixels across and the glow (structures.ts) gives way to it as it does. ?galpics=0: the glow alone, to compare.
+// pixels across and the glow (structures.ts) gives way to it as it does.
 import LOCAL_GROUP from "./localgroup.json";
-import m31Url from "./pictures/galaxy-m31.jpg?url";
-import m33Url from "./pictures/galaxy-m33.jpg?url";
-import ngc6822Url from "./pictures/galaxy-ngc6822.jpg?url";
-import m32Url from "./pictures/galaxy-m32.jpg?url";
-import m110Url from "./pictures/galaxy-m110.jpg?url";
+import MANIFEST from "./pictures/galaxies.json";
+
+const URLS = import.meta.glob("./pictures/galaxy-*.jpg", { eager: true, query: "?url", import: "default" }) as Record<string, string>;
 
 type V3 = [number, number, number];
 const sub3 = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -30,18 +28,13 @@ const cross3 = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a
 const smooth = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // the field each picture covers, degrees across (galpics.py's fov), and its edge, the galaxy's ellipse (arcmin)
-const PICTURES: { name: string; url: string; fov: number; a: number }[] = [
-  { name: "Andromeda Galaxy", url: m31Url, fov: 3.4, a: 95.3 },
-  { name: "Triangulum Galaxy", url: m33Url, fov: 1.35, a: 35.4 },
-  { name: "NGC 6822", url: ngc6822Url, fov: 0.5, a: 10.0 },
-  { name: "M32", url: m32Url, fov: 0.2, a: 4.4 },
-  { name: "M110", url: m110Url, fov: 0.45, a: 11.0 },
-];
-export const GALAXY_PICTURE_CREDIT = "Digitized Sky Survey - STScI/NASA, Colored & Healpixed by CDS";
+// and how bright it gets (peak, 0 to 1): a faint one (IC 1613, Leo A) leaves more of the glow
+type Entry = { name: string; file: string; fov: number; a: number; peak: number };
+const PICTURES = (MANIFEST as Entry[]).map((m) => ({ ...m, url: URLS[`./pictures/${m.file}`] })).filter((p) => p.url);
 // the picture fades in as its galaxy's ellipse grows from FADE_PX[0] to FADE_PX[1] CSS pixels in radius
 const FADE_PX = [3, 10];
-// and the glow gives way to it down to this share
-const GLOW_LEFT = 0.35;
+// and the glow gives way to a bright one down to this share; to a picture peaking under BRIGHT, less
+const GLOW_LEFT = 0.35, BRIGHT = 0.5;
 
 // the north celestial pole in the atlas's frame (galactic: l 122.932, b 27.128)
 const NCP: V3 = (() => { const l = 122.93192 * Math.PI / 180, b = 27.12825 * Math.PI / 180; return [Math.cos(b) * Math.cos(l), Math.cos(b) * Math.sin(l), Math.sin(b)]; })();
@@ -99,11 +92,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) off: vec3f, @location(
 }`;
 
 export function createGalaxyPictures(ctx: Ctx) {
-  const mode = new URLSearchParams(location.search).get("galpics");
-  let off = mode === "0";
-  // ?galpics=turn: a disc seen nearly edge on from Earth (Andromeda) keeps its picture only near Earth's line of sight,
-  // where the photograph needs little stretching; off it, the glow alone
-  const turn = mode === "turn";
+  let off = false;   // mw.galpics.shown = false (the console, for checks): the glow alone
   const gals = (LOCAL_GROUP as unknown as { galaxies: Galaxy[] }).galaxies;
   const { device } = ctx;
   const mod = device.createShaderModule({ code: SHADER });
@@ -118,10 +107,12 @@ export function createGalaxyPictures(ctx: Ctx) {
   const viewBuf = device.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const samp = device.createSampler({ magFilter: "linear", minFilter: "linear", mipmapFilter: "linear" });
   const PIC = 144;   // bytes per Pic
-  const items = PICTURES.map((p) => {
+  const items = PICTURES.filter((p) => gals.some((x) => x.name === p.name)).map((p) => {
     const g = gals.find((x) => x.name === p.name)!;
     const los = norm3(g.c), north = norm3(sub3(NCP, mul3(los, dot3(NCP, los)))), east = cross3(north, los);
-    return { p, g, los, north, east, buf: device.createBuffer({ size: PIC, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
+    // how far the picture's light reaches, in the glow's outline (the half-light ellipsoid; a disc's own radius)
+    const reach = Math.max(1, 0.8 * p.a / (len3(g.axes[0]) / g.d * 180 / Math.PI * 60));
+    return { p, g, los, north, east, reach, buf: device.createBuffer({ size: PIC, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
       bg: null as GPUBindGroup | null, w: 0, loading: false };
   });
   const weights = new Map<string, number>();
@@ -164,7 +155,6 @@ export function createGalaxyPictures(ctx: Ctx) {
         // the disc's plane, through its centre; each corner where the line from the Sun through it meets the plane
         const nrm = norm3(g.axes[2]);
         w *= smooth(0.06, 0.3, Math.abs(dot3(nrm, view)));
-        if (turn && Math.abs(dot3(nrm, los)) < 0.34) w *= smooth(Math.cos(50 * Math.PI / 180), Math.cos(20 * Math.PI / 180), dot3(view, los));
         corners = sky.map(([e, n]) => {
           const ray = add3(los, add3(mul3(east, e), mul3(north, n)));
           return sub3(mul3(ray, dot3(g.c, nrm) / dot3(ray, nrm)), g.c);
@@ -195,7 +185,13 @@ export function createGalaxyPictures(ctx: Ctx) {
   function draw(rp: GPURenderPassEncoder) {
     for (const it of items) if (it.w > 0.002 && it.bg) { rp.setPipeline(pipe); rp.setBindGroup(0, it.bg); rp.draw(6); }
   }
-  // how much of the glow (structures.ts) gives way to the picture
-  const glowShare = (name: string) => 1 - (1 - GLOW_LEFT) * (weights.get(name) ?? 0);
-  return { update, draw, glowShare, set shown(v: boolean) { off = !v; } };
+  // for structures.ts: how much of a galaxy's picture shows (0 to 1), how much of its glow is left beside it, and how far
+  // the picture reaches in its outline; null without a picture
+  const byName = new Map(items.map((it) => [it.g.name, it]));
+  function pictured(name: string) {
+    const w = weights.get(name); if (!w) return null;
+    const it = byName.get(name)!;
+    return { w, glow: 1 - (1 - GLOW_LEFT) * w * Math.min(1, it.p.peak / BRIGHT), reach: it.reach };
+  }
+  return { update, draw, pictured, set shown(v: boolean) { off = !v; } };
 }

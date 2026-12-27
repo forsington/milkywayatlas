@@ -1610,7 +1610,7 @@ async function main() {
     flyToHole, jump: (t, at) => { const c = cardLook; cardLook = { ...c, jump: "fly" }; jumpTo(t, at); cardLook = c; }, frameSky, canvas, holeDrawn: (name) => bh?.drawn(name) ?? "", holeWide: (name) => bh?.width(name) ?? "", holeMark: (name) => bh?.mark(name) ?? 1, holeReach: (name) => bh?.reach(name) ?? 0, tag: document.getElementById("tag")!, nudge: (t) => nudgeIntoView(t),
     onLayers: () => buildMarkers(),
     over: (x, y) => solar?.over(x, y) ?? false, blocks: (b) => solar?.blocks(b) ?? false,
-    onPicked: () => meterObject(), glowShare: (name) => galpics?.glowShare(name) ?? 1,
+    onPicked: () => meterObject(), pictured: (name) => galpics?.pictured(name) ?? null,
   });
   bh = createBlackHoles({
     device, format, frameBytes: FRAME_BYTES, cam, basis, width: () => canvas.clientWidth, height: () => canvas.clientHeight,

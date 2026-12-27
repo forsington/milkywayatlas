@@ -3,7 +3,7 @@ for"): the galaxy as the sky survey photographed it, with the sky and the Milky 
 away, so the atlas can lay it on the galaxy's shape (galpics.ts).
 
 Run from pipeline/:  uv run --no-project --with numpy --with scipy --with pillow python ../viewer/galpics.py
-(writes viewer/pictures/galaxy-*.jpg, bundled by Vite)
+(writes viewer/pictures/galaxy-*.jpg and galaxies.json, bundled by Vite)
 
 Source: the Digitized Sky Survey (DSS2), red and blue plates, in the colour HiPS CDS made of them (CDS/P/DSS2/color),
 cut out by CDS's hips2fits at the galaxy's centre (McConnachie 2012, as localgroup.py has it), north up, east left,
@@ -26,11 +26,15 @@ What is done to each, nothing more:
      Andromeda's own light, which the Andromeda picture carries
   3. Andromeda's picture has M32 in it, in front of its disc, and the edge of M110: each is drawn as its own picture
      at its own place, so in Andromeda's its ellipse takes a plane fitted to Andromeda's light round it
-  4. the edge: faded to black from FADE[0] to FADE[1] of the galaxy's ellipse (RC3's 25th-magnitude ellipse), so no
+  4. NGC 6822 only, in a field crowded with the Milky Way's stars: a light blur (1.2 px), so their leftovers do not
+     speckle it
+  5. the edge: faded to black from FADE[0] to FADE[1] of the galaxy's ellipse (RC3's 25th-magnitude ellipse), so no
      square shows. The atlas adds the picture to the sky, black adding nothing
 """
+import json
 import pathlib
 import sys
+import time
 import urllib.parse
 import urllib.request
 
@@ -48,9 +52,24 @@ FADE = (0.75, 1.1)
 # position angle (deg, east of north): the discs' as localgroup.py has them, the dwarfs' McConnachie's
 GALAXIES = {
     "Triangulum Galaxy": dict(file="galaxy-m33.jpg", ra=23.4621, dec=30.6599, fov=1.35, px=768, a=35.4, q=0.61, pa=23.0),
-    "NGC 6822": dict(file="galaxy-ngc6822.jpg", ra=296.2404, dec=-14.8031, fov=0.5, px=512, a=10.0, q=0.77, pa=150.0),
+    "NGC 6822": dict(file="galaxy-ngc6822.jpg", ra=296.2404, dec=-14.8031, fov=0.5, px=512, a=10.0, q=0.77, pa=150.0, soft=1.2),
     "M32": dict(file="galaxy-m32.jpg", ra=10.6743, dec=40.8652, fov=0.2, px=384, a=4.4, q=0.73, pa=159.0),
     "M110": dict(file="galaxy-m110.jpg", ra=10.0920, dec=41.6853, fov=0.45, px=512, a=11.0, q=0.58, pa=28.0),
+    # the rest that DSS shows as more than noise (owner, 2026-12-27: "do all you can"): McConnachie's centre, shape and
+    # angle, the edge at three half-light radii (WLM's at the bar DSS shows); NGC 3109 is a disc (localgroup.py's
+    # DISCS), its edge RC3's. Tried and left to the glow, DSS showing them as noise or a faint speckle: Andromeda I, II,
+    # III, VI and VII, Cetus, Tucana, Phoenix, Antlia, Aquarius, LGS 3, Leo T and the Sagittarius Dwarf Irregular
+    "IC 1613": dict(file="galaxy-ic1613.jpg", ra=16.1992, dec=2.1178, fov=0.884, px=512, a=20.4, q=0.89, pa=50.0),
+    "IC 10": dict(file="galaxy-ic10.jpg", ra=5.0721, dec=59.3039, fov=0.347, px=512, a=8.0, q=0.81, pa=0.0),
+    "NGC 3109": dict(file="galaxy-ngc3109.jpg", ra=150.7787, dec=-26.1597, fov=0.413, px=512, a=9.53, q=0.25, pa=93.0),
+    "NGC 185": dict(file="galaxy-ngc185.jpg", ra=9.7417, dec=48.3375, fov=0.329, px=512, a=7.6, q=0.85, pa=35.0),
+    "NGC 147": dict(file="galaxy-ngc147.jpg", ra=8.3004, dec=48.5089, fov=0.412, px=512, a=9.5, q=0.59, pa=25.0),
+    "Sextans B": dict(file="galaxy-sextansb.jpg", ra=150.0004, dec=5.3322, fov=0.139, px=384, a=3.2, q=0.69, pa=110.0),
+    "Sextans A": dict(file="galaxy-sextansa.jpg", ra=152.7533, dec=-4.6928, fov=0.321, px=512, a=7.4, q=0.83, pa=0.0),
+    "WLM": dict(file="galaxy-wlm.jpg", ra=0.4925, dec=-15.4608, fov=0.5, px=512, a=11.0, q=0.35, pa=4.0),
+    "UGC 4879": dict(file="galaxy-ugc4879.jpg", ra=139.0092, dec=52.8400, fov=0.065, px=384, a=1.5, q=0.56, pa=84.0),
+    "Pegasus Dwarf Irregular": dict(file="galaxy-pegasus-dirr.jpg", ra=352.1512, dec=14.7431, fov=0.273, px=512, a=6.3, q=0.54, pa=120.0),
+    "Leo A": dict(file="galaxy-leoa.jpg", ra=149.8604, dec=30.7464, fov=0.282, px=512, a=6.5, q=0.6, pa=114.0),
     # after its two companions: their pictures are taken out of it
     "Andromeda Galaxy": dict(file="galaxy-m31.jpg", ra=10.6847, dec=41.2690, fov=3.4, px=1024, a=95.3, q=0.32, pa=38.0,
                              minus=["M32", "M110"]),
@@ -62,7 +81,15 @@ def fetch(g, cache):
     if not path.exists():
         q = urllib.parse.urlencode(dict(hips=HIPS, width=g["px"], height=g["px"], fov=g["fov"], projection="TAN",
                                         ra=g["ra"], dec=g["dec"], format="jpg", min_cut=0, max_cut=255))
-        path.write_bytes(urllib.request.urlopen(f"{HIPS2FITS}?{q}", timeout=180).read())
+        for attempt in range(4):
+            try:
+                path.write_bytes(urllib.request.urlopen(f"{HIPS2FITS}?{q}", timeout=180).read())
+                break
+            except OSError as e:
+                if attempt == 3:
+                    raise
+                print("   ", g["file"], e, "- again")
+                time.sleep(5)
     return np.asarray(Image.open(path).convert("RGB")).astype(np.float32) / 255
 
 
@@ -116,6 +143,8 @@ def process(name, g, cache):
     n = img.shape[0]
     img, s1 = unstar(img, 7, 0.06)
     img, s2 = unstar(img, 21, 0.12)
+    if g.get("soft"):                                  # a field so crowded that the stars' leftovers speckle it
+        img = np.stack([ndimage.gaussian_filter(img[..., c], g["soft"]) for c in range(3)], axis=2)
     r = ellipse_r(g, n)
     # the sky: a plane per colour, fitted outside the ellipse
     out = r > 1.15
@@ -128,6 +157,7 @@ def process(name, g, cache):
     img = minus(img, g)
     t = np.clip((FADE[1] - r) / (FADE[1] - FADE[0]), 0, 1)
     img *= (t * t * (3 - 2 * t))[..., None]
+    g["peak"] = round(float(np.percentile(img.max(axis=2), 99.5)), 3)   # how bright it gets (galpics.ts: how far the glow gives way)
     path = OUT / g["file"]
     Image.fromarray((img * 255 + 0.5).astype(np.uint8)).save(path, quality=88, optimize=True, progressive=True)
     print(f"{path.name}: {n} px, {path.stat().st_size / 1024:.0f} KB, stars taken out {s1:.1%} + {s2:.1%} of pixels")
@@ -138,6 +168,9 @@ def main():
     cache.mkdir(parents=True, exist_ok=True)
     for name, g in GALAXIES.items():
         process(name, g, cache)
+    # what galpics.ts lays each picture by: its field across (deg) and its edge (arcmin)
+    (OUT / "galaxies.json").write_text(json.dumps([dict(name=n, file=g["file"], fov=g["fov"], a=g["a"], peak=g["peak"]) for n, g in GALAXIES.items()],
+                                                  ensure_ascii=False, indent=0) + "\n")
 
 
 if __name__ == "__main__":

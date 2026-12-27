@@ -152,7 +152,9 @@ export type Ctx = {
   over?(x: number, y: number): boolean;     // a planet or a probe is under this point
   blocks?(b: Box): boolean;                 // a planet's disc covers part of this box
   onPicked?(): void;                        // a structure was picked: the distance meter takes it
-  glowShare?(name: string): number;         // how much of a galaxy's glow shows beside its picture (galpics.ts), 1 without one
+  // a galaxy's picture (galpics.ts): how much of it shows, how much of the glow is left beside it, and how far its light
+  // reaches in the glow's outline; null without one
+  pictured?(name: string): { w: number; glow: number; reach: number } | null;
 };
 
 const FAMOUS = new Set([
@@ -834,13 +836,18 @@ export function createStructures(ctx: Ctx) {
       const fade = (g === MW ? mwFar : 1) * e.k;
       const big = e.rx;
       // a glow that fades as it fills the view, so it never washes out the stars drawn in it
-      const glow = fade * (F ? 1 : 0.7) * Math.min(1, 300 / Math.max(big, 1)) * (g.disc || g.size > 1000 ? 1.8 : 1.2) * (g.placed ? 0.5 : 1) * (ctx.glowShare?.(g.name) ?? 1);   // where its stars are drawn, they carry most of the light
+      const pic = ctx.pictured?.(g.name) ?? null;
+      const glow = fade * (F ? 1 : 0.7) * Math.min(1, 300 / Math.max(big, 1)) * (g.disc || g.size > 1000 ? 1.8 : 1.2) * (g.placed ? 0.5 : 1) * (pic?.glow ?? 1);   // where its stars are drawn, they carry most of the light
+      // a picture reaching well past the outline (a dwarf's light beyond its half-light ellipsoid) stands in for the
+      // outline, unless the galaxy is picked; its name sits below the picture's light, not on it
+      const unlined = pic && pic.reach > 1.2 && !F ? 1 - pic.w : 1;
+      const below = 1 + (pic ? (pic.reach - 1) * pic.w : 0);
       if (big >= 1.5) {
         shells(it.c, it.axes!, g.disc, glow);
         if (g.bulge) shells(it.c, g.bulge, false, glow * 1.2);
       }
       if (zones === "A" || F) {
-        const line = (op: number) => `rgba(${COL.gal},${((F ? 0.8 : 0.35) * op * fade).toFixed(3)})`;
+        const line = (op: number) => `rgba(${COL.gal},${((F ? 0.8 : 0.35) * op * fade * unlined).toFixed(3)})`;
         if (big >= 3) mid.push({ t: "ellipse", x: e.x, y: e.y, rx: big, ry: Math.max(e.ry, 1), ang: e.ang, stroke: line(1), width: 0.8 });
         else front.push({ t: "circle", x: e.x, y: e.y, r: 1.6, fill: `rgba(${COL.gal},${(F ? 1 : 0.7) * fade})` });
         if (big >= 40) {
@@ -853,7 +860,7 @@ export function createStructures(ctx: Ctx) {
       // Andromeda's thirty-odd dwarfs crowd round it from afar: each is named once it is a few pixels across, and
       // gives way to the Milky Way's
       const sat = g.host === "M31" && !it.famous;
-      if (!sat || big >= 5 || F) labels.push({ it, x: e.x, y: e.y + Math.max(e.ry, 4) + 12, prio: (it.famous ? 60 : sat ? 12 : 22) + Math.min(big, 40) * 0.3,
+      if (!sat || big >= 5 || F) labels.push({ it, x: e.x, y: e.y + Math.max(e.ry * below, 4) + 12, prio: (it.famous ? 60 : sat ? 12 : 22) + Math.min(big, 40) * 0.3,
         anchor: "middle", size: 11, alpha: fade, caps: zones === "B", px: Math.max(big, it.famous ? 40 : 12) });
       if (fade > 0.5) hits.push({ it, x: e.x, y: e.y, r: Math.max(8, Math.min(big, 60)) });
     }
