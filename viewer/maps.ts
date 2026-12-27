@@ -703,7 +703,7 @@ export function createMaps(h: Host) {
   function sizeText(k: Kind): string {
     if (!h.pool || build === null || (k !== "type" && k !== "mh" && k !== "age")) return "";
     const n = bytesOf(build, treesOn(), k);
-    return n === null || n < BIG ? "" : `up to ${sizeOf(n)}`;
+    return n === null || n < BIG ? "" : `~${sizeOf(n)}`;
   }
   // the map whose file is downloading, whose row shows how far it is. Star type's file, for a box on another map's
   // chart, shows on that map's row
