@@ -1504,7 +1504,7 @@ def check_tree(d, tile_stars=T.TILE_STARS, fold=T.FOLD, page_stars=T.PAGE_STARS,
 
 # ------------------------------------------------------------------------------------------------ the build
 
-def build(g_limit, out=None, workers=WORKERS, limit_files=None, fresh=False):
+def build(g_limit, out=None, workers=WORKERS, limit_files=None, fresh=False, low_disk=False):
     started = time.time()
     seconds = {}
     label = f"g{g_limit:g}" if g_limit is not None else "all"
@@ -1578,6 +1578,8 @@ def build(g_limit, out=None, workers=WORKERS, limit_files=None, fresh=False):
                     parts_now = held(work / "parts")
                     parts_all = parts_now * len(names) / files0
                     trees = 1.1 * parts_all * (STAR.itemsize + 1 + SHORT.itemsize) / PART.itemsize
+                    if low_disk:                                  # each bucket's partitions go as its tiles are written
+                        trees = 0.1 * parts_all
                     Room.ahead(rate * (len(names) - files0) + trees, "the rest of the classify pass and both trees")
                 if k % 10 == 0 or k == len(todo):
                     print(f"  {k}/{len(todo)} groups, {files0:,}/{len(names):,} files, {time.time() - t0:.0f} s; "
@@ -1663,8 +1665,13 @@ def build(g_limit, out=None, workers=WORKERS, limit_files=None, fresh=False):
             t0 = time.time()
             if (new / name).exists():
                 shutil.rmtree(new / name)
-            Room.ahead(int(1.1 * written[tree] * (STAR.itemsize + 1 + SHORT.itemsize)), f"tree {name}")
-            tiles, s_, f_ = build_tree(work / "parts" / name, new / name, drop, t_ids, t_rows, name, keep_parts=True,
+            Room.ahead(int((0.1 if low_disk else 1.1) * written[tree] * (STAR.itemsize + 1 + SHORT.itemsize)), f"tree {name}")
+            if (work / "parts" / f"{name}.read").exists():
+                # a tree pass that stopped with --low-disk had removed the partitions it had read
+                sys.exit(f"tree {name}: its partitions are no longer whole (a --low-disk run stopped in it); run with --fresh")
+            if low_disk:
+                (work / "parts" / f"{name}.read").write_text("")
+            tiles, s_, f_ = build_tree(work / "parts" / name, new / name, drop, t_ids, t_rows, name, keep_parts=not low_disk,
                                        row0=row0, log=print)
             s_["seconds_all"] = round(time.time() - t0)
             assert s_["stars"] + s_["dropped_as_duplicates"] == written[tree], \
@@ -1673,6 +1680,7 @@ def build(g_limit, out=None, workers=WORKERS, limit_files=None, fresh=False):
             os.replace(marker.with_suffix(".tmp"), marker)
             trees[name], summaries[name], found_today[name] = tiles, s_, f_
             shutil.rmtree(work / "parts" / name, ignore_errors=True)
+            (work / "parts" / f"{name}.read").unlink(missing_ok=True)
         seconds[f"tree_{name}"] = summaries[name].get("seconds_all", 0)
         row0 += summaries[name]["stars"]
         Room.check(f" after tree {name}")
@@ -1875,12 +1883,18 @@ if __name__ == "__main__":
     parser.add_argument("--fresh", action="store_true", help="start over: forget what a stopped run finished")
     parser.add_argument("--max-gb", type=float, help="stop before data/layers-1.4 holds more than this")
     parser.add_argument("--workers", type=int, default=WORKERS)
+    parser.add_argument("--low-disk", action="store_true", help="remove each partition once the tree pass has placed "
+                        "its stars: the disk holds the partitions or the trees, not both, and a tree pass that stops "
+                        "cannot resume (--fresh)")
+    parser.add_argument("--min-free-gb", type=float, help=f"the disk's free space to keep, GiB (default {FREE_FLOOR / 2 ** 30:.0f})")
     parser.add_argument("--behind-bulge", action="store_true", help="leave out the estimated stars behind the bulge "
                         "that Bailer-Jones' prior alone places there (off by default; #99 far stars)")
     args = parser.parse_args()
     if args.max_gb:
         LIMIT_BYTES = args.max_gb * 1e9
+    if args.min_free_gb:
+        FREE_FLOOR = args.min_free_gb * 2 ** 30
     if args.behind_bulge:
         os.environ["ATLAS_BEHIND_BULGE"] = "1"
         BEHIND_BULGE = True
-    needs() if args.stage == "needs" else build(args.g, args.out, workers=args.workers, limit_files=args.files, fresh=args.fresh)
+    needs() if args.stage == "needs" else build(args.g, args.out, workers=args.workers, limit_files=args.files, fresh=args.fresh, low_disk=args.low_disk)

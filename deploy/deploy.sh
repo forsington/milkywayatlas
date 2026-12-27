@@ -24,13 +24,13 @@ elif [ "$MODE" != stage ]; then echo "deploy/.env missing: copy deploy/.env.exam
 DATADIR=data-2.0
 # Where the files are here: under ATLAS_DATA_ROOT, by default data/ of this checkout
 SRC=${ATLAS_DATA_ROOT:-$ROOT/data}
-LIGHT=$SRC/farstars-members          # Light: stars.bin, meta.json, names.json, the star types, cards/, summary.json
+LIGHT=$SRC/farstars-members2         # Light: stars.bin, meta.json, names.json, the star types, cards/, summary.json
 FILMS=$SRC/look                      # the landing page's film (#71), optional
 VALUES=$SRC/farstars/maps-1.4/today  # Light's Metallicity and Age (#99)
-TILES=$SRC/layers-1.4/all-farstars   # Measured and Full (#100), and beside it the build's value maps, glow and shares
-TILE_MAPS=$SRC/maps-1.4/all-farstars
-TILE_GLOW=$SRC/maps-1.4/glow-farstars
-TILE_SHARES=$SRC/maps-1.4/shares-farstars
+TILES=$SRC/layers-1.4/all-farstars2  # Measured and Full (#100), and beside it the build's value maps, glow and shares
+TILE_MAPS=$SRC/maps-1.4/all-farstars2
+TILE_GLOW=$SRC/maps-1.4/glow-farstars2
+TILE_SHARES=$SRC/maps-1.4/shares-farstars2
 
 # stage DIR: the server's data folder, as links to the files here. The tiles themselves come from the CDN; the server
 # keeps of them only what the cards and search read (viewer/cards.py): tiles.json, the row maps, each tree's index and

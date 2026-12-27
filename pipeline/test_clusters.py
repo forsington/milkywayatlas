@@ -12,7 +12,7 @@ lmc = name.index("Large Magellanic Cloud")
 leo = name.index("Leo I")
 kinds = {k: int((t["kind"] == k).sum()) for k in ("globular", "open", "galaxy")}
 assert kinds["globular"] > 150 and kinds["open"] > 1500 and kinds["galaxy"] == len(C.GALAXIES), kinds
-assert (t["dist_pc"] * (1 + t["range_rel"]) < 270000).all() and (t["dist_pc"] + 5 * t["depth_pc"] < 270000).all(), "past the reach"
+assert (t["dist_pc"] * (1 + np.maximum(t["range_rel"], t["band_rel"])) < 270000).all() and (t["dist_pc"] + 5 * t["depth_pc"] < 270000).all(), "past the reach"
 
 
 def star(s, dplx=0.0, dpm=0.0, err=0.01, pm_err=0.05, cloud=0, off=0.0):
@@ -64,6 +64,58 @@ assert abs(np.median(dist) / d0 - 1) < 0.001 and (near == near[0]).all() and nea
 assert dist.max() < 270000, "Leo I's members within the atlas's reach"
 dist, near, far = C.place(t, ids[:1000], np.full(1000, m13))
 assert np.abs(dist - t["dist_pc"][m13]).max() < 10 * t["depth_pc"][m13]
+
+# a galaxy's members are drawn inside the shape the viewer draws for it (viewer/localgroup.json). Sagittarius' cone
+# (2 degrees, 925 pc) is narrower than its depth: drawn at its distance plus a normal offset of 1,500 pc, its members
+# made a bar through its outline pointing at the Sun (owner, 2026-12-27)
+def in_cone(s, n, seed):
+    """n directions (ICRS unit vectors) spread evenly over object s's cone."""
+    rng = np.random.default_rng(seed)
+    u0 = t["u"][s]
+    e1 = np.cross(u0, [0.0, 0.0, 1.0])
+    e1 /= np.linalg.norm(e1)
+    e2 = np.cross(u0, e1)
+    r, phi = np.radians(t["cone_deg"][s]) * np.sqrt(rng.random(n)), 2 * np.pi * rng.random(n)
+    return np.cos(r)[:, None] * u0 + np.sin(r)[:, None] * (np.cos(phi)[:, None] * e1 + np.sin(phi)[:, None] * e2)
+
+
+def drawn(s, n=20000, seed=1):
+    """Members of s placed over its cone: their distances, the band, and how far out each is in shapes (1: on the
+    drawn shape's surface) and in outlines on the sky."""
+    u = in_cone(s, n, seed)
+    ids = np.arange(1, n + 1, dtype=np.uint64) * np.uint64(2 ** 35 + 11)
+    dist, near, far = C.place(t, ids, np.full(n, s), u)
+    again = C.place(t, ids, np.full(n, s), u)[0]
+    assert (dist == again).all(), "the same place each time"
+    ug = u @ R.A_G.T
+    b, c = t["shape_b"][s], t["shape_c"][s]
+    m = np.linalg.norm((dist[:, None] * ug - c) @ b.T, axis=1)
+    bu, bc = ug @ b.T, b @ c
+    q = np.sqrt(np.maximum((bc ** 2).sum() - (bu @ bc) ** 2 / (bu ** 2).sum(1), 0))
+    return dist, near, far, m, q
+
+
+sgr, fornax, smc = name.index("Sagittarius Dwarf"), name.index("Fornax Dwarf"), name.index("Small Magellanic Cloud")
+# (in_cone spreads them evenly; real members gather to the middle, so here most lie past the outline)
+for s in (sgr, lmc, smc, fornax, leo):
+    assert np.isfinite(t["shape_b"][s]).all(), f"{name[s]}: no shape from viewer/localgroup.json"
+    dist, near, far, m, q = drawn(s)
+    inner = q <= C.SHAPE_FULL
+    assert m[inner].max() <= 1 + 1e-6, f"{name[s]}: a member within the outline drawn outside the shape"
+    assert m[q <= 1].max() <= 1 / C.SHAPE_FULL + 1e-6, f"{name[s]}: near the rim, past the shape grown to reach it"
+    assert (near == near[0]).all() and abs(near[0] / t["dist_pc"][s] - (1 - t["band_rel"][s])) < 1e-12
+dist, near, far, m, q = drawn(sgr)
+d0 = t["dist_pc"][sgr]
+assert (q < 1).all() and np.abs(dist - d0).max() < 1600, "Sagittarius' cone lies within its outline, its depth 1,582 pc"
+assert ((dist >= near) & (dist <= far)).all()
+old = np.clip(d0 + t["depth_pc"][sgr] * C._normal(np.arange(1, 20001, dtype=np.uint64)), 0.5 * d0, 1.5 * d0)
+assert np.abs(old - d0).max() > 4000, "the bar it was"
+# the SMC is deeper than wide: its halo is not drawn out along the line of sight with it
+dist, near, far, m, q = drawn(smc)
+assert np.abs(dist - t["dist_pc"][smc]).max() < 15000
+# a cluster's members are drawn as before, a ball at its distance, whether or not their directions are given
+u = in_cone(m13, 1000, 2)
+assert (C.place(t, ids[:1000], np.full(1000, m13), u)[0] == C.place(t, ids[:1000], np.full(1000, m13))[0]).all()
 
 # the viewer's list: galactic unit vectors, the direction recipe.placement gives
 v = C.viewer_list(t)

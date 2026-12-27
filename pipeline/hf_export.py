@@ -140,9 +140,10 @@ def objects_of(x, y, z, near, far, cl, near_open=None, far_open=None):
     """viewer/main.ts memberOf for many stars, at a tighter MATCH: the first object of clusters.json whose range the
     star's range matches within MATCH at both ends, and in whose cone the star lies; -1 for none.
 
-    One case more than memberOf: a member is drawn at its object's distance plus an offset for the object's depth, and
-    a third of them land outside the object's range, where the short card clips the bound they passed to the star's own
-    distance (build_layers.short_card: 65535). near_open and far_open mark those stars: they are matched on the other
+    One case more than memberOf: a member is drawn where clusters.place puts it, which for some is outside the
+    object's range (a cluster's ball reaches past one sigma, a third of its members; a galaxy's halo past its outline,
+    a tilted disc's far edge), and the short card clips the bound they passed to the star's own distance
+    (build_layers.short_card: 65535). near_open and far_open mark those stars: they are matched on the other
     end alone. A star placed by its own parallax or an estimate never has a clipped bound."""
     n = len(x)
     best = np.full(n, len(cl["names"]), np.int64)
