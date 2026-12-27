@@ -57,9 +57,9 @@ async function clusterNamed(name: unknown): Promise<Cluster | null> {
 // (pipeline/hf_export.py MATCH; at 1e-3, about 150 such stars showed as members of 69 open clusters)
 const MEMBER_MATCH = 1e-4;
 /** The cluster or galaxy a star of the trees was drawn in, or null, as pipeline/hf_export.py objects_of decides it: the
- *  first object whose cone holds the star's direction and whose range the card's range matches. A member is drawn at
- *  its object's distance plus an offset for the object's depth, so a third of them land outside the object's range, and
- *  the short card clips the bound they passed to the star's own distance (build_layers.short_card: 65535). Those match
+ *  first object whose cone holds the star's direction and whose range the card's range matches. Some members are drawn
+ *  outside their object's range (a cluster's ball reaches past one sigma; a galaxy's halo lies past its outline, as
+ *  does a tilted disc's far edge: pipeline/clusters.py place), and the short card clips the bound they passed to the star's own distance (build_layers.short_card: 65535). Those match
  *  on the other bound alone. A card with both bounds clipped names no object. */
 async function memberOf(x: number, y: number, z: number, near: number, far: number): Promise<Cluster | null> {
   const d = Math.hypot(x, y, z);

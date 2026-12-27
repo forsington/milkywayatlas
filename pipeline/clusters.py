@@ -20,7 +20,8 @@ THE OBJECTS (clusters.csv, one a row; made by `make` and kept in the repository,
              below: McConnachie 2012's positions, distances and half-light radii; proper motions from Gaia EDR3
              studies, Battaglia et al. 2022 and McConnachie & Venn 2020)
   columns    name, kind, ra, dec, dist_pc, dist_rel (the distance's own relative error), cone_deg (how far from the
-             centre a member may be), depth_pc (the object's depth along the line of sight, as a standard deviation),
+             centre a member may be), depth_pc (the object's depth along the line of sight, as a standard deviation:
+             what a member's parallax may differ by, and a cluster's members are drawn with),
              pmra, pmdec (mas/yr), pm_int (mas/yr: the spread of its members' proper motions, and what the mean is
              uncertain by), cloud (1 LMC, 2 SMC: Gaia's own list of the Clouds' members counts too)
 
@@ -41,10 +42,22 @@ BIG_CONE_DEG or more (control_centre). Where more than a fifth of an object's pa
 the Clouds' members is moved whatever the purity. The G 17 proof kept 70 globular clusters, 439 open clusters and 9
 galaxies; the build's members.json lists the purity of each.
 
-WHERE A MEMBER IS DRAWN. Along its own line of sight, at the object's distance plus an offset drawn from a normal
-distribution of the object's depth (fixed by its source_id, so a build is repeatable): a cluster becomes a ball, a
-Cloud an elongated blob. Its distance range is the object's: dist_pc x (1 -+ the distance error and the depth over the
-distance in quadrature). Its tree is v when its own parallax passes the atlas's bar, else e.
+WHERE A MEMBER IS DRAWN. Along its own line of sight; how far along depends on the object (place):
+  cluster    at the object's distance plus an offset drawn from a normal distribution of its depth (fixed by its
+             source_id, so a build is repeatable), within half the distance either way: a ball
+  galaxy     inside the shape the viewer draws for it (viewer/localgroup.json, localgroup.py: a disc or an ellipsoid,
+             its centre and three semi-axes). Members come from a cone, and the shape lies across it at any angle:
+             a depth from the distance alone, as clusters have it, made Sagittarius, whose cone is narrower than
+             its depth, a bar through its outline pointing at the Sun (owner, 2026-12-27). A member inside the
+             outline on the sky is drawn on its line of sight's chord through the shape, so a disc keeps its tilt;
+             one past the outline (a dwarf's cone is three half-light radii, the outline one) on the chord of the
+             shape grown to reach it, a halo of the same shape and angle (galaxy_depth). Along its chord a member
+             falls nearer the middle than the ends (the median of three uniform numbers, fixed by its source_id).
+Its distance range is the object's: dist_pc x (1 -+ the distance error and the depth over the distance in
+quadrature), the depth of a galaxy being its shape's own depth along the line of sight through its centre (band_rel).
+A member drawn outside it (a cluster's ball reaches past one sigma; a galaxy's halo, or a tilted disc's far edge)
+has the bound it passed clipped to its own distance on its short card. Its tree is v when its own parallax passes
+the atlas's bar, else e.
 """
 import csv
 import json
@@ -77,6 +90,10 @@ KMS_PER_MASYR_KPC = 4.740470446
 PURITY_MIN = 0.8      # an object's members are drawn there only when at most a fifth of them are expected to be field
 BIG_CONE_DEG = 2.0    # an object with a cone this wide has its field sampled by a control cone (control_centre)
 CONTROL_ANNULUS = (1.5, 2.5)   # a smaller object's field: this ring, in cone radii (four times the cone's area)
+SHAPES = ROOT / "viewer" / "localgroup.json"   # the galaxies' shapes as the viewer draws them (viewer/localgroup.py)
+SHAPE_FULL = 0.8      # a galaxy's member within this share of its outline on the sky stays inside the drawn shape;
+                      # nearer the rim its chord is that of the shape grown to reach it over SHAPE_FULL, so the depth
+                      # thins out to the rim and goes on into the halo instead of closing to nothing there
 
 # name, ra, dec, distance kpc, its relative error, half-light radius arcmin (None: cone_deg given), cone deg, depth pc,
 # pmra, pmdec, pm_int, cloud
@@ -171,8 +188,31 @@ def load(path=TABLE):
     ra, dec = np.radians(t["ra"]), np.radians(t["dec"])
     t["u"] = np.stack([np.cos(dec) * np.cos(ra), np.cos(dec) * np.sin(ra), np.sin(dec)], 1)
     t["cos_cone"] = np.cos(np.radians(t["cone_deg"]))
-    t["range_rel"] = np.hypot(t["dist_rel"], t["depth_pc"] / t["dist_pc"])
+    t["range_rel"] = np.hypot(t["dist_rel"], t["depth_pc"] / t["dist_pc"])   # the membership test's (_passes)
+    shapes(t)
     return t
+
+
+def shapes(t, path=SHAPES):
+    """Each galaxy's shape as the viewer draws it, in the atlas's frame (galactic, pc, the Sun at 0): shape_c, its
+    centre, and shape_b, its three semi-axes each over its length squared (a point p is inside where
+    |shape_b (p - c)| < 1); NaN for a cluster or a galaxy the viewer has no shape for. band_rel: the range a member's
+    card carries, over the distance: the distance error and, for a galaxy, its shape's depth along the line of sight
+    through its centre, in quadrature; else the depth as range_rel has it."""
+    n = len(t["name"])
+    t["shape_c"], t["shape_b"] = np.full((n, 3), np.nan), np.full((n, 3, 3), np.nan)
+    depth = t["depth_pc"].copy()
+    drawn = {g["name"]: g for g in json.loads(Path(path).read_text())["galaxies"]} if Path(path).exists() else {}
+    for i in np.flatnonzero(t["kind"] == "galaxy"):
+        g = drawn.get(str(t["name"][i]))
+        if g is None:
+            continue
+        a = np.array(g["axes"], np.float64)
+        t["shape_c"][i] = g["c"]
+        t["shape_b"][i] = a / (a ** 2).sum(1, keepdims=True)
+        u0 = np.asarray(g["c"], np.float64) / np.linalg.norm(g["c"])
+        depth[i] = math.sqrt(float(((a @ u0) ** 2).sum()))       # how far the shape reaches along the line of sight
+    t["band_rel"] = np.hypot(t["dist_rel"], depth / t["dist_pc"])
 
 
 def viewer_list(t):
@@ -181,7 +221,7 @@ def viewer_list(t):
     ug = t["u"] @ R.A_G.T                                 # galactic, as the atlas's x, y, z
     return [dict(name=str(n).replace("_", " "), kind=str(k), u=[round(float(x), 7) for x in u], cone=round(float(c), 5),
                  d=round(float(d), 1), near=round(float(d * (1 - r)), 2), far=round(float(d * (1 + r)), 2))
-            for n, k, u, c, d, r in zip(t["name"], t["kind"], ug, t["cone_deg"], t["dist_pc"], t["range_rel"])]
+            for n, k, u, c, d, r in zip(t["name"], t["kind"], ug, t["cone_deg"], t["dist_pc"], t["band_rel"])]
 
 
 def row_group_boxes(md, names):
@@ -304,11 +344,67 @@ def _normal(ids):
     return np.sqrt(-2 * np.log(u1)) * np.cos(2 * np.pi * u2)
 
 
-def place(t, ids, which):
-    """Where members are drawn: (distance, near, far) in pc for each (id, object)."""
+def _uniform(ids, salt):
+    """A number in [-1, 1) for each id, fixed by the id and salt (splitmix64 applied salt times)."""
+    z = np.asarray(ids, np.uint64)
+    with np.errstate(over="ignore"):
+        for _ in range(salt):
+            z = z + np.uint64(0x9E3779B97F4A7C15)
+            z = (z ^ (z >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)
+            z = (z ^ (z >> np.uint64(27))) * np.uint64(0x94D049BB133111EB)
+            z = z ^ (z >> np.uint64(31))
+    return (z >> np.uint64(11)).astype(np.float64) / 2.0 ** 52 - 1
+
+
+def galaxy_depth(c, b, u, ids):
+    """Distances (pc) for members of one galaxy along their lines of sight u (galactic unit vectors): inside its
+    drawn shape (centre c, b as shapes() has it). q is how far out a line of sight passes, in outlines on the sky
+    (under 1: through the drawn shape). There it is drawn on the line's chord through the shape grown to
+    max(1, q / SHAPE_FULL): within the drawn shape while q is at most SHAPE_FULL. Past the outline (q over 1) the
+    chord's middle goes on as a plane through the outline's rim does, and its half-length grows by the shape's depth
+    or its width on the sky, the smaller, for each outline further out: a halo like the shape, which a shape deeper
+    than wide (the SMC's) does not stretch along the line of sight. A member's place on its chord: the median of three
+    uniform numbers, denser in the middle."""
+    bu, bc = u @ b.T, b @ c
+    nu = (bu ** 2).sum(1)
+    mid = (bu @ bc) / nu                                         # where the line passes nearest the centre, in shapes
+    q = np.sqrt(np.maximum((bc ** 2).sum() - (bu @ bc) ** 2 / nu, 0))
+    half = 1 / np.sqrt(nu)                                       # the chord's half-length through a shape of size 1 at q = 0
+    k = np.maximum(1, q / SHAPE_FULL)
+    h = half * np.sqrt(np.maximum(k ** 2 - q ** 2, 0))
+    out = q > 1
+    if out.any():
+        d0 = float(np.linalg.norm(c))
+        u0 = c / d0
+        cos = u[out] @ u0
+        # the same nearest point measured across the line to the centre, not along each line: it moves with the
+        # offset on the sky as a plane does; along each line a shape deeper than wide pulls it toward the Sun as q^2
+        x = d0 * (u[out] / cos[:, None] - u0)
+        bu0 = b @ u0
+        flat = (d0 - (x @ b.T) @ bu0 / (bu0 @ bu0)) / cos
+        mid[out] = flat + (mid[out] - flat) / q[out] ** 2
+        axes = b / (b ** 2).sum(1, keepdims=True)                     # the semi-axes again
+        across = axes - np.outer(axes @ u0, u0)                       # on the sky
+        wide = float(np.prod(np.linalg.eigvalsh(across.T @ across)[-2:]) ** 0.25)
+        h[out] = half[out] * math.sqrt(1 - SHAPE_FULL ** 2) / SHAPE_FULL + (q[out] - 1) * np.minimum(half[out], wide)
+    s = np.median(np.stack([_uniform(ids, k_) for k_ in (2, 3, 4)]), 0)
+    return mid + h * s
+
+
+def place(t, ids, which, u=None):
+    """Where members are drawn: (distance, near, far) in pc for each (id, object). u: their directions as ICRS unit
+    vectors; a galaxy's members need them (galaxy_depth), else they are drawn as a cluster's are."""
+    which = np.asarray(which)
     d0, depth = t["dist_pc"][which], t["depth_pc"][which]
     dist = np.clip(d0 + depth * _normal(ids), 0.5 * d0, 1.5 * d0)
-    rel = t["range_rel"][which]
+    if u is not None:
+        ug = np.asarray(u, np.float64) @ R.A_G.T
+        for s in np.unique(which):
+            if not np.isfinite(t["shape_b"][s]).all():
+                continue
+            k = np.flatnonzero(which == s)
+            dist[k] = galaxy_depth(t["shape_c"][s], t["shape_b"][s], ug[k], np.asarray(ids)[k])
+    rel = t["band_rel"][which]
     return dist, d0 * (1 - rel), d0 * (1 + rel)
 
 
@@ -362,7 +458,8 @@ def _members_of_file(args):
     m = members(t, ra, dec, f("parallax") - bias, allowed, np.nan_to_num(f("pmra")), np.nan_to_num(f("pmdec")),
                 pe("pmra_error"), pe("pmdec_error"), cloud, which, counts)
     k = np.flatnonzero(m >= 0)
-    dist, near, far = place(t, ids[k], m[k])
+    rr, dd = np.radians(ra[k]), np.radians(dec[k])
+    dist, near, far = place(t, ids[k], m[k], np.stack([np.cos(dd) * np.cos(rr), np.cos(dd) * np.sin(rr), np.sin(dd)], 1))
     return ids[k].astype(np.int64), m[k].astype(np.int32), dist, near, far, (t["cloud"][m[k]] > 0) & (cloud[k] == t["cloud"][m[k]]), counts
 
 
