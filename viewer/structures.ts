@@ -152,6 +152,7 @@ export type Ctx = {
   over?(x: number, y: number): boolean;     // a planet or a probe is under this point
   blocks?(b: Box): boolean;                 // a planet's disc covers part of this box
   onPicked?(): void;                        // a structure was picked: the distance meter takes it
+  glowShare?(name: string): number;         // how much of a galaxy's glow shows beside its picture (galpics.ts), 1 without one
 };
 
 const FAMOUS = new Set([
@@ -833,7 +834,7 @@ export function createStructures(ctx: Ctx) {
       const fade = (g === MW ? mwFar : 1) * e.k;
       const big = e.rx;
       // a glow that fades as it fills the view, so it never washes out the stars drawn in it
-      const glow = fade * (F ? 1 : 0.7) * Math.min(1, 300 / Math.max(big, 1)) * (g.disc || g.size > 1000 ? 1.8 : 1.2) * (g.placed ? 0.5 : 1);   // where its stars are drawn, they carry most of the light
+      const glow = fade * (F ? 1 : 0.7) * Math.min(1, 300 / Math.max(big, 1)) * (g.disc || g.size > 1000 ? 1.8 : 1.2) * (g.placed ? 0.5 : 1) * (ctx.glowShare?.(g.name) ?? 1);   // where its stars are drawn, they carry most of the light
       if (big >= 1.5) {
         shells(it.c, it.axes!, g.disc, glow);
         if (g.bulge) shells(it.c, g.bulge, false, glow * 1.2);

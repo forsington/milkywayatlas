@@ -66,6 +66,7 @@ async function memberOf(x: number, y: number, z: number, near: number, far: numb
   return null;
 }
 import { createSolar } from "./solar";
+import { createGalaxyPictures } from "./galpics";
 import { createStar, TAKE } from "./star";
 import { bytesOf, createMaps, sizeOf } from "./maps";
 import { createBlackHoles } from "./blackhole";
@@ -763,6 +764,7 @@ let markersOn: Record<MarkerKey, boolean> = { ...look.markers };
 let showDials = false;
 let structs: ReturnType<typeof createStructures> | undefined;
 let solar: ReturnType<typeof createSolar> | undefined;
+let galpics: ReturnType<typeof createGalaxyPictures> | undefined;
 let maps: ReturnType<typeof createMaps> | undefined;
 let star: ReturnType<typeof createStar> | undefined;
 let bh: ReturnType<typeof createBlackHoles> | undefined;
@@ -1608,7 +1610,7 @@ async function main() {
     flyToHole, jump: (t, at) => { const c = cardLook; cardLook = { ...c, jump: "fly" }; jumpTo(t, at); cardLook = c; }, frameSky, canvas, holeDrawn: (name) => bh?.drawn(name) ?? "", holeWide: (name) => bh?.width(name) ?? "", holeMark: (name) => bh?.mark(name) ?? 1, holeReach: (name) => bh?.reach(name) ?? 0, tag: document.getElementById("tag")!, nudge: (t) => nudgeIntoView(t),
     onLayers: () => buildMarkers(),
     over: (x, y) => solar?.over(x, y) ?? false, blocks: (b) => solar?.blocks(b) ?? false,
-    onPicked: () => meterObject(),
+    onPicked: () => meterObject(), glowShare: (name) => galpics?.glowShare(name) ?? 1,
   });
   bh = createBlackHoles({
     device, format, frameBytes: FRAME_BYTES, cam, basis, width: () => canvas.clientWidth, height: () => canvas.clientHeight,
@@ -1638,6 +1640,8 @@ async function main() {
     onPick: () => { structs?.escape(); hideUnplaced(); closeCard(); tagSide = "R"; },
     onPicked: () => meterObject(),
   });
+  galpics = createGalaxyPictures({ device, format, camPos: () => cam.pos, basis, fov: () => cam.fov,
+    width: () => canvas.clientWidth, height: () => canvas.clientHeight, on: () => structs?.layerOn("gal") ?? false });
   // the canvas's size in CSS pixels, read once a drawing of the markers: read for every point projected, it cost more
   // than the projecting (#100, a profile of flights on Full)
   let projW = 0, projH = 0;
@@ -2161,7 +2165,7 @@ async function main() {
     pool?.flush();
     const c2 = performance.now();
 
-    star!.update(ff[28]); solar!.update();
+    star!.update(ff[28]); solar!.update(); galpics!.update();
     const enc = device.createCommandEncoder();
     // #100: the frame's changes to the maps' cells (lightmap.ts), before anything draws them
     if (lightMap) { lightMap.dt = dt; lightMap.apply(enc); }
@@ -2212,6 +2216,7 @@ async function main() {
       ...(tsQuery ? { timestampWrites: { querySet: tsQuery, beginningOfPassWriteIndex: 7, endOfPassWriteIndex: 1 } } : {}),
     });
     if (!maps!.tone(rp)) { rp.setPipeline(tonePipe); rp.setBindGroup(0, toneBG); rp.draw(3); }
+    galpics!.draw(rp);
     if (closeMode) { rp.setPipeline(spritePipe); rp.setBindGroup(0, spriteBG); rp.draw(6, 64); }
     solar!.draw(rp, "far"); star!.draw(rp); solar!.draw(rp, "near");   // a planet behind the star, the star, one in front of it
     rp.end();
@@ -3323,7 +3328,7 @@ async function main() {
         staged: k.staged, baked: k.baked, bakedStars: k.bakedStars, cells: c.used } : {}),
       kept: st ? { shown: st.picture, a: +st.a.toFixed(3), fading: st.fading, turning: st.turning } : null };
   });
-  (window as any).mw = { gpuMem, get exposure() { return ff[19]; }, get still() { return still; }, get keptTimes() { return keptTimes; }, get flight() { return flight; }, forward, cam, selectSun, jumpTo, go, get selected() { return selected; }, get solar() { return solar; }, get maps() { return maps; }, get bh() { return bh; }, get star() { return star; }, get gpuTimes() { return gpuTimes; }, get mapTimes() { return mapTimes; }, set mapsOn(on: boolean) { mapsOn = on; }, get pool() { return pool; }, device, get loaded() { return loaded; },
+  (window as any).mw = { gpuMem, get exposure() { return ff[19]; }, get still() { return still; }, get keptTimes() { return keptTimes; }, get flight() { return flight; }, forward, cam, selectSun, jumpTo, go, get selected() { return selected; }, get solar() { return solar; }, get galpics() { return galpics; }, get maps() { return maps; }, get bh() { return bh; }, get star() { return star; }, get gpuTimes() { return gpuTimes; }, get mapTimes() { return mapTimes; }, set mapsOn(on: boolean) { mapsOn = on; }, get pool() { return pool; }, device, get loaded() { return loaded; },
     lightSum: () => new Promise((r) => { sumAsked = r; }), picture: (crops?: number[][], cropsOnly = false) => new Promise((r) => { pictureCrops = crops ?? []; pictureOnly = cropsOnly; pictureAsked = r; }), get gpuSeen() { return gpuSeen; }, cpuParts, gpuLog, setTree: (name: string, yes: boolean) => pool?.setTree(name, yes), get opened() { return openedWith; }, get budget() { return budget; }, get anim() { return anim; }, set cap(n: number) { starCap = n; }, off, placeCam, flyToHole, lookAlong, openRow, radius: () => selected?.rec ? radiusPc(selected.rec) / RSUN_PC : NaN }; // for headless checks
   // #100: ?flight=check, the scripted flight (with ?stars=tiles): open at the Sun and wait for its cut, then fly to a
   // star about 1,000 pc off, to the Galaxy view, and back. Per leg: late (when the flight ends, how bright the
