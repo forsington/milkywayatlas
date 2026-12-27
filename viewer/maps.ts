@@ -203,6 +203,22 @@ const VALUE_PICK_HOOKS = { bindings: VSTAR, star: /* wgsl */`if (!valStar(i, M, 
 // height: the place on the scale from a position, Sun-centred galactic parsecs (see HEIGHT); the light maps' cells use it too
 /** The size of the maps' table for the light maps, in vec4f (lightmap.ts MapGlow). */
 export const GLOW_ENTRIES = 528;
+
+// 1.4 (smoke test 2026-12-27): how much the tiles can download, from map-counts.json: a map's files ("type", "mh",
+// "age") or every file of the trees ("all"), summed over the trees; null where the file is for another build
+type Counts = { build: string; trees: Record<string, { stars: number; types: Record<string, number>; bytes?: Record<string, number> }> };
+const COUNTS = mapCounts as Counts;
+export function bytesOf(build: string | null, trees: readonly string[], key: string): number | null {
+  if (build !== null && COUNTS.build !== build) return null;
+  let n = 0;
+  for (const t of trees) { const b = COUNTS.trees[t]?.bytes?.[key]; if (b === undefined) return null; n += b; }
+  return n;
+}
+/** A download's size as people read it: 160 MB, 1.6 GB, 46 GB. */
+export function sizeOf(bytes: number): string {
+  return bytes >= 9.95e9 ? `${Math.round(bytes / 1e9)} GB` : bytes >= 0.995e9 ? `${(bytes / 1e9).toFixed(1)} GB`
+    : bytes >= 1e8 ? `${Math.round(bytes / 1e7) * 10} MB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`;
+}
 export const HEIGHT_PLACE = /* wgsl */`
 fn heightPlace(p: vec3f) -> f32 {
   let h = (p.z + ${ZSUN}) * ${LY};
@@ -681,11 +697,19 @@ export function createMaps(h: Host) {
   const click = (e: HTMLElement, f: () => void) => { e.onclick = (ev) => { ev.stopPropagation(); f(); }; return e; };
   const said = (n: number) => n < 1e5 ? n.toLocaleString("en-US") : `${(n / 1e6).toFixed(1)}M`;
   let bar: HTMLElement | null = null;
+  // a map's row says how much it can download, where that is much: Measured and Full, 100 MB or more. The row that
+  // shows the download's progress shows its size between downloads
+  const BIG = 1e8;
+  function sizeText(k: Kind): string {
+    if (!h.pool || build === null || (k !== "type" && k !== "mh" && k !== "age")) return "";
+    const n = bytesOf(build, treesOn(), k);
+    return n === null || n < BIG ? "" : `up to ${sizeOf(n)}`;
+  }
   // the map whose file is downloading, whose row shows how far it is. Star type's file, for a box on another map's
   // chart, shows on that map's row
   let fetching: Kind | null = null;
   // written into the panel as it stands: building it anew would drop a box that is being dragged
-  function progress() { if (bar) bar.textContent = loading === null ? "" : `Loading ${Math.round(loading * 100)}%`; }
+  function progress() { if (bar) bar.textContent = loading === null ? bar.dataset.size ?? "" : `Loading ${Math.round(loading * 100)}%`; }
   function render() {
     button.classList.toggle("set", on || singled());
     panel.textContent = ""; bar = null;
@@ -699,7 +723,9 @@ export function createMaps(h: Host) {
       const b = click(el("button", "mrow" + (kind === k && !h.errorColours() ? " on" : "")), () => { void colourBy(k); });
       b.append(el("span", "radio"), el("span", "", name));
       if (tip) b.title = tip;
-      if (k === (fetching ?? (kind === "temp" ? "type" : kind))) { bar = el("span", "mn"); b.append(bar); progress(); }
+      const size = el("span", "mn", sizeText(k)); size.dataset.size = size.textContent!;
+      if (k === (fetching ?? (kind === "temp" ? "type" : kind))) { bar = size; progress(); }
+      b.append(size);
       choice.append(b);
     }
     const vk = valOf();
@@ -865,7 +891,7 @@ export function createMaps(h: Host) {
   let build: string | null = null;   // the tiles' build, once offer() has opened it
   function typeCounts(): Record<string, number> | null {
     if (!h.pool) return info?.types ?? null;
-    const c = mapCounts as { build: string; trees: Record<string, { stars: number; types: Record<string, number> }> };
+    const c = COUNTS;
     if (c.build !== build) return null;
     const out: Record<string, number> = {};
     for (const t of treesOn()) for (const [k, n] of Object.entries(c.trees[t]?.types ?? {})) out[k] = (out[k] ?? 0) + n;

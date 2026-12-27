@@ -74,6 +74,17 @@ with tempfile.TemporaryDirectory() as tmp:
     assert got["stars"] == n, got
     assert got["types"] == {name: int(((types & 3) == k).sum()) for k, name in enumerate(M.NAMES)}, got
 
+    # and the bytes each map and the whole tree can download, each file counted once, from the first folder that has it
+    (tmp / "glow" / "v" / "notes.txt").write_text("not served")
+    (tmp / "glow" / "v" / "index.bin").write_bytes(b"\0" * 7)   # the tiles' own comes first
+    size = lambda d, x: sum(f.stat().st_size for f in (tmp / d / "v").glob(f"*{x}"))
+    got = M.tree_bytes([build, tmp / "maps", tmp / "glow", tmp / "nowhere"], "v")
+    assert got == {"type": size(build, ".t") + size("glow", ".gt"), "mh": size("maps", ".m") + size("glow", ".gm"),
+                   "age": size("maps", ".a") + size("glow", ".ga"),
+                   "all": sum(f.stat().st_size for f in (build / "v").iterdir())
+                   + sum(f.stat().st_size for d in ("maps", "glow") for f in (tmp / d / "v").glob("r*"))}, got
+    assert got["type"] > 0 and got["mh"] > 0 and got["all"] > got["type"] + got["mh"] + got["age"], got
+
     # a side file of the wrong length is refused
     t = tiles[-1]
     (tmp / "maps" / "v" / f"{t['path']}.m").write_bytes(b"\0")

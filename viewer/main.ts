@@ -67,7 +67,7 @@ async function memberOf(x: number, y: number, z: number, near: number, far: numb
 }
 import { createSolar } from "./solar";
 import { createStar, TAKE } from "./star";
-import { createMaps } from "./maps";
+import { bytesOf, createMaps, sizeOf } from "./maps";
 import { createBlackHoles } from "./blackhole";
 import { AU_PC, LIGHT_HOUR_AU } from "./ephem";
 import { dataUrl } from "./data";
@@ -1974,6 +1974,10 @@ async function main() {
   document.getElementById("info-measured")!.textContent = starsInWords(measuredStars);
   document.getElementById("info-estimated")!.textContent = starsInWords(fullStars - measuredStars);
   const lightMB = Math.round(N * 16 / 2 ** 20);   // as the landing page says it
+  const everything = (trees: string[]) => {
+    const n = bytesOf(tileBuild ? tileBuild.base.split("/")[2] : null, trees, "all");
+    return n === null ? "" : sizeOf(n);
+  };
   const counter = createCount(pool ? TILES_TIP : undefined, {
     at: () => atlasNow,
     notes: { measured: `Measured ${NOTE.measured}`, full: `Full ${NOTE.full}` },
@@ -1994,9 +1998,9 @@ async function main() {
     },
     open: { light: `${pool ? 255 : lightMB} MB`, measured: "0.6 GB", full: "0.6 GB" },
     flight: { light: "none", measured: "up to 0.2 GB", full: "up to 0.5 GB" },
-    // every file of the tree(s) plus the value maps, glow and shares beside them; summed on disk for the build
-    // stars-37191353ad0c6006 (2026-12-27): v 3.36 + 1.26 GB, e 30.15 + 11.24 GB. Light has no more than its start
-    all: { light: `${pool ? 255 : lightMB} MB`, measured: "4.6 GB", full: "46 GB" },
+    // every file of the tree(s) plus the value maps, glow and shares beside them, as map-counts.json sums them on disk
+    // (pipeline/map_counts.py); for the tiles' own build only. Light has no more than its start
+    all: { light: `${pool ? 255 : lightMB} MB`, measured: everything(["v"]), full: everything(["v", "e"]) },
   });
   starsCtl.sync(); barOf(total(atlasNow, sliderPos));
   function pickAtlas(a: Atlas) {
