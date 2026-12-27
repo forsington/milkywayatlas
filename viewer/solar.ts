@@ -52,6 +52,7 @@ type Ctx = {
   nudge: (target: V3) => void;                  // keep it clear of a phone's low panel
   star: () => { rel: V3; R: number; d: number; px: number } | null;   // the star drawn up close (#69), from the camera
   onPick: () => void;   // a solar object was picked: close the star card and the structure panel
+  onPicked?: () => void;   // and once it is picked: the distance meter takes it
   tag: HTMLElement;     // the small card beside a picked star; a picked planet gets the same one
 };
 
@@ -449,7 +450,7 @@ export function createSolar(ctx: Ctx) {
     const b = el.querySelector<HTMLButtonElement>(".more");
     if (b) b.onclick = () => { more = true; show(); if (picked) ctx.nudge(posOf(picked)); };
   }
-  function select(h: SolarHit) { ctx.onPick(); picked = h; more = false; show(); }
+  function select(h: SolarHit) { ctx.onPick(); picked = h; more = false; show(); ctx.onPicked?.(); }
   // only while the panel still shows this card: a structure picked since has taken it over
   function hidePanel() { if (infoEl.querySelector("[data-solar]")) infoEl.classList.add("hidden"); }
   // how close to stop: a few radii from a planet, a little off a probe or a crossing
@@ -545,6 +546,12 @@ export function createSolar(ctx: Ctx) {
       ...CROSSINGS.map((C) => ({ name: crossName(C), kind: "Solar wind boundary crossing" }))]; },
     escape(): boolean { return release(); },
     pivot(): V3 | null { return picked ? posOf(picked) : null; },
+    // the picked one's name and place, for the distance meter
+    picked(): { name: string; pos: V3 } | null {
+      if (!picked) return null;
+      const name = picked.kind === "planet" ? planets[picked.i].p.name : picked.kind === "probe" ? probes[picked.i].p.name : crossName(CROSSINGS[picked.i]);
+      return { name, pos: [...posOf(picked)] as V3 };
+    },
     stopDist(): number { return picked ? (picked.kind === "planet" ? planets[picked.i].Rpc * (planets[picked.i].p.name === "Saturn" ? 2.6 : 1.3) : 0.01 * AU_PC) : 0; },
     // the view: above the planets' plane, far enough out to see Neptune's orbit whole
     view(aspect: number): { to: V3; lookTo: V3 } {

@@ -61,7 +61,7 @@ function showVideo(landing: HTMLElement) {
 export const starsInWords = (n: number) => n >= 1e9 ? `${+(n / 1e9).toFixed(2)} billion` : `${+(n / 1e6).toFixed(1)} million`;
 /** The landing page's line, for the atlas as a whole: every star in Full (the owner's words, 2026-12-27). */
 export const whatLine = (c: { measured: number; full: number }) =>
-  `${starsInWords(Math.max(c.full, c.measured))} real stars, mapped in 3D from the Gaia catalogue.`;
+  `${starsInWords(Math.max(c.full, c.measured))} real stars mapped in 3D from the Gaia catalogue.`;
 
 export async function enter(): Promise<void> {
   const landing = document.getElementById("landing")!;

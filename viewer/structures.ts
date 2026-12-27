@@ -150,6 +150,7 @@ export type Ctx = {
   onLayers(): void;
   over?(x: number, y: number): boolean;     // a planet or a probe is under this point
   blocks?(b: Box): boolean;                 // a planet's disc covers part of this box
+  onPicked?(): void;                        // a structure was picked: the distance meter takes it
 };
 
 const FAMOUS = new Set([
@@ -1106,7 +1107,7 @@ export function createStructures(ctx: Ctx) {
     click(it = hovered): boolean {
       if (!it) return false;
       if (picked !== it) more = false;
-      picked = it; renderInfo(); return true;
+      picked = it; renderInfo(); ctx.onPicked?.(); return true;
     },
     // the constellation whose lines, not its name, are under the pointer: a bright star there comes before it
     onLine: () => onLine,
@@ -1131,6 +1132,14 @@ export function createStructures(ctx: Ctx) {
       if (picked.kind === "pn") return Math.max((picked.r2 ?? 0.3) * 0.5, 0.05);
       if (picked.kind === "bh") return picked.extra?.sgr ? 5 : 0.05;
       return picked.kind === "cloud" ? 5 : picked.kind === "wave" ? 300 : picked.kind === "bubble" ? 0 : 10;
+    },
+    // the picked structure as a point the distance meter can measure to: where the camera flies to it. Not a figure on
+    // the sky (a constellation), nor a shape with no one place (an arm's outline, the Radcliffe Wave, the Local Bubble)
+    // key: what it is, for the meter to know it picked again; the galactic centre is Sagittarius A*, the same point
+    point(): { name: string; pos: V3; key: string } | null {
+      if (!picked || picked.kind === "const" || picked.kind === "wave" || picked.kind === "bubble") return null;
+      if (picked.kind === "arms" && !picked.axes && !picked.extra?.centre) return null;
+      return { name: picked.name, pos: [...picked.c] as V3, key: picked.extra?.centre ? "bh:Sagittarius A*" : `${picked.kind}:${picked.name}` };
     },
     pivot(): V3 | null { return picked && picked.kind !== "const" && picked.kind !== "arms" ? picked.c : picked?.kind === "arms" && (picked.axes || picked.extra?.centre) ? picked.c : null; },
     // search by name or code: prefix matches first, then word starts, then anywhere
@@ -1163,11 +1172,11 @@ export function createStructures(ctx: Ctx) {
     },
     choose(id: number | string) {
       // #76: a black hole by name, picked where the camera already is
-      if (typeof id === "string") { const h = items.find((x) => x.kind === "bh" && x.name === id); if (h && picked !== h) { picked = h; more = false; renderInfo(); } return; }
+      if (typeof id === "string") { const h = items.find((x) => x.kind === "bh" && x.name === id); if (h && picked !== h) { picked = h; more = false; renderInfo(); ctx.onPicked?.(); } return; }
       const it = items.find((x) => x.id === id); if (!it) return;
       if (!on[it.kind]) { on[it.kind] = true; buildPanel(); }
       if (picked !== it) more = false;
-      picked = it; renderInfo(); fly();
+      picked = it; renderInfo(); ctx.onPicked?.(); fly();
     },
   };
 }

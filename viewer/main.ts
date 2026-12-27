@@ -1604,6 +1604,7 @@ async function main() {
     flyToHole, jump: (t, at) => { const c = cardLook; cardLook = { ...c, jump: "fly" }; jumpTo(t, at); cardLook = c; }, frameSky, canvas, holeDrawn: (name) => bh?.drawn(name) ?? "", holeWide: (name) => bh?.width(name) ?? "", holeMark: (name) => bh?.mark(name) ?? 1, holeReach: (name) => bh?.reach(name) ?? 0, tag: document.getElementById("tag")!, nudge: (t) => nudgeIntoView(t),
     onLayers: () => buildMarkers(),
     over: (x, y) => solar?.over(x, y) ?? false, blocks: (b) => solar?.blocks(b) ?? false,
+    onPicked: () => meterObject(),
   });
   bh = createBlackHoles({
     device, format, frameBytes: FRAME_BYTES, cam, basis, width: () => canvas.clientWidth, height: () => canvas.clientHeight,
@@ -1631,6 +1632,7 @@ async function main() {
     fly: (t, at) => { const c = cardLook; cardLook = { ...c, jump: "fly" }; jumpTo(t, at); cardLook = c; },
     face: (t) => { faceTo(t); nudgeIntoView(t); }, nudge: (t) => nudgeIntoView(t), tag: document.getElementById("tag")!,
     onPick: () => { structs?.escape(); hideUnplaced(); closeCard(); tagSide = "R"; },
+    onPicked: () => meterObject(),
   });
   // the canvas's size in CSS pixels, read once a drawing of the markers: read for every point projected, it cost more
   // than the projecting (#100, a profile of flights on Full)
@@ -2633,8 +2635,8 @@ async function main() {
   { const dock = document.getElementById("dock")!, set = () => document.documentElement.style.setProperty("--dock-h", `${Math.ceil(dock.getBoundingClientRect().height)}px`);
     new ResizeObserver(set).observe(dock); set(); }
   // the distance meter takes each star picked while it is on
-  const meter = createMeter({ dock: document.getElementById("dock")!, deselect: () => closeCard(),
-    frame: (a, b) => framePair(a, b), current: () => meterStar() });
+  const meter = createMeter({ dock: document.getElementById("dock")!, deselect: () => { closeCard(); structs?.escape(); solar?.release(); },
+    frame: (a, b) => framePair(a, b), current: () => objectPoint() ?? meterStar() });
   // both stars of the meter side by side: the camera off the middle of the line between them, square to it, on the
   // Sun's side, far enough back that the line takes about two thirds of the view
   function framePair(a: V3, b: V3) {
@@ -2661,8 +2663,18 @@ async function main() {
     const d = Math.hypot(...selected.pos), k = g && g.d > 0 ? d / g.d : 1;
     return { row: selected.row, name, pos: [...selected.pos] as [number, number, number], near: g ? g.near * k : d, d, far: g ? g.far * k : d };
   }
+  // round 7: an object picked (a black hole, a planet, a cluster, a galaxy) is a point with no range, where the camera
+  // flies to it. A constellation or an arm's outline is none: picked while measuring, the meter still asks
+  function objectPoint(): MeterStar | null {
+    const st = structs?.point(), so = st ? null : solar?.picked();
+    const o = st ? st : so ? { ...so, key: `p:${so.name}` } : null;
+    if (!o) return null;
+    const d = len3(o.pos);
+    return { row: -1, name: o.name, pos: o.pos, near: d, d, far: d, key: o.key };
+  }
   let meterArmed = false;
   function meterPick() { if (!meterArmed || !meter.active()) return; const st = meterStar(); if (st) meter.picked(st); }
+  function meterObject() { if (!meterArmed || !meter.active()) return; const o = objectPoint(); if (o) meter.picked(o); }
   function selectSun(jump: boolean) {
     structs?.escape();
     selected = { row: SUN_ROW, pos: [0, 0, 0], rec: SUN_REC }; more = false; renderCard();
