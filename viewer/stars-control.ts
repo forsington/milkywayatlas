@@ -46,6 +46,8 @@ export type CtlEnv = {
   /** what a position uses to start, and per flight after */
   open: Record<Atlas, string>;
   flight: Record<Atlas, string>;
+  /** everything a position can download: every star and every map */
+  all: Record<Atlas, string>;
 };
 
 const KEY = "mw-stars-slider", OPEN_KEY = "mw-stars-table";
@@ -113,6 +115,7 @@ export function createCtl(env: CtlEnv) {
       <tr data-k="all" class="sum"><td>All</td>${cells()}</tr>
       <tr class="cost" data-k="open"><td>To start</td>${PS.map((p) => `<td>${env.open[p]}</td>`).join("")}</tr>
       <tr class="cost" data-k="flight"><td>Per flight</td>${PS.map((p) => `<td>${env.flight[p]}</td>`).join("")}</tr>
+      <tr class="cost" data-k="all"><td title="Every star and every map, if you fly everywhere">Everything</td>${PS.map((p) => `<td>${env.all[p]}</td>`).join("")}</tr>
     </tbody></table>
     <div class="row"><span>Parallax sure within <b class="pct"></b></span><b class="n"></b></div>
     <input type="range" min="0" max="100" step="0.5" aria-label="How sure a parallax must be">
