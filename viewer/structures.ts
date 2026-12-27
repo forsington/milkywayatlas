@@ -104,6 +104,8 @@ const MW: Galaxy = { name: "Milky Way", also: "the Galaxy", type: "Barred spiral
   disc: true, rh: null, mv: null, mass: 50000, famous: true, placed: false,
   ref: "Bland-Hawthorn & Gerhard 2016 (ARA&A 54, 529), rough sizes" };
 const MW_FAR = [60000, 150000];
+// how far off the line of sight an ellipsoid's outline is drawn, radians: whole, then fading out (ellipse() in draw)
+const TRUST = [68 * Math.PI / 180, 80 * Math.PI / 180];
 
 type Data = {
   star_count: number;
@@ -591,8 +593,19 @@ export function createStructures(ctx: Ctx) {
     });
     // apparent radius of a sphere in px, Infinity inside it
     const apparent = (c: V3, r: number) => { const d = len3(sub3(c, cam)); return d <= r ? Infinity : f * r / Math.sqrt(d * d - r * r); };
-    // the screen ellipse of an ellipsoid (orthographic silhouette of the projected axes)
+    // The screen ellipse of an ellipsoid (orthographic silhouette of the projected axes), and k, how far it can be
+    // trusted. The shortcut holds while the ellipsoid is well in front of the camera. Off to the side, its sphere
+    // reaching toward the plane the camera looks out of, one end of an axis lands thousands of pixels out and the
+    // ellipse swells to many times the window: a curve or a straight line swept across the view for a frame or two
+    // as the camera went round, from galaxies far out of the frame (the Magellanic Clouds, Antlia II, Andromeda's
+    // dwarfs; owner's smoke test, 2026-12-27). Such an outline would lie out of the view, so it fades out instead:
+    // k is 1 while the edge of the sphere holding the ellipsoid is under TRUST[0] off the line of sight, 0 past TRUST[1]
+    const fwd = ctx.forward();
     function ellipse(c: V3, axes: V3[]) {
+      const v = sub3(c, cam), d = len3(v), R = Math.max(...axes.map(len3));
+      const edge = d > R ? Math.acos(Math.max(-1, Math.min(1, dot3(v, fwd) / d))) + Math.asin(R / d) : Math.PI;
+      const k = clamp01((TRUST[1] - edge) / (TRUST[1] - TRUST[0]));
+      if (k <= 0) return null;
       const C = project(c); if (!C) return null;
       let sxx = 0, sxy = 0, syy = 0;
       for (const a of axes) {
@@ -602,7 +615,7 @@ export function createStructures(ctx: Ctx) {
       const tr = sxx + syy, det = sxx * syy - sxy * sxy, disc = Math.sqrt(Math.max(0, tr * tr / 4 - det));
       const l1 = tr / 2 + disc, l2 = Math.max(tr / 2 - disc, 0);
       const ang = Math.atan2(l1 - sxx, sxy || 1e-9) * 180 / Math.PI;
-      return { x: C[0], y: C[1], rx: Math.sqrt(l1), ry: Math.sqrt(l2), ang: Math.abs(sxy) < 1e-9 ? (sxx >= syy ? 0 : 90) : ang };
+      return { x: C[0], y: C[1], rx: Math.sqrt(l1), ry: Math.sqrt(l2), ang: Math.abs(sxy) < 1e-9 ? (sxx >= syy ? 0 : 90) : ang, k };
     }
     const insideEll = (c: V3, axes: V3[]) => { const d = sub3(cam, c); return axes.reduce((s, a) => s + (dot3(d, a) / dot3(a, a)) ** 2, 0) < 1; };
     const offscreen = (x: number, y: number, r: number) => x + r < -50 || y + r < -50 || x - r > W + 50 || y - r > H + 50;
@@ -678,6 +691,7 @@ export function createStructures(ctx: Ctx) {
           // the bar
           const e = ellipse(it.c, it.axes);
           if (e) {
+            const a = clamp01((sunD - 1000) / 1000) * e.k;
             if (zones === "A" || (zones === "C" && F)) mid.push({ t: "ellipse", x: e.x, y: e.y, rx: e.rx, ry: e.ry, ang: e.ang, stroke: `rgba(${COL.arms},${(F ? 0.8 : 0.45) * a})`, dash: [5, 4] });
             if (zones === "B") mid.push({ t: "ellipse", x: e.x, y: e.y, rx: e.rx, ry: e.ry, ang: e.ang, fill: G_GRAD.arms, alpha: a * (F ? 1 : 0.8) });
             if (zones === "C") front.push({ t: "circle", x: e.x, y: e.y, r: 2, fill: `rgba(${COL.arms},${0.6 * a})` });
@@ -737,6 +751,7 @@ export function createStructures(ctx: Ctx) {
         inside = insideEll(it.c, it.axes);
         e = inside ? null : ellipse(it.c, it.axes);
         if (!inside && !e) continue;
+        if (e) a *= e.k;
         rOut = e ? e.rx : Infinity; rIn = 0;
       } else {
         rOut = apparent(it.c, it.r2!); rIn = apparent(it.c, it.r1!);
@@ -809,10 +824,10 @@ export function createStructures(ctx: Ctx) {
     const mwFar = clamp01((len3(sub3(cam, MW.c)) - MW_FAR[0]) / (MW_FAR[1] - MW_FAR[0]));
     if (on.gal) for (const it of items) if (it.kind === "gal") {
       const F = focus(it), g: Galaxy = it.extra!.g;
-      const fade = g === MW ? mwFar : 1;
-      if (fade <= 0) continue;
+      if ((g === MW ? mwFar : 1) <= 0) continue;
       if (insideEll(it.c, it.axes!)) continue;   // inside one, its stars are all round: no shape, no name
       const e = ellipse(it.c, it.axes!); if (!e || offscreen(e.x, e.y, e.rx)) continue;
+      const fade = (g === MW ? mwFar : 1) * e.k;
       const big = e.rx;
       // a glow that fades as it fills the view, so it never washes out the stars drawn in it
       const glow = fade * (F ? 1 : 0.7) * Math.min(1, 300 / Math.max(big, 1)) * (g.disc || g.size > 1000 ? 1.8 : 1.2) * (g.placed ? 0.5 : 1);   // where its stars are drawn, they carry most of the light
