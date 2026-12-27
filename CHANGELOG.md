@@ -27,6 +27,7 @@ What changed in each release of the Milky Way Atlas, latest first. See [`release
 - **One small card** for everything you pick, from stars and planets to clusters and galaxies.
 - **The dock** sits on the bottom edge: search and buttons on top, the views below, with Galaxy, Top and Side together.
 - About draws all the stars of Measured or Full, not only those loaded so far.
+- About explains parallax and how Gaia measured the distances, with a drawing.
 - Exposure keeps rising out to 100,000 light-years from the Sun. It used to stop at about 50,000.
 - Back from Credits returns to the map as you left it.
 - Clicking a cluster or other structure turns the view to it, as clicking a star does.
