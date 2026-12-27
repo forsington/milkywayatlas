@@ -8,13 +8,26 @@ Where each comes from:
     subgroup that has a half-light radius (Canis Major, which may be no galaxy at all, and Bootes III, which has none,
     are left out), and every galaxy of its Andromeda subgroup: Andromeda, its satellites (M32, NGC 205, NGC 147,
     NGC 185, IC 10, LGS 3 and the Andromedas it lists up to XXIX; XXX was found later), Andromeda XVIII and XXVIII,
-    which it files with the rest of the Local Group but which lie round Andromeda, and Triangulum. Position, distance,
-    half-light radius along the major axis, ellipticity, position angle, absolute V magnitude, stellar mass, type.
+    which it files with the rest of the Local Group but which lie round Andromeda, and Triangulum. Then the galaxies it
+    files with neither subgroup (owner, 2026-12-27: the Local Group view showed two clumps only), down to the end of the
+    loose NGC 3109 group: see THE CUT. Position, distance, half-light radius along the major axis, ellipticity,
+    position angle, absolute V magnitude, stellar mass, type.
   - pipeline/clusters.py's GALAXIES: for a galaxy whose stars the atlas moves to its distance, its centre and distance
     from there, so the shape sits on its stars; and the four found since 2012 (Crater II, Antlia II, Reticulum II,
     Tucana II), drawn round: their half-light radius from there, no shape.
   - DISCS below, for the five galaxies drawn as discs or blobs, which the catalogue gives no half-light radius for or
     whose half-light radius says little about how they look.
+
+THE CUT. The catalogue flags each galaxy a member of the Local Group (L) or a nearby galaxy outside it (N); a member
+lies within the zero-velocity surface round the Local Group's barycentre, about 1.06 Mpc out, inside which galaxies
+fall towards each other rather than move off with the expansion. All twelve of its members in neither subgroup are
+drawn: IC 1613, Phoenix, NGC 6822, Cetus, Pegasus dIrr, Leo T, WLM, Leo A, Aquarius, Tucana, Sagittarius dIrr and
+UGC 4879, with host LG (they orbit the group as a whole, neither the Milky Way nor Andromeda). Of the nearby ones, the
+four of the loose NGC 3109 group are drawn too (NGC 3109, Antlia, Sextans A and B), host N3109: the catalogue lists
+them next, just past the boundary, and at 1.30 to 1.43 Mpc from the Sun they lie within the camera's reach (5 million
+light-years, 1.53 Mpc; main.ts MAX_FROM_SUN). The next nearby galaxy, HIZSS 3 at 1.68 Mpc, has no size in the
+catalogue, and past it, from 1.9 Mpc out, begin the NGC 55 and Sculptor group and other groups beyond the Local Group:
+they are left out, as is Leo P (1.6 Mpc, found in 2013, after the catalogue).
 
 A dwarf is an ellipsoid: on the sky its half-light ellipse (semi-major axis the half-light radius, at its position
 angle; semi-minor that times 1 - ellipticity), and along the line of sight the middle of the two, their geometric mean
@@ -47,14 +60,22 @@ NAMES = {
     "Hercules": "Hercules Dwarf", "Fornax": "Fornax Dwarf", "Canes Venatici (I)": "Canes Venatici I",
     "Andromeda": "Andromeda Galaxy", "Triangulum": "Triangulum Galaxy", "NGC 205": "M110",
     "LGS 3 (Local Group Suspect 3)": "LGS 3",
+    "Phoenix": "Phoenix Dwarf", "Cetus": "Cetus Dwarf", "Pegasus dIrr": "Pegasus Dwarf Irregular",
+    "WLM (Wolf-Lundmark-Melotte)": "WLM", "Aquarius": "Aquarius Dwarf", "Tucana": "Tucana Dwarf",
+    "Sagittarius dIrr": "Sagittarius Dwarf Irregular", "Antlia": "Antlia Dwarf",
 }
 ALSO = {"Andromeda Galaxy": "M31", "Triangulum Galaxy": "M33", "M110": "NGC 205", "M32": "NGC 221",
         "Large Magellanic Cloud": "LMC", "Small Magellanic Cloud": "SMC", "Sagittarius Dwarf": "Sgr dSph",
-        "LGS 3": "Pisces Dwarf", "NGC 147": "Caldwell 17", "NGC 185": "Caldwell 18", "IC 10": "Caldwell 51"}
+        "LGS 3": "Pisces Dwarf", "NGC 147": "Caldwell 17", "NGC 185": "Caldwell 18", "IC 1613": "Caldwell 51",
+        "NGC 6822": "Barnard's Galaxy", "Pegasus Dwarf Irregular": "DDO 216", "WLM": "Wolf-Lundmark-Melotte",
+        "Leo A": "DDO 69", "Aquarius Dwarf": "DDO 210", "Sagittarius Dwarf Irregular": "SagDIG", "UGC 4879": "VV 124",
+        "Sextans A": "DDO 75", "Sextans B": "DDO 70"}
 SKIP = {"The Galaxy", "Canis Major", "Bootes III"}
 # Andromeda's satellites the catalogue files under the rest of the Local Group: Andromeda XVIII, behind Andromeda,
 # and XXVIII, far from it on the sky
 OTHERS = {"Andromeda XVIII", "Andromeda XXVIII"}
+# the loose NGC 3109 group, the nearest galaxies past the Local Group's boundary (see THE CUT)
+N3109 = {"NGC 3109", "Antlia", "Sextans A", "Sextans B"}
 TYPES = {"dSph": "Dwarf spheroidal galaxy", "dSph?": "Dwarf spheroidal galaxy", "Irr": "Irregular galaxy",
          "dIrr": "Dwarf irregular galaxy", "Sb": "Spiral galaxy", "Sc": "Spiral galaxy", "cE": "Compact elliptical galaxy",
          "dE/dSph": "Dwarf elliptical galaxy", "dIrr/dSph": "Dwarf irregular galaxy"}
@@ -84,11 +105,16 @@ DISCS = {
     # RC3 (35 arcminutes), Corbelli & Schneider 1997 (ApJ 479, 244): inclination 56, angle 23
     "Triangulum Galaxy": dict(r_arcmin=35.4, inc=56.0, pa=23.0, near=1,
                               ref="Corbelli & Schneider 1997 (ApJ 479, 244), tilt and angle; RC3, size"),
+    # a Magellanic spiral seen nearly edge on, a thin streak whose half-light ellipse (ellipticity 0.82) as a dwarf's
+    # ellipsoid would be a cigar: RC3's 25th-magnitude radius (19.1 arcminutes across) at its angle, 93, tilted by the
+    # inclination its axis ratio gives (log R25 0.71: cos i = 0.195, 79 degrees). Nothing here says which side is
+    # nearer; this close to edge on the two hardly differ
+    "NGC 3109": dict(r_arcmin=9.53, inc=78.8, pa=93.0, near=1, ref="RC3, size, angle and tilt"),
 }
 
 
 def fetch_catalogue():
-    q = "-source=J/AJ/144/4&-out.max=unlimited&-out=SubG,Name,MType,RAJ2000,DEJ2000,D,R1,PA,Ell,VMag,Mass"
+    q = "-source=J/AJ/144/4&-out.max=unlimited&-out=SubG,n_Name,Name,MType,RAJ2000,DEJ2000,D,R1,PA,Ell,VMag,Mass"
     for host in VIZIER:
         try:
             t = urllib.request.urlopen(f"{host}/viz-bin/asu-tsv?{q}", timeout=120).read().decode()
@@ -170,7 +196,8 @@ def main():
         placed = {n for n, v in gal.items() if v["purity"] >= clusters.PURITY_MIN or n in ("Large Magellanic Cloud", "Small Magellanic Cloud")}
     out = []
     for r in fetch_catalogue():
-        if r["Name"] in SKIP or not (r["SubG"] in ("MW", "M31") or r["Name"] in OTHERS):
+        free = r["SubG"] not in ("MW", "M31") and r["Name"] not in OTHERS
+        if r["Name"] in SKIP or (free and "L" not in r["n_Name"].split(",") and r["Name"] not in N3109):
             continue
         name = NAMES.get(r["Name"], r["Name"])
         g = dict(rh=num(r["R1"]), pa=num(r["PA"]), ell=num(r["Ell"]))
@@ -180,7 +207,8 @@ def main():
         ra, dec, d_pc = sexagesimal(r["RAJ2000"], True), sexagesimal(r["DEJ2000"], False), num(r["D"]) * 1000
         if name in ours:                                       # on its stars, as the atlas draws them
             ra, dec, d_pc = ours[name][1], ours[name][2], ours[name][3] * 1000
-        host = "" if name in ("Andromeda Galaxy", "Triangulum Galaxy") else "MW" if r["SubG"] == "MW" else "M31"
+        host = ("" if name in ("Andromeda Galaxy", "Triangulum Galaxy") else "MW" if r["SubG"] == "MW"
+                else "N3109" if r["Name"] in N3109 else "LG" if free else "M31")
         out.append(dict(name=name, host=host, mtype=r["MType"], ra=ra, dec=dec, d=d_pc, g=g, disc=disc, mv=num(r["VMag"]),
                         mass=num(r["Mass"]), ref=SOURCE + (f"; {disc['ref']}" if disc else "")))
     have = {o["name"] for o in out}

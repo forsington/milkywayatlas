@@ -92,8 +92,9 @@ type Item = {
 
 // viewer/localgroup.json: a galaxy's centre and three semi-axes (pc), distance and size (pc: a disc's radius, else the
 // half-light radius along its major axis), absolute V magnitude, stars' mass (millions of Suns), whether the atlas draws
-// its stars at its distance, and the galaxy it orbits (MW, M31 or none)
-type Galaxy = { name: string; also: string; type: string; host: "MW" | "M31" | ""; c: V3; axes: V3[]; bulge: V3[] | null; d: number; size: number; disc: boolean;
+// its stars at its distance, and the galaxy it orbits (MW, M31, LG for the Local Group's free dwarfs that orbit
+// neither, N3109 for the NGC 3109 group just outside it, or none)
+type Galaxy = { name: string; also: string; type: string; host: "MW" | "M31" | "LG" | "N3109" | ""; c: V3; axes: V3[]; bulge: V3[] | null; d: number; size: number; disc: boolean;
   rh: number | null; mv: number | null; mass: number | null; famous: boolean; placed: boolean; ref: string };
 type LocalGroup = { source: string; galaxies: Galaxy[] };
 // Bland-Hawthorn & Gerhard 2016 (ARA&A 54, 529): a stellar disc about 15 kpc in radius, a bulge and bar about 2 kpc
@@ -427,7 +428,8 @@ export function createStructures(ctx: Ctx) {
     } else if (it.kind === "gal") {
       const g: Galaxy = it.extra!.g;
       facts.push(["Distance", ly(g.d)]);
-      if (g.host) facts.push(["Orbits", g.host === "M31" ? "Andromeda" : "the Milky Way"]);
+      if (g.host === "N3109") facts.push(["Group", "NGC 3109 group, just outside the Local Group"]);
+      else if (g.host) facts.push(["Orbits", g.host === "M31" ? "Andromeda" : g.host === "LG" ? "neither the Milky Way nor Andromeda" : "the Milky Way"]);
       facts.push(g.disc ? ["Across", ly(2 * g.size)] : g.rh ? ["Half of light within", ly(g.rh)] : ["Across", ly(2 * g.size)]);
       if (g.mv !== null) facts.push(["Brightness at 10 pc", `V ${g.mv.toFixed(1)}`]);
       if (g.mass) facts.push(["Star mass", g.mass >= 1000 ? `${sig2(g.mass / 1000)} billion times the Sun` : g.mass >= 1 ? `${sig2(g.mass)} million times the Sun` : `${Math.round(g.mass * 1e6).toLocaleString("en")} times the Sun`]);
