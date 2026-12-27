@@ -77,7 +77,7 @@ The 8,192 stars of a tile that are read and drawn together; a tile is one or mor
 _Avoid_: Batch
 
 **Short card**:
-What is kept for a star new in 1.4, beside its tile: its Gaia id and its distance range, 12 bytes. With its record (place, brightness, colour) and its layer it makes the star's card. A star on the map before 1.4 keeps its full card.
+What is kept for a star new in 2.0, beside its tile: its Gaia id and its distance range, 12 bytes. With its record (place, brightness, colour) and its layer it makes the star's card. A star on the map before 2.0 keeps its full card.
 _Avoid_: Mini card, stub
 
 **Tile order**:
