@@ -558,6 +558,42 @@
   </section>
 
   <section>
+    <h3>How the distances are measured</h3>
+    <figure><svg id="fig-plx" viewBox="0 0 384 184" role="img" aria-label="Parallax: Earth on two sides of its orbit sees a near star against different far stars">
+      <circle cx="14" cy="34" r="1.4" fill="#8c8c8c"/><circle cx="40" cy="26" r="1.4" fill="#8c8c8c"/><circle cx="63" cy="37" r="1.4" fill="#8c8c8c"/><circle cx="92" cy="29" r="1.4" fill="#8c8c8c"/><circle cx="150" cy="36" r="1.4" fill="#8c8c8c"/><circle cx="171" cy="25" r="1.4" fill="#8c8c8c"/><circle cx="214" cy="33" r="1.4" fill="#8c8c8c"/><circle cx="236" cy="24" r="1.4" fill="#8c8c8c"/><circle cx="281" cy="37" r="1.4" fill="#8c8c8c"/><circle cx="304" cy="27" r="1.4" fill="#8c8c8c"/><circle cx="332" cy="35" r="1.4" fill="#8c8c8c"/><circle cx="352" cy="25" r="1.4" fill="#8c8c8c"/><circle cx="374" cy="31" r="1.4" fill="#8c8c8c"/>
+      <path d="M126 16v-5h132v5" fill="none" stroke="#8c8c8c"/>
+      <text x="192" y="8" text-anchor="middle" style="fill:#ccc;font-size:12px">shift</text>
+      <text x="376" y="52" text-anchor="end" style="fill:#ccc;font-size:12px">far stars</text>
+      <ellipse cx="192" cy="148" rx="96" ry="14" fill="none" stroke="#555"/>
+      <path d="M96 148L258 30M288 148L126 30" stroke="#8c8c8c" stroke-width="0.8"/>
+      <path d="M192 72V148" stroke="#555" stroke-dasharray="3 3"/>
+      <circle cx="126" cy="30" r="4" fill="none" stroke="#e8e8e8"/><circle cx="258" cy="30" r="4" fill="none" stroke="#e8e8e8"/>
+      <path d="M192 94A22 22 0 0 0 209.3 85.7" fill="none" stroke="#e8e8e8"/>
+      <text x="203" y="106" style="fill:#eee;font-size:12px;font-style:italic">p</text>
+      <circle cx="192" cy="72" r="4" fill="#fff"/>
+      <text x="172" y="76" text-anchor="end" style="fill:#ccc;font-size:12px">near star</text>
+      <circle cx="192" cy="148" r="7" fill="#e8e8e8"/>
+      <circle cx="96" cy="148" r="3.5" fill="#e8e8e8"/><circle cx="288" cy="148" r="3.5" fill="#e8e8e8"/>
+      <text x="192" y="178" text-anchor="middle" style="fill:#ccc;font-size:12px">Sun</text>
+      <text x="96" y="178" text-anchor="middle" style="fill:#ccc;font-size:12px">Earth</text>
+      <text x="288" y="178" text-anchor="middle" style="fill:#ccc;font-size:12px">six months later</text>
+    </svg></figure>
+    <p>As Earth goes round the Sun, a near star seems to shift against far-off stars. The nearer the star, the bigger the
+      shift. The parallax p is half that shift. Distance is 1 ÷ parallax: one milliarcsecond means 1,000 parsecs,
+      3,262 light-years.</p>
+    <p>Gaia scanned the whole sky many times, timing each star as it crossed the camera. Gaia DR4 uses the first
+      <span class="n">66</span> months, July 2014 to January 2020. The stated parallax error is about 0.01 milliarcseconds
+      at magnitude 9 to 14, the size of a small coin on the Moon, and 0.4 at magnitude 20. The map first removes a small known bias.</p>
+    <p>The shift shrinks with distance, so the same error gives a far star a wider range. A star is Measured when the
+      parallax is at least ten times the allowed error, the stated
+      error widened a little. A few naked-eye stars fall short and are labelled
+      Uncertain.</p>
+    <p>When the shift is too small, the star is Estimated: Bailer-Jones et al. (2021) used the parallax, brightness and
+      colour of the star and a model of the Milky Way. Or the star takes the distance of its cluster or galaxy.
+      The <span class="n">836</span> brightest stars use Hipparcos.</p>
+  </section>
+
+  <section>
     <h3>Light, Measured and Full</h3>
     <p>Choose a mode below the star count. On a first visit, Light loads
       <span class="n">16.7 million</span> stars (255 MB, downloaded once). The map remembers the last choice.
@@ -575,8 +611,7 @@
       <figcaption id="fig-dist-cap">Loaded stars by distance from the Sun.</figcaption></figure>
     <p><span class="n">16,711,918</span> stars come from ESA Gaia DR4. The <span class="n">836</span> brightest come from
       Hipparcos, because Gaia cannot measure them well.</p>
-    <p>For Gaia distances based on parallax, take the reciprocal after correcting for zero-point bias. Distances are in light-years.
-      A parsec is 3.26 light-years. The main view shows stars as seen. The Star type map corrects for dust.</p>
+    <p>Distances are in light-years. A parsec is 3.26 light-years. The main view shows stars as seen. The Star type map corrects for dust.</p>
   </section>
 
   <section>
