@@ -1,8 +1,12 @@
 // The distance meter (the 1.4 smoke test, 2026-12-26): Measure in the dock, or L. It takes the star selected as A and
 // the next star picked as B, and shows the distance between them with its range from the distance ranges of both.
+// Anything else with a place works as an end too (round 7, 2026-12-27): the galactic centre and the other black holes,
+// the planets and the Moon, clusters, nebulae, galaxies. It is a point where the camera flies to it, with no range.
 import { css, esc } from "./smallcard";
 
-export type MeterStar = { row: number; name: string; pos: [number, number, number]; near: number; d: number; far: number };
+// key: set for an object (not a star), which is the same object by its key alone: the Moon is within a thousandth of a
+// parsec of the Earth
+export type MeterStar = { row: number; name: string; pos: [number, number, number]; near: number; d: number; far: number; key?: string };
 type V3 = [number, number, number];
 const PC_LY = 3.2615637771674333;
 
@@ -29,12 +33,23 @@ export function separation(A: MeterStar, B: MeterStar) {
 }
 
 
-const lyStr = (pc: number) => {
+// km inside a hundredth of an AU (the Earth to the Moon), AU inside a tenth of a light-year, millions of light-years
+// past a million (the Local Group)
+const AU_KM = 149597870.7;
+export const lyStr = (pc: number) => {
   if (!Number.isFinite(pc)) return "no far limit";
-  const ly = pc * PC_LY;
-  if (ly < 0.1) return `${(pc * 206265).toLocaleString("en", { maximumSignificantDigits: 3 })} AU`;
+  const ly = pc * PC_LY, au = pc * 206264.806;
+  if (au < 0.01) return `${(au * AU_KM).toLocaleString("en", { maximumSignificantDigits: 3 })} km`;
+  if (ly < 0.1) return `${au.toLocaleString("en", { maximumSignificantDigits: 3 })} AU`;
+  if (ly >= 1e6) return `${(ly / 1e6).toLocaleString("en", { maximumSignificantDigits: 3 })} million ly`;
   return `${ly.toLocaleString("en", { maximumSignificantDigits: ly < 10 ? 3 : ly < 1000 ? 3 : 4, maximumFractionDigits: ly < 10 ? 2 : 0 })} ly`;
 };
+// what the range comes from: both ends' distance ranges, one end's (the other is an object, or the Sun), or none
+const ranged = (s: MeterStar) => !s.key && s.far > s.near;
+function rangeFrom(A: MeterStar, B: MeterStar) {
+  const a = ranged(A), b = ranged(B);
+  return a && b ? "from the distance ranges of both stars" : a || b ? `from the distance range of ${esc((a ? A : B).name)}` : "";
+}
 
 /** The meter: on, it takes the next star picked (by click, search or a view's list) as A, the one after as B, and shows
  *  the distance between them; a third pick starts over from it as A. Off by its ×, Esc or the button again. */
@@ -49,17 +64,21 @@ export function createMeter(env: { dock: HTMLElement; deselect: () => void; fram
   const KEY = "mw-meter";
   try { const k = JSON.parse(sessionStorage.getItem(KEY) ?? "null"); if (k) ({ on, A, B } = k); } catch { /* none kept */ }
   const keep = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ on, A, B })); } catch { /* not kept */ } };
-  // the same star, in this position or another (its row differs between them): within a thousandth of a parsec
-  const same = (s: MeterStar, t: MeterStar | null) => !!t && Math.hypot(s.pos[0] - t.pos[0], s.pos[1] - t.pos[1], s.pos[2] - t.pos[2]) < 1e-3;
+  // the same star, in this position or another (its row differs between them): within a thousandth of a parsec.
+  // An object is the same by its key
+  const same = (s: MeterStar, t: MeterStar | null) => !!t && (s.key || t.key ? s.key === t.key
+    : Math.hypot(s.pos[0] - t.pos[0], s.pos[1] - t.pos[1], s.pos[2] - t.pos[2]) < 1e-3);
   const render = () => {
     keep();
     btn.classList.toggle("on", on); el.classList.toggle("hidden", !on); document.body.classList.toggle("metering", on);
     if (!on) return;
-    const line = (k: string, s: MeterStar | null, now: boolean) => `<span>${k}</span><span class="${now ? "now" : ""}">${s ? esc(s.name) : now ? "click a star, or search for one" : ""}</span>`;
+    const line = (k: string, s: MeterStar | null, now: boolean) => `<span>${k}</span><span class="${now ? "now" : ""}">${s ? esc(s.name) : now ? "click a star or object, or search for one" : ""}</span>`;
     let res = "";
     if (A && B) {
       const r = separation(A, B);
-      res = `<div class="d">${lyStr(r.d)}</div><div class="r">${lyStr(r.near)} to ${lyStr(r.far)}, from the distance ranges of both stars</div>
+      // no range line where there is none, or where it rounds to the distance itself
+      const from = lyStr(r.near) === lyStr(r.far) ? "" : rangeFrom(A, B);
+      res = `<div class="d">${lyStr(r.d)}</div>${from ? `<div class="r">${lyStr(r.near)} to ${lyStr(r.far)}, ${from}</div>` : ""}
         <div class="acts"><button class="both">Show both</button><button class="swap">New B</button><button class="again">Start over</button></div>`;
     }
     el.innerHTML = `<button class="x" title="Close (Esc)">×</button><div class="ab">${line("A", A, !A)}${line("B", B, !!A && !B)}</div>${res}`;
@@ -85,7 +104,7 @@ export function createMeter(env: { dock: HTMLElement; deselect: () => void; fram
   render();
   return {
     active: () => on,
-    /** a star was picked and its record read */
+    /** a star was picked and its record read, or an object with a place was picked */
     picked(s: MeterStar) {
       if (!on) return;
       if (same(s, A) || same(s, B)) return;   // also the star picked again after a change of position
