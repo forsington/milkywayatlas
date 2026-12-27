@@ -779,16 +779,19 @@ function qFromRel(rel: number) {
 }
 // the Neighbourhood view (1.1): where the camera goes and what it looks at, in parsecs from the Sun
 const NEAR_FROM: V3 = [1221, -662, 576], NEAR_AT: V3 = [-250, 150, -40];
-// the Local Group view (smoke test 2026-12-26, Full only; the owner's name, was Galactic neighbourhood): 1.4 million
-// light-years from the Sun, on the far side of the Milky Way from Andromeda and a little off the line, so the disc, the
-// Magellanic Clouds and the dwarf galaxies out to Leo I fill the view, with Andromeda and Triangulum small behind them
-const GROUP_FROM: V3 = [304416, -143018, 261046], GROUP_AT: V3 = [-38083, 74760, -34566];
-// how far out the camera may go, in parsecs: 5,000,000 light-years from the Sun, past Andromeda (2.6 million),
-// Triangulum (2.6 million) and Andromeda XVIII (4.4 million, the farthest of Andromeda's satellites), so the Milky
-// Way's neighbours can be flown to and the Local Group seen whole (smoke test 2026-12-26). It was 4,000,000 before
-// Andromeda's satellites, 1,000,000 (past Leo I, the farthest galaxy the trees draw), before that 200,000. The Galaxy,
-// Top and Side views sit at 50,000 light-years, well inside it
-const MAX_FROM_SUN = 5000000 / PC_IN_LY;
+// the Local Group view (smoke test 2026-12-26, Full only; the owner's name, was Galactic neighbourhood): 5.5 million
+// light-years from the Sun, beyond the galactic centre and below the plane, looking across the Milky Way and Andromeda
+// at 24 degrees apart, so every galaxy of localgroup.json is in the frame, clear of the dock, down to the 3:2 window:
+// the two clumps and the dwarfs that orbit neither, out to the NGC 3109 group (2026-12-27; it was 1.4 million
+// light-years out, the Milky Way's dwarfs filling the view, until the owner asked where the rest of the group was)
+const GROUP_FROM: V3 = [1486511, 420251, -672561], GROUP_AT: V3 = [-149200, 15687, -320453];
+// how far out the camera may go, in parsecs: 6,000,000 light-years from the Sun, past Andromeda (2.6 million),
+// Triangulum (2.6 million), Andromeda XVIII (4.4 million, the farthest of Andromeda's satellites) and Sextans A
+// (4.7 million, the farthest of the NGC 3109 group, localgroup.py), so the Milky Way's neighbours can be flown to and
+// the Local Group seen whole (smoke test 2026-12-26; 2026-12-27, with the dwarfs that orbit neither big galaxy). It
+// was 5,000,000 before those, 4,000,000 before Andromeda's satellites, 1,000,000 (past Leo I, the farthest galaxy the
+// trees draw), before that 200,000. The Galaxy, Top and Side views sit at 50,000 light-years, well inside it
+const MAX_FROM_SUN = 6000000 / PC_IN_LY;
 
 async function main() {
   const canvas = document.getElementById("gpu") as HTMLCanvasElement;
@@ -3262,6 +3265,7 @@ async function main() {
       { name: "Small Magellanic Cloud", kind: "gal", line: "The smaller partner of the Large Cloud, 200,000 light-years away. The pull between the two has stretched it along the line of sight" },
       { name: "Fornax Dwarf", kind: "gal", line: "A dwarf galaxy 480,000 light-years away with six globular clusters" },
       { name: "Leo I", kind: "gal", line: "One of the farthest companions of the Milky Way, 830,000 light-years away, just north of Regulus in the sky" },
+      { name: "NGC 6822", kind: "gal", line: "Barnard's Galaxy, a dwarf 1.5 million light-years away that orbits neither the Milky Way nor Andromeda" },
       { name: "Andromeda Galaxy", kind: "gal", line: "The nearest large spiral, 2.6 million light-years away, with more than 30 dwarf galaxies around it" },
     ]],
   ];
