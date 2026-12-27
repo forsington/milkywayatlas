@@ -29,9 +29,14 @@
 // 1.4 (smoke test 2026-12-26): the light maps' light, the glow of the stars not drawn as points, was drawn grey under
 // every map, so from far out the galaxy read grey and a selection seemed to do nothing. It now takes the map's colours
 // and follows what is singled out (sendGlow).
+//
+// 1.4 (smoke test 2026-12-27): the counts in the panel are for the position's stars: Light's from star-types.json and
+// values.json; Measured's (tree v) and Full's (v and e) from map-counts.json (pipeline/map_counts.py) and the build's
+// maps.json, which count each tree, summed over the trees that are on. Full showed Light's 16.7 million before.
 
 import { dataUrl, local } from "./data";
 import { openBuild, perSlab, slotted, type Pool, type Slab } from "./tiles";
+import mapCounts from "./map-counts.json";
 type Chart = { nx: number; ny: number; c0: number; c1: number; m0: number; m1: number; d: Uint8Array; t: Uint8Array };
 type Box = [number, number, number, number];   // colour from, to; absolute V from, to
 type Info = { count: number; types: Record<string, number>; reddest: number; dimPerRed: number; chart: Chart };
@@ -39,7 +44,8 @@ type Kind = "temp" | "type" | "mh" | "age" | "z";
 type ValKey = "mh" | "age";
 type Scaled = ValKey | "z";   // the maps on a scale: the two with files, and height, worked out in the shader
 type ValInfo = { count: number; scale: { kind: "linear" | "log"; lo: number; hi: number }; hist: number[]; cells: Uint8Array; median: number };
-type Vals = { count: number; chart: { d: Uint8Array }; mh: ValInfo; age: ValInfo };
+type TreeCounts = Record<string, { stars: number; mh: number; age: number }>;
+type Vals = { count: number; chart: { d: Uint8Array }; mh: ValInfo; age: ValInfo; trees?: TreeCounts };
 
 // not the star colours (blue to orange), not the distance error's green to red, and none of the layers' colours
 const TYPES = [
@@ -673,7 +679,8 @@ export function createMaps(h: Host) {
       TYPES.forEach((t, i) => {
         const b = click(el("button", "mtype" + (only === i ? " on" : only !== null || box ? " off" : "")), () => { void single(null, only === i ? null : i); });
         const dot = el("i"); dot.style.background = t.colour;
-        b.append(dot, el("span", "", t.name), el("span", "mn", said(info!.types[t.key])));
+        const n = typeCounts()?.[t.key];
+        b.append(dot, el("span", "", t.name), el("span", "mn", n === undefined ? "" : said(n)));
         b.title = only === i ? "Show every type" : `Only ${t.name.toLowerCase()}`;
         list.append(b);
       });
@@ -806,8 +813,9 @@ export function createMaps(h: Host) {
     wrap.append(cv, foot);
     if (I) {
       const none = el("div", "mnone"), sw = el("i");
-      none.append(sw, el("span", "", "No value, dimmed"), el("span", "mn", said(vals!.count - I.count)));
-      none.title = `${said(I.count)} of ${said(vals!.count)} stars have a ${V.name.toLowerCase()}`;
+      const c = valueCounts(key as ValKey, I);
+      none.append(sw, el("span", "", "No value, dimmed"), el("span", "mn", said(c.stars - c.with)));
+      none.title = `${said(c.with)} of ${said(c.stars)} stars have a ${V.name.toLowerCase()}`;
       wrap.append(none);
     }
     return wrap;
@@ -820,6 +828,25 @@ export function createMaps(h: Host) {
     const v = valueAt(I.scale, t);
     return key === "mh" ? (v >= 0 ? "+" : "\u2212") + Math.abs(v).toFixed(2) : v < 1 ? v.toFixed(2) : v.toFixed(1);
   };
+  // the counts for the stars the position draws: with the tiles, each tree's, summed over the trees on (Measured v,
+  // Full v and e); none where map-counts.json is for another build, rather than a wrong one
+  const treesOn = () => h.pool!.treesOn;
+  let build: string | null = null;   // the tiles' build, once offer() has opened it
+  function typeCounts(): Record<string, number> | null {
+    if (!h.pool) return info?.types ?? null;
+    const c = mapCounts as { build: string; trees: Record<string, { stars: number; types: Record<string, number> }> };
+    if (c.build !== build) return null;
+    const out: Record<string, number> = {};
+    for (const t of treesOn()) for (const [k, n] of Object.entries(c.trees[t]?.types ?? {})) out[k] = (out[k] ?? 0) + n;
+    return out;
+  }
+  function valueCounts(key: ValKey, I: ValInfo) {
+    if (!h.pool || !vals?.trees) return { stars: vals!.count, with: I.count };
+    let stars = 0, with_ = 0;
+    for (const t of treesOn()) { const c = vals.trees[t]; if (c) { stars += c.stars; with_ += c[key]; } }
+    return { stars, with: with_ };
+  }
+
   // the small file says whether the maps are there at all, and whether they are for this stars.bin
   async function offer() {
     try {
@@ -833,13 +860,15 @@ export function createMaps(h: Host) {
     if (!info) return;
     try {
       const b = h.pool ? await openBuild() : null;
+      if (b) { build = b.base.split("/")[2]; render(); }
       const res = await fetch(b ? b.base + "maps.json" : "/values/values.json");
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const j = await res.json();
       const want = b ? b.trees.reduce((n, t) => n + t.index.stars, 0) : h.inFile;
       if (j.count !== want) throw new Error(`the value maps are for ${j.count} stars, the atlas has ${want}`);
       const bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-      vals = { count: j.count, chart: { d: bytes(j.chart.d) }, mh: { ...j.mh, cells: bytes(j.mh.cells) }, age: { ...j.age, cells: bytes(j.age.cells) } };
+      vals = { count: j.count, chart: { d: bytes(j.chart.d) }, mh: { ...j.mh, cells: bytes(j.mh.cells) }, age: { ...j.age, cells: bytes(j.age.cells) },
+        trees: j.trees };
       render();
     } catch (e) { console.info("no 1.4 maps:", e); }
   }

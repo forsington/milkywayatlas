@@ -9,10 +9,23 @@
 <link rel="icon" type="image/svg+xml" sizes="any" href="./favicon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="A 3D map of the Milky Way: 1.11 billion stars.">
+<meta name="description" content="1.11 billion real stars, mapped in 3D from the Gaia catalogue.">
 <link rel="stylesheet" href="./font.css">
 <link rel="stylesheet" href="./landing.css">
 <script>
+  // Back to the map from another site (smoke test 2026-12-27): Firefox keeps a WebGPU page out of the back/forward
+  // cache, so Back loads it again, and its address, which keeps the position alone, opened the landing page. The map
+  // leaves its view's address in sessionStorage as it goes (main.ts, pagehide); loaded again by Back or Forward at the
+  // address it left, the page takes that view's address, so it opens as a change of position does, where it was. A
+  // page left before the map was opened leaves none: this listener comes first and clears it.
+  (function () {
+    try {
+      var kept = JSON.parse(sessionStorage.getItem("mw-resume") || "null");
+      var nav = performance.getEntriesByType("navigation")[0];
+      if (kept && nav && nav.type === "back_forward" && kept.at === location.pathname + location.search) history.replaceState(null, "", kept.to);
+      addEventListener("pagehide", function () { try { sessionStorage.removeItem("mw-resume"); } catch (e) { /* none */ } });
+    } catch (e) { /* no storage: Back opens the landing page */ }
+  })();
   // A page the atlas switch opened (main.ts, leave: the address carries the camera) shows the view it left, a still of
   // it, behind the loading bar, never the landing page (loading.ts)
   (function () {
@@ -138,8 +151,10 @@
   #search input:focus { border-color: rgba(255,255,255,0.6); }
   @media (min-width: 701px) {
     #dock { padding-top: 0; row-gap: 0; }
-    #search input { height: 44px; border-width: 0 1px; border-radius: 0; }
-    #search .sico { top: 14px; }
+    /* and the dock's left edge its left one: the box starts at the dock's border, its own line only on the right */
+    #search { margin-left: -10px; }
+    #search input { height: 44px; padding-left: 42px; border-width: 0 1px 0 0; border-radius: 0; }
+    #search .sico { top: 14px; left: 19px; }
   }
   #search .list { position: absolute; bottom: 100%; left: 0; width: 280px; margin-bottom: 10px; padding: 4px; overflow-y: auto;
     max-height: calc(100dvh - var(--dock-h, 120px) - 40px);
@@ -351,6 +366,9 @@
      tall as the discs' row (204 to 126, as sheet.ts draws them), with its credit under it (#88) */
   #card .sh-head > div { flex: 1; min-width: 0; }
   #card .sh-head .fly { flex: none; margin-top: -6px; padding: 5px 8px; display: grid; place-items: center; }   /* level with the close button */
+  #card .sh-head a.rec { flex: none; margin-top: -6px; font-size: 12px; line-height: 15px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px;
+    text-decoration: none; color: #ddd; }
+  #card .sh-head a.rec:hover { color: #fff; border-color: #fff; }
   /* #88: a pictured star's top area shows the drawn star or its picture, one height for both */
   #card .sh-switch { display: flex; margin: -6px 0 2px -8px; }   /* the words stand at the sheet's edge; their padding is for a finger */
   #card .sh-switch button { padding: 8px; border: none; background: none; font-size: 12px; color: var(--dim); }
@@ -465,7 +483,7 @@
   <img class="sky" src="./landing.webp" alt="View towards the galactic centre using stars from the map" fetchpriority="high">
   <div class="door">
     <h1><img src="./logo.svg" alt="" width="56" height="56">Milky Way Atlas</h1>
-    <p class="what">A 3D map of the Milky Way: 1.11 billion stars.</p>
+    <p class="what">1.11 billion real stars, mapped in 3D from the Gaia catalogue.</p>
     <div class="act"></div>
   </div>
   <a class="credits" href="/credits.html">Credits</a>

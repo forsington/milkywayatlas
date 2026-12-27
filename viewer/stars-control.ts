@@ -57,16 +57,16 @@ export function keptPos(a: Atlas): number | null {
 const keep = (s: number) => { try { sessionStorage.setItem(KEY, String(s)); } catch { /* none */ } };
 
 css(`
-#starsctl { margin: 10px 0 0 auto; width: 320px; text-align: left; font-size: 13px; line-height: 17px; color: #ddd; background: var(--panel);
+#starsctl { margin: 10px 0 0 auto; width: 352px; text-align: left; font-size: 13px; line-height: 17px; color: #ddd; background: var(--panel);
   border: 1px solid rgba(255,255,255,0.22); border-radius: 12px; padding: 8px 10px 10px; font-family: Oxanium, sans-serif; white-space: normal; }
 #starsctl table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; table-layout: fixed; }
-#starsctl col.lab { width: 30%; }
+#starsctl col.lab { width: 92px; }
 #starsctl th, #starsctl td { padding: 3px 3px; text-align: right; font-weight: 400; white-space: nowrap; }
 #starsctl th:first-child, #starsctl td:first-child { text-align: left; color: #9a9a9a; }
 #starsctl thead th { padding: 2px 4px 6px; }
 #starsctl thead th:first-child { padding-left: 0; } #starsctl thead th:last-child { padding-right: 0; }
 #starsctl thead th button.pick { width: 100%; font: inherit; font-size: 12.5px; color: #ddd; background: none; border: 1px solid rgba(255,255,255,0.42); border-radius: 999px;
-  padding: 4px 0 5px; cursor: pointer; }
+  padding: 4px 9px 5px; cursor: pointer; }
 #starsctl thead th button.pick:hover { color: #fff; border-color: #fff; background: rgba(255,255,255,0.1); }
 #starsctl thead th button.pick.on { color: #000; background: #fff; border-color: #fff; font-weight: 600; cursor: default; }
 #starsctl .caret { display: inline-flex; align-items: center; gap: 5px; font: inherit; color: #aaa; background: none; border: 0; padding: 0; cursor: pointer; }
@@ -91,7 +91,7 @@ css(`
 #starsctl .ask .acts { display: flex; gap: 8px; justify-content: flex-end; margin-top: 7px; }
 #starsctl .ask button { font: inherit; padding: 3px 12px 4px; color: #fff; background: rgba(6,6,6,0.55); border: 1px solid rgba(255,255,255,0.32); border-radius: 999px; cursor: pointer; }
 #starsctl .ask button.go { color: #000; border-color: #fff; background: #fff; }
-@media (max-width: 700px) { #starsctl { width: min(320px, calc(100vw - 44px)); } }
+@media (max-width: 700px) { #starsctl { width: min(352px, calc(100vw - 44px)); } }
 `);
 
 /** One control for the slider and the three positions, under the counts at the top right: a table with
