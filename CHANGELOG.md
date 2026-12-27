@@ -2,7 +2,9 @@
 
 What changed in each release of the Milky Way Atlas, latest first. See [`releases/`](releases/) for plans.
 
-## 1.4 (unreleased)
+## 2.0 (unreleased)
+
+Planned as 1.4; renamed 2.0 for its size.
 
 ### New
 

@@ -18,7 +18,7 @@ Planned in [1.3](1.3.md) (grilled 2026-12-22): the look (stars as pinpricks of l
 
 ## 1.4
 
-Planned in [1.4](1.4.md) (grilled 2026-12-22, built in parallel with 1.3): the about 115 million measured stars, a layer of stars with an estimated placement behind a selector (Verified, + Estimated), streaming without pop-in, and maps of metallicity and age.
+Planned in [2.0](2.0.md) (planned as 1.4) (grilled 2026-12-22, built in parallel with 1.3): the about 115 million measured stars, a layer of stars with an estimated placement behind a selector (Verified, + Estimated), streaming without pop-in, and maps of metallicity and age.
 
 ## Later
 
@@ -36,15 +36,15 @@ Planned in [1.4](1.4.md) (grilled 2026-12-22, built in parallel with 1.3): the a
 ## New
 
 - **An API.** The pipeline has normalised a lot of data: placements, colours, certainty, names and cross-ids for 16.7 million stars. Offering it could be useful to others.
-- **Other galaxies.** Beyond the stars-only rule, so it needs its own requirements. The stars of the Magellanic Clouds wait here: [1.4](1.4.md)'s estimated layer leaves them out.
+- **Other galaxies.** Beyond the stars-only rule, so it needs its own requirements. The stars of the Magellanic Clouds wait here: [2.0](2.0.md) (planned as 1.4)'s estimated layer leaves them out.
 
 ## More stars
 
-- **More stars than a browser draws at once,** and **stars fainter than G 14:** [1.4](1.4.md).
+- **More stars than a browser draws at once,** and **stars fainter than G 14:** [2.0](2.0.md) (planned as 1.4).
 
 ## More than measured placements
 
-- **Stars with an estimated placement:** [1.4](1.4.md), in their own labelled layer. The modelling decision was made on 2026-12-22: verified by default, estimates one step away.
+- **Stars with an estimated placement:** [2.0](2.0.md) (planned as 1.4), in their own labelled layer. The modelling decision was made on 2026-12-22: verified by default, estimates one step away.
 - **Model-based distances for uncertain stars.** 1.4's prototype settles what happens to the certainty slider.
 - **A layer of synthetic objects.** The third step of 1.4's selector (+ Simulated), which 1.4 does not build. It needs its own requirements.
 
