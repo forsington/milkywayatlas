@@ -15,10 +15,26 @@ Planned as 1.4; renamed 2.0 for its size.
 - **Pictures of sixteen nearby galaxies** whose stars the map does not draw: Andromeda, Triangulum, M32, M110, NGC 147, NGC 185, IC 10, NGC 6822, IC 1613, WLM, Leo A, the Pegasus Dwarf Irregular, UGC 4879, NGC 3109 and Sextans A and B. Each shows the Digitized Sky Survey's photograph once it is a few pixels across, with the Milky Way's stars in front of it and the sky removed. From Earth's direction it is the photograph. Andromeda, Triangulum and NGC 3109 lie on their discs, so the picture turns with the disc; the others face the camera in the galaxy's shape. The fainter dwarfs keep their glow.
 - **Height above the plane,** a map in all three of Light, Measured and Full. It colours each star by how far it is above or below the plane of the Milky Way: cyan below, white in the plane, magenta above. The scale runs from 100 to 100,000 light-years either side. Drag along it to filter stars.
 - **Search by Gaia DR4 ID** for any star, including new stars in Measured and Full. For an Estimated star, search offers to switch to Full.
+- **Stars table** under the star counter, behind a caret: the stars Light, Measured and Full draw, by kind, with what each downloads. The Everything row gives the whole download: 255 MB, 4.6 GB and 46 GB. The certainty slider sits below it and works in all three. The stars, the counter and the glow follow it.
+- **Distance meter.** Measure in the dock, or L. The selected star or object is A and the next pick is B: stars, the Sun, planets, the Moon, probes, black holes, clusters, nebulae and galaxies. The distance shows with its range, in km up close (Earth to Moon, 365,000 km) and in million light-years far out (Galactic centre to Andromeda, 2.57 million). Show both frames the pair.
+- **The glow in colour.** Zoomed out, the light of stars too far to draw one by one takes the colours of the map that is on, cell by cell, from the stars in each cell. It dims with a selection and shrinks with the certainty slider, as the stars do.
+- **Download sizes on the maps.** In Measured and Full, Star type shows ~1.6 GB and Metallicity and Age ~1.3 GB.
+- **Record link** in the head of every star sheet with a record: Gaia DR4 in the ESA archive, otherwise Hipparcos in VizieR.
+- **About in Measured and Full** draws the whole build, not only the stars loaded so far.
+- **Code on GitHub,** linked from the landing page, the menu and About.
+- **Earth** reads "Planet. Mostly harmless."
 
 ### Changed
 
 - Exposure now reaches its maximum 100,000 light-years from the Sun. It used to stop increasing at about 50,000 light-years, at just over half the current brightness there.
+- **Landing line:** "1.11 billion real stars mapped in 3D from the Gaia catalogue."
+- **One small card** for every pick: stars, the Sun, planets, the Moon, probes, structures, constellations and galaxies.
+- **The dock** sits on the bottom edge in two rows, the views below. Galaxy, Top and Side sit together. On phones, search and the buttons share the top row.
+- **A switch between Light, Measured and Full keeps** the selected star or the Sun, the distance meter, the map and its selection, and the slider.
+- **Back from Credits** returns to the map as it was.
+- **Clicking a cluster or other structure** turns the view to it, as clicking a star does.
+- The head of a star sheet or structure panel stays at the top while scrolling.
+- The Sun card gives its distance as Origin.
 
 ### Fixed
 
@@ -26,6 +42,7 @@ Planned as 1.4; renamed 2.0 for its size.
 - **Cluster and galaxy distances.** Using a shared distance removes apparent streaks towards the Sun. The map checks the proper motion and parallax of each star against globular clusters, large open clusters more than 1,600 light-years away and galaxies. For a match, it uses the better-known distance of the object and names the object on the card. A cluster or galaxy with stars that cannot be told from the field stars around it (more than a fifth of those that agree with it would be field stars) is left as it was. The Magellanic Clouds now appear 160,000 and 200,000 light-years away, and the core of Sagittarius and the dwarf galaxies with stars Gaia can tell apart from the Milky Way are at the distances of the galaxies, out to Leo I at 830,000 light-years. Before, the faint stars in them were put where a model of the Milky Way has stars, 15,000 to 50,000 light-years out, as fans above and below the disc.
 - **Light uses the same cluster and galaxy distances.** In Light, 32,904 of the 16.7 million stars were still streaks along the line of sight. They now use the distance of the cluster or galaxy, by the same test, and the cards name the object. The star counts do not change.
 - **R Coronae Borealis** now appears about 4,200 light-years away. The previous distance was 81,500 light-years. It was placed by the Hipparcos parallax, 0.04 ± 0.37 milliarcseconds, which gives no upper distance limit. The label was Measured. It now uses the Gaia parallax, which is good to within 43 percent. A naked-eye star with a parallax less than ten times the error is now labelled Uncertain, with the range. If the range has no far end, the star goes to the Bailer-Jones estimate, labelled Estimated, or is left out (one star). A Hipparcos star takes whichever record, Hipparcos or Gaia, has the parallax that is the larger multiple of the error. Variable stars that Gaia saw fainter than Hipparcos did are matched to the Gaia record, so 19 of them are no longer drawn twice.
+- **Black holes:** labels and outlines no longer show inside the shadow, and the hard frame round the screen near a hole is gone.
 
 ## 1.3 (2026-12-23)
 
