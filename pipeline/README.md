@@ -118,6 +118,20 @@ uv run test_tiles.py                                # the rules, on made-up star
 
 The viewer's dev server and the card server read the same folder from `ATLAS_TILES` (by default `data/tiles`); the viewer's `/api` goes to `ATLAS_API` (by default the card server on 5178).
 
+## The dataset (2.0)
+
+`hf_export.py` writes the stars the map draws as a plain table for a public dataset on Hugging Face: `light`, Light's 16,712,754 stars with their names (1.1 GB), and `full`, the 1,112,444,405 stars of Measured and Estimated (about 57 GB in 59 files of Parquet). `hf_dataset/README.md` is the dataset's card. Its header says which folders it reads; it writes only into `data/hf-dataset`.
+
+```sh
+uv run hf_export.py index                                    # the plan and the counts; 3 min
+uv run hf_export.py light                                    # 1 min
+uv run hf_export.py full --shards 0,32,58                    # a few shards, kept on disk; 45 s each
+uv run --with huggingface_hub hf_export.py full --upload     # every shard written, sent and deleted; about 45 min plus the upload
+uv run test_hf_export.py                                     # the rules, on a made-up atlas
+```
+
+With `--upload` no more than one shard is on the disk at a time, and a shard already in the repo is skipped. The repo id and the dataset's title are `REPO` and `TITLE` at the top of `hf_export.py`; the site's link is `DATASET_URL` in `viewer/vite.config.ts`.
+
 ## Before changing the fetch
 
 - DuckDB keeps every byte it reads from a remote file in memory unless told not to. `fetch_bulk.py` switches that off, limits DuckDB to 4 GB and stops itself if the process holds more than 8 GB. The first run without this held 41 GB and pushed the Mac out of memory.

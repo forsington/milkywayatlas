@@ -26,6 +26,7 @@ check:
 	cd pipeline && uv run test_sample.py
 	cd pipeline && uv run test_tiles.py
 	cd pipeline && uv run test_layers.py
+	cd pipeline && uv run test_hf_export.py
 	cd server && uv run test_serve.py
 
 .PHONY: serve

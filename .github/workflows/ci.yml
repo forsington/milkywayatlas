@@ -58,6 +58,9 @@ jobs:
       - name: Layer build tests
         run: uv run test_layers.py
         working-directory: pipeline
+      - name: Dataset export tests
+        run: uv run test_hf_export.py
+        working-directory: pipeline
       - name: Server tests
         run: uv run test_serve.py
         working-directory: server
