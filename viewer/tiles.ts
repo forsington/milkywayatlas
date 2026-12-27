@@ -43,6 +43,7 @@
 // Slot 0 of the first slab holds the Sun, listed as a page of one star whose row is the one after the last star's.
 
 import { checkedBuffer } from "./gpumem";
+import { tilesBase } from "./data";
 
 const params = new URLSearchParams(location.search);
 // Which stars the atlas draws (the owner, 2026-12-23): Light, today's 16.7 million from stars.bin; Measured, the tiles'
@@ -232,7 +233,7 @@ export function readIndex(b: ArrayBuffer): Index {
 export type Tree = { name: string; dir: string; index: Index };
 /** What a tree is called on a star's card. */
 export const TREE_NAMES: Record<string, string> = { v: "Measured", e: "Estimated" };
-export type Build = { base: string; trees: Tree[]; types: boolean; todayStars: number | null };
+export type Build = { build: string; base: string; trees: Tree[]; types: boolean; todayStars: number | null };
 let build: Promise<Build> | null = null;
 let pointer: Promise<any> | null = null;
 /** tiles.json, read once: the build and how many stars each of its layers has. */
@@ -256,7 +257,7 @@ export function openBuild(): Promise<Build> {
     if (!/^stars-[0-9a-f]{16}$/.test(t.build)) throw new Error("tiles.json names no build");
     const names: string[] = Array.isArray(t.trees) ? t.trees : ["v"];
     if (names[0] !== "v" || names.some((n) => !/^[a-z]$/.test(n))) throw new Error(`tiles.json names trees ${names.join(", ")}: the first must be v`);
-    const base = `/tiles/${t.build}/`;
+    const base = tilesBase(t.build);
     const trees = await Promise.all(names.map(async (name) => {
       const res = await fetch(base + name + "/index.bin");
       if (!res.ok) throw new Error(`${base}${name}/index.bin: HTTP ${res.status}`);
@@ -268,7 +269,7 @@ export function openBuild(): Promise<Build> {
       if (trees[i].index.firstRow !== was.firstRow + was.stars) throw new Error(`tree ${names[i]} starts at row ${trees[i].index.firstRow}, not after ${names[i - 1]}'s`);
     }
     // a build of 1.4's two layers says how many stars today's stars.bin has, for which its row maps are made (#99)
-    return { base, trees, types: !!t.star_types, todayStars: Number.isInteger(t.today_stars) ? t.today_stars : null };
+    return { build: t.build, base, trees, types: !!t.star_types, todayStars: Number.isInteger(t.today_stars) ? t.today_stars : null };
   })();
 }
 /** A star's record and short card, read from its tile's files by range, for a star the cards' server has no card

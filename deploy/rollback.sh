@@ -2,7 +2,8 @@
 # Start the release before the current one again (or the one named), with its own viewer and image.
 #   deploy/rollback.sh             the previous release
 #   deploy/rollback.sh <release>   a named one (deploy/rollback.sh --status lists them)
-# The data files are shared by all releases and are not rolled back.
+# Each release reads its own data folder on the server (data/ before 2.0, data-2.0/ for 2.0): a rollback starts the
+# earlier release on its own data, which no later deploy changed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; . deploy/.env; set +a

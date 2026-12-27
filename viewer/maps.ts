@@ -917,7 +917,7 @@ export function createMaps(h: Host) {
     if (!info) return;
     try {
       const b = h.pool ? await openBuild() : null;
-      if (b) { build = b.base.split("/")[2]; render(); }
+      if (b) { build = b.build; render(); }
       const res = await fetch(b ? b.base + "maps.json" : "/values/values.json");
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const j = await res.json();

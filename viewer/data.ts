@@ -12,3 +12,11 @@ export const dataUrl = (name: string) => (BASE && NAMES[name] ? `${BASE}/${NAMES
 export const local = (name: string) => `/${name}`;
 /** The URL names one fixed content (a CDN copy, named by its hash): a kept copy of it is good as it is. */
 export const fixed = (url: string) => !url.startsWith("/");
+
+// The tiles of Measured and Full (#100) from the CDN too, when the build is given its address (VITE_TILES_URL,
+// deploy/cdn.py --tiles): a build's folder is named by a hash of its content, so its files never change. tiles.json,
+// which names the current build, always comes from this site. If the CDN fails, the tiles do not load and the atlas
+// falls back to Light, as it does when this site's tiles fail.
+const TILES_BASE: string = (import.meta.env.VITE_TILES_URL ?? "").replace(/\/$/, "");
+/** Where a tile build's files are: the CDN if this build was given one, else this site. */
+export const tilesBase = (build: string) => `${TILES_BASE}/tiles/${build}/`;

@@ -5,7 +5,8 @@
 #   remote.sh status            container state, health, releases
 # Needs ATLAS_BIND (address:port to listen on); ATLAS_PROXY_CONTAINER is optional (health from inside it).
 # Only ever touches the container named milkywayatlas and images named milkywayatlas
-# (and, once, the container of the old name, mw3d, which it replaces).
+# (and, once, the container of the old name, mw3d, which it replaces). Each release reads its own data folder:
+# data/ before 2.0, the one releases/<release>/datadir names after (deploy.sh); none is ever changed here.
 set -euo pipefail
 cd "$(dirname "$0")"
 NAME=milkywayatlas
@@ -30,6 +31,11 @@ health() {  # wait for /healthz on the bind address, up to 90 s
 run() {  # run <release>
   local id=$1
   [ -d "releases/$id/www" ] || { echo "no release $id" >&2; return 1; }
+  # the release's own data folder (deploy.sh writes its name); a release from before 2.0 names none and reads data/
+  local data
+  data=$(cat "releases/$id/datadir" 2>/dev/null || echo data)
+  [[ $data =~ ^data(-[0-9][0-9.]*)?$ ]] || { echo "release $id names data folder $data" >&2; return 1; }
+  [ -d "$data" ] || { echo "no data folder $data for release $id" >&2; return 1; }
   if ! docker image inspect "$NAME:$id" >/dev/null 2>&1; then
     # the classic builder: it works with old docker daemons and starts no BuildKit container
     DOCKER_BUILDKIT=0 docker build -q -t "$NAME:$id" "releases/$id/src" >/dev/null || { echo "image build failed" >&2; return 1; }
@@ -47,7 +53,7 @@ run() {  # run <release>
     --memory 2g --pids-limit 256 \
     --log-opt max-size=10m --log-opt max-file=3 \
     -p "$ATLAS_BIND:8000" \
-    -v "$PWD/data:/data:ro" \
+    -v "$PWD/$data:/data:ro" \
     -v "$PWD/releases/$id/www:/www:ro" \
     -v "$PWD/logs:/logs" \
     -v "$PWD/stats-password:/run/stats-password:ro" \
@@ -90,7 +96,7 @@ case "${1:-}" in
   status)
     docker ps -a --filter "name=^/$NAME$" --format '{{.Names}} {{.Status}} {{.Image}}'
     echo "current: $(cat current 2>/dev/null || echo none), previous: $(cat previous 2>/dev/null || echo none)"
-    echo "releases: $(ls -1 releases 2>/dev/null | tr '\n' ' ')"
+    for r in $(ls -1 releases 2>/dev/null); do echo "release $r: $(cat "releases/$r/datadir" 2>/dev/null || echo data)"; done
     curl -fsS --max-time 3 "http://$ATLAS_BIND/healthz" || echo "no health"
     ;;
   *)

@@ -5,20 +5,38 @@ One container, `milkywayatlas`, runs `server/serve.py`: the built viewer, the da
 ## Once
 
 1. Copy `deploy/.env.example` to `deploy/.env` (ignored by git) and fill it in.
-2. Have the data on disk (`make files`), plus ssh access to the server, docker there, and `pnpm` and `rsync` here.
+2. Have the data on disk (under `data/`, or the folder `ATLAS_DATA_ROOT` names), plus ssh access to the server, docker there, and `pnpm` and `rsync` here.
 3. `make deploy`.
 4. On the server, put the site behind Caddy: `sudo ~/milkywayatlas/install-caddy.sh`. It backs up the Caddyfile next to itself with a timestamp, takes out any block an earlier run added, appends the site block (with redirects from `ATLAS_OLD_DOMAINS`, the site's earlier names), validates it, reloads Caddy gracefully, and puts the backup back if validation or the reload fails. Running it again changes nothing.
 
 ## Deploy
 
 ```sh
-make deploy                    # or deploy/deploy.sh
-deploy/deploy.sh --no-data     # only the viewer or the server changed
+make deploy                       # or deploy/deploy.sh
+deploy/deploy.sh --no-data        # only the viewer or the server changed
+deploy/deploy.sh --stage DIR      # only lay out the server's data folder in DIR, as links, for a local check
 ```
 
-It builds the viewer (`viewer/dist`, without the data), sends the changed data files and a new release to the server, builds the image, restarts the container and checks `/healthz` on the bind address and from inside the Caddy container. If the new release does not come up healthy, the last one is started again and the deploy fails.
+It uploads the large files and the tiles to the CDN (if `ATLAS_DATA_URL` is set), builds the viewer (`viewer/dist`, without the data), sends the changed data files and a new release to the server, builds the image, restarts the container and checks `/healthz` on the bind address and from inside the Caddy container. If the new release does not come up healthy, the last one is started again and the deploy fails.
 
-Data files go to `~/milkywayatlas/data` on the server and are shared by all releases: `look/stars.bin`, `meta.json`, `names.json`, `cards/`, `sources/ident2.doc.gz`, `structures/look_structures.json`, `stars/summary.json`, `stars/naked_eye_unmeasured.parquet`. They are sent only when changed. The landing page's video and the Star type map (`look/star-types.bin`, `look/star-types.json`) are optional and go out with `--no-data` too.
+### The data on the server
+
+Each release reads its own data folder, named in `~/milkywayatlas/releases/<release>/datadir`: releases before 2.0 have no such file and read `data/`; 2.0 reads `data-2.0/` (`DATADIR` in `deploy.sh`). A deploy writes only its own folder, so a rollback starts the earlier release on the files it was made for. A data change that an earlier release cannot read gets a new folder.
+
+`deploy.sh` takes the files from `ATLAS_DATA_ROOT` (by default `data/`), the folders named at the top of the script, and lays them out as the server reads them (`deploy.sh --stage DIR` does only that, as links, for a local run of `server/serve.py` with `ATLAS_DATA=DIR`). For 2.0, 17 GB:
+
+| On the server | From | Size |
+| --- | --- | --- |
+| `look/stars.bin`, `meta.json`, `names.json`, `star-types.bin`, `star-types.json` | `farstars-members/look/` | 290 MB |
+| `look/cards/*.parquet`, `look/sources/ident2.doc.gz` | `farstars-members/look/` | 3.3 GB |
+| `look/atlas*.mp4`, `.webm`, `atlas-poster.jpg` (the landing page's film) | `look/` | 62 MB |
+| `structures/look_structures.json` | `farstars-members/` | 84 KB |
+| `stars/summary.json`, `stars/naked_eye_unmeasured.parquet` | `farstars-members/stars/` | 96 KB |
+| `maps-1.4/today/values.json`, `mh.bin`, `age.bin`, `card-values.parquet` | `farstars/maps-1.4/today/` | 250 MB |
+| `tiles/tiles.json`, `tiles/<build>/rows/*.bin`, `tiles/<build>/{v,e}/index.bin` | `layers-1.4/all-farstars/` | 200 MB |
+| `tiles/<build>/{v,e}/*.c`, the short cards a search for a Gaia DR4 id reads | `layers-1.4/all-farstars/` | 13 GB |
+
+The tiles themselves are on the CDN only. `ATLAS_GAIA_SEARCH=no` in `deploy/.env` leaves the short cards off the server; a search for a Gaia DR4 id then finds only the stars Light has. Files are sent only when changed, and a changed file replaces the old one only once all have arrived.
 
 ## Roll back
 
@@ -28,7 +46,7 @@ deploy/rollback.sh --status    # container state and the releases kept (the newe
 deploy/rollback.sh <release>   # a named one
 ```
 
-A rollback restarts the container with that release's image and viewer. It does not roll back the data files.
+A rollback restarts the container with that release's image and viewer, on that release's own data folder. Old data folders stay until removed by hand: `data/` is read by every release before 2.0.
 
 ## On the server
 
@@ -48,9 +66,15 @@ The container restarts by itself (`--restart unless-stopped`), also after a rebo
 
 Each with its unique visitors for the day. No cookies are set and nothing is sent anywhere else.
 
-## The large files from a CDN
+## The large files and the tiles from a CDN
 
-With `ATLAS_DATA_URL` set in `deploy/.env`, the large files (`stars.bin`, `star-types.bin` and the landing page's film) are served from a Cloudflare R2 bucket rather than by the server, so a crowd of first visits does not depend on the server's line. `deploy.sh` runs `deploy/cdn.py` first: it sends each file that is not yet there, named by a hash of its content (`stars.<hash>.bin`), with a year-long immutable cache, checks that the bucket's public address answers with CORS and Range, and gives the names to the build (`VITE_DATA_URL`, `VITE_DATA_FILES`, read in `viewer/data.ts`). The server's CSP allows that origin (`ATLAS_DATA_ORIGIN`). The server keeps its own copies too: if the CDN fails, the viewer loads them from the site. Old files stay in the bucket, so a rolled-back release still finds its own.
+With `ATLAS_DATA_URL` set in `deploy/.env`, the large files (`stars.bin`, `star-types.bin` and the landing page's film) and the tiles of Measured and Full are served from a Cloudflare R2 bucket rather than by the server, so a crowd of visits does not depend on the server's line. `deploy.sh` runs `deploy/cdn.py` first: it sends each file that is not yet there, named by a hash of its content (`stars.<hash>.bin`), with a year-long immutable cache, checks that the bucket's public address answers with CORS and Range, and gives the names to the build (`VITE_DATA_URL`, `VITE_DATA_FILES`, read in `viewer/data.ts`). The server's CSP allows that origin (`ATLAS_DATA_ORIGIN`). The server keeps its own copies too: if the CDN fails, the viewer loads them from the site. Old files stay in the bucket, so a rolled-back release still finds its own.
+
+The tiles go up as they are, under `tiles/<build>/`: the build's own files and its value maps, glow and shares, merged under the one prefix as `server/serve.py` merges them (the row maps and `*.done.pkl` stay here). The build's folder is named by a hash of its content, so its files are immutable too. `deploy/cdn.py --tiles` lists the bucket once and sends only what is missing or of another size, 32 at a time, so a stopped run resumes where it was; then it checks a few through the public address. The viewer is given the address as `VITE_TILES_URL` (`viewer/data.ts`); `tiles.json`, which names the current build, stays on the site and is revalidated each visit. If the CDN fails, the tiles do not load and the atlas falls back to Light. 2.0's build, `stars-37191353ad0c6006`, is 291,184 files, 46 GB: the first upload takes about an hour; a deploy after it lists the bucket and sends nothing. A value map, glow or share rebuilt for the same build needs a new build folder: a file of the same size is not sent again, and browsers keep the old one for a year.
+
+    set -a; . deploy/.env; set +a
+    uv run deploy/cdn.py --tiles data/layers-1.4/all-farstars --tile-maps data/maps-1.4/all-farstars \
+      --tile-glow data/maps-1.4/glow-farstars --tile-shares data/maps-1.4/shares-farstars
 
 Setting it up, once:
 
