@@ -115,7 +115,7 @@ export function createCtl(env: CtlEnv) {
       <tr data-k="all" class="sum"><td>All</td>${cells()}</tr>
       <tr class="cost" data-k="open"><td>To start</td>${PS.map((p) => `<td>${env.open[p]}</td>`).join("")}</tr>
       <tr class="cost" data-k="flight"><td>Per flight</td>${PS.map((p) => `<td>${env.flight[p]}</td>`).join("")}</tr>
-      <tr class="cost" data-k="all"><td title="Every star and every map, if you fly everywhere">Everything</td>${PS.map((p) => `<td>${env.all[p]}</td>`).join("")}</tr>
+      <tr class="cost" data-k="everything"><td title="Every star and every map, if you fly everywhere">Everything</td>${PS.map((p) => `<td>${env.all[p]}</td>`).join("")}</tr>
     </tbody></table>
     <div class="row"><span>Parallax sure within <b class="pct"></b></span><b class="n"></b></div>
     <input type="range" min="0" max="100" step="0.5" aria-label="How sure a parallax must be">
@@ -140,7 +140,7 @@ export function createCtl(env: CtlEnv) {
       tr.querySelectorAll("td").forEach((td, j) => {
         if (j === 0) return;
         td.classList.toggle("col", PS[j - 1] === a);
-        if (k === "open" || k === "flight") return;
+        if (k === "open" || k === "flight" || k === "everything") return;
         const v = k === "all" ? ks[j - 1].measured + ks[j - 1].uncertain + ks[j - 1].estimated : ks[j - 1][k as "measured"];
         td.textContent = v ? short(v) : "none"; td.classList.toggle("zero", !v);
       });
