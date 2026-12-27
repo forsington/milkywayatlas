@@ -103,6 +103,7 @@ def test_tiles():
         (b / "e" / "r3.t").write_bytes(bytes(8))             # a second tree's files (#99)
         (b / "e" / "r3.c").write_bytes(bytes(range(36)))     # its short cards, 12 bytes a star
         (b / "e" / "r3.gt").write_bytes(bytes(4))            # the maps' glow (map_cells.py)
+        (b / "e" / "r3.gq").write_bytes(bytes(8))            # the glow's shares by certainty (map_shares.py)
         to_file = [3, 0, 4, 1, 2]                           # tile order -> stars.bin
         to_tile = [to_file.index(r) for r in range(5)]
         (b / "rows" / "to-file.bin").write_bytes(struct.pack("<5I", *to_file))
@@ -157,6 +158,7 @@ def test_tiles():
             assert get(f"/tiles/{b.name}/v/index.bin")[0].status == 200
             assert get(f"/tiles/{b.name}/e/r3.t")[0].status == 200
             assert get(f"/tiles/{b.name}/e/r3.gt")[0].status == 200
+            assert get(f"/tiles/{b.name}/e/r3.gq")[0].status == 200
             r, body = get(f"/tiles/{b.name}/e/r3.c", Range="bytes=12-23")             # one star's short card
             assert (r.status, body) == (206, bytes(range(12, 24))), (r.status, body)
             for bad in (f"/tiles/{b.name}/rows/to-file.bin", f"/tiles/{b.name}/v/../rows/to-file.bin", f"/tiles/{b.name}/build.json",

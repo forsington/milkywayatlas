@@ -33,7 +33,7 @@
 // the table is read at the cell's place on the height scale. For Star type, Metallicity and Age, a cell whose stars
 // have come (pipeline/map_cells.py, tiles.ts glowCells) takes its colour from them instead: the mix of types, or the
 // mean place on the scale, by count of stars, so the glow shows the faint many and not only the bright few.
-import type { Pool } from "./tiles";
+import { SHARE_Q, type Pool } from "./tiles";
 import { GLOW_ENTRIES, HEIGHT_PLACE } from "./maps";
 /** A map's colours for the light maps (maps.ts), GLOW_ENTRIES vec4f:
  *    0-255  by bin (its middle, (k * 256 + 128) / bins): rgb added, w times the look's colour; for height, by place
@@ -56,7 +56,7 @@ const ONE = 2 ** 22;
 const ROUNDING = 2 ** -9;   // as tiles.ts: a remainder below this share of its bin's light at the map's weight is rounding
 
 const SHARED = /* wgsl */`
-struct Pyr { levels: u32, neutral: u32, fpx: f32, bins: u32, chunks: u32, measure: u32, frame: u32, p2: u32,
+struct Pyr { levels: u32, neutral: u32, fpx: f32, bins: u32, chunks: u32, measure: u32, frame: u32, gate: u32,
   kr: vec4f, ku: vec4f, kf: vec4f, kg: vec4f,   // the kept picture: its camera's axes (.w: tan of the half-view across and up, margin in); kg.x weight where it covers, kg.y everywhere
   size: array<vec4u, ${LEVELS + 1}> };
 fn pcg(v: u32) -> u32 {
@@ -65,18 +65,43 @@ fn pcg(v: u32) -> u32 {
   return (w >> 22u) ^ w;
 }
 fn rnd(v: u32) -> f32 { return f32(pcg(v)) / 4294967296.0; }
-struct Cell { pos: vec3f, id: u32, h: vec4u, up: u32, tile: u32, q0: u32, q1: u32 };
+struct Cell { pos: vec3f, id: u32, h: vec4u, up: u32, sh: u32, q0: u32, q1: u32 };   // sh: the shares by certainty (tiles.ts .gq)
 fn halfOf(h: vec4u, k: u32) -> f32 { let v = unpack2x16float(h[k >> 1u]); return select(v.y, v.x, (k & 1u) == 0u); }
 const ONE = ${ONE}.0;
+`;
+
+// The certainty slider (smoke test round 7): a cell's share of its light from stars the slider lets through at
+// certainty byte q (pipeline/map_shares.py, a byte a step, 1 + 254 * sqrt(share)): between two of its steps,
+// linearly, and from the last up to all at 255. A cell whose shares have not come (0) takes its parent's, which holds
+// the same place and came first, up to three levels; else all of it, as before the slider counted
+const SHARE = /* wgsl */`
+var<private> SHARE_Q: array<u32, ${SHARE_Q.length + 1}> = array<u32, ${SHARE_Q.length + 1}>(${SHARE_Q.join("u, ")}u, 255u);
+fn shareByte(c: Cell, j: u32) -> f32 {
+  if (j >= ${SHARE_Q.length}u) { return 1.0; }
+  let v = max(f32((c.sh >> (8u * j)) & 255u) - 1.0, 0.0) / 254.0;
+  return v * v;
+}
+fn shareAt(slot: u32, q: u32) -> f32 {
+  if (q >= 255u) { return 1.0; }
+  var c = cells[slot];
+  for (var n = 0u; n < 3u && c.sh == 0u && c.up != 0xffffffffu; n++) { c = cells[c.up]; }
+  if (c.sh == 0u) { return 1.0; }
+  if (q <= SHARE_Q[0]) { return shareByte(c, 0u); }
+  var j = 0u;
+  while (j < ${SHARE_Q.length}u && q >= SHARE_Q[j + 1u]) { j++; }
+  let a = SHARE_Q[j]; let b = SHARE_Q[j + 1u];
+  return mix(shareByte(c, j), shareByte(c, j + 1u), f32(q - a) / f32(b - a));
+}
+fn lightOf(h: vec4u) -> f32 { var t = 0.0; for (var k = 0u; k < 8u; k++) { t += halfOf(h, k); } return t; }
 `;
 
 // the changes: each star of a page whose weight changed adds its share of its cell's bin at the new weight less the old
 // (D), and the same at the picture's weight, 1 while baked (Dk); each cell of a map whose weight changed its share of
 // its parent's cell. Dk is cleared whole when the picture is let go of
-const CHANGES = SHARED + /* wgsl */`
+const CHANGES = SHARED + SHARE + /* wgsl */`
 struct Star { pos: vec3f, p: u32 };
 struct Delta { start: u32, count: u32, base: u32, n: u32, lo: vec3f, cs: f32, grid: u32, bins: u32, inv: f32, p0: u32, w: vec4f };
-struct Kid { start: u32, count: u32, ratio: f32, p0: u32, w: vec4f };
+struct Kid { start: u32, count: u32, ratio: f32, p0: u32, w: vec4f };   // w.z: the gate (its bits)
 @group(0) @binding(0) var<storage, read> deltas: array<Delta>;
 @group(0) @binding(1) var<storage, read> stars: array<Star>;
 @group(0) @binding(2) var<storage, read> cells: array<Cell>;
@@ -94,6 +119,11 @@ fn page(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) li: u
   let i = (wi % 32u) * 256u + li;
   if (i >= e.count) { return; }
   let s = stars[e.start + i];
+  // the slider: in D's word 18 at the gate before (qa) and now (qb). A page whose weights stay and whose star the
+  // slider's move does not cross has nothing to say
+  let q = s.p >> 24u;
+  let inA = q <= (e.p0 & 255u); let inB = q <= ((e.p0 >> 8u) & 255u);
+  if (e.w.x == e.w.y && e.w.z == e.w.w && inA == inB) { return; }
   let G = e.grid;
   // a cell holds its upper faces, not its lower, as an octant does (build_tiles.py, cell_of)
   let id = (cellOf(s.pos.x, e.lo.x, e.cs, G) * G + cellOf(s.pos.y, e.lo.y, e.cs, G)) * G + cellOf(s.pos.z, e.lo.z, e.cs, G);
@@ -105,7 +135,9 @@ fn page(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) li: u
   let k = (((s.p >> 16u) & 255u) * e.bins) >> 8u;
   let L = halfOf(cells[c].h, k);
   if (!(L > 0.0)) { return; }
-  let x = pow(10.0, -0.4 * (f32(s.p & 0xffffu) / 1000.0 - 15.0)) * e.inv / L * ONE;
+  let light = pow(10.0, -0.4 * (f32(s.p & 0xffffu) / 1000.0 - 15.0)) * e.inv;
+  change(c * 20u + 18u, light / lightOf(cells[c].h) * ONE, select(0.0, e.w.x, inA), select(0.0, e.w.y, inB));
+  let x = light / L * ONE;
   change(c * 20u + k, x, e.w.x, e.w.y);
   change(c * 20u + 8u + k, x, e.w.z, e.w.w);
 }
@@ -113,9 +145,17 @@ fn page(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) li: u
 fn kid(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) li: u32) {
   let e = kids[wg.x + wg.y * 65535u];
   if (li >= e.count) { return; }
-  let c = cells[e.start + li];
+  let slot = e.start + li;
+  let c = cells[slot];
   if (c.up == 0xffffffffu) { return; }
   let h = cells[c.up].h;
+  // the slider: the cell's light that passes it, at the map's weight now, as a share of its parent's cell's light, in
+  // the parent's word 18; the cell keeps what it put there in its own word 19, so this is worked out whole each time
+  let Lp = lightOf(h);
+  var put = 0;
+  if (Lp > 0.0) { put = i32(round(e.w.y * lightOf(c.h) * shareAt(slot, bitcast<u32>(e.w.z)) / Lp * e.ratio * ONE)); }
+  let was = atomicLoad(&acc[slot * 20u + 19u]);
+  if (put != was) { atomicAdd(&acc[c.up * 20u + 18u], put - was); atomicStore(&acc[slot * 20u + 19u], put); }
   for (var k = 0u; k < 8u; k++) {
     let Lc = halfOf(c.h, k); let Lp = halfOf(h, k);
     if (Lc > 0.0 && Lp > 0.0) { change(c.up * 20u + k, Lc / Lp * e.ratio * ONE, e.w.x, e.w.y); }
@@ -129,7 +169,7 @@ fn clearK(@builtin(global_invocation_id) id: vec3u) {
 }
 `;
 
-const CELLS = SHARED + /* wgsl */`
+const CELLS = SHARED + SHARE + /* wgsl */`
 struct Chunk { start: u32, count: u32, side: f32, grid: u32, lo: vec4f, q: vec4u };
 @group(0) @binding(1) var<storage, read> order: array<vec2u>;   // the frame's chunks: which, and its map's weight
 @group(0) @binding(9) var<storage, read> chunks: array<Chunk>;
@@ -206,18 +246,30 @@ fn main(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) li: u
   // picture's part (Dk), or all of it when that leaves only rounding, comes off at the picture's weight
   var R: array<f32, 8>;
   var total = 0.0;
+  var unseen = 0.0;
   let a = slot * 20u;
   for (var k = 0u; k < 8u; k++) {
     let L = halfOf(cell.h, k) * c.lo.w;
     var r = 0.0;
     if (L > 0.0) {
       r = L * (m - f32(bitcast<i32>(acc[a + k])) / ONE);
+      unseen += max(r, 0.0);
       let rr = ${ROUNDING} * m * L;
       if (!(r > rr)) { r = 0.0; }
       let kd = L * f32(bitcast<i32>(acc[a + 8u + k])) / ONE;
       if (g > 0.0 && kd > 0.0) { r = max(r - g * select(r, kd, r - kd > rr), 0.0); }
     }
     R[k] = r; total += r;
+  }
+  // the slider (smoke test round 7): of the light not drawn (unseen), only what passes it: the cell's light at the gate at the map's
+  // weight, less the drawn stars' and the children's maps' that pass it (word 18). Spread over the bins as the light
+  // not drawn is: the shares are of the cell's whole light, not by bin
+  if (P.gate < 255u && total > 0.0) {
+    let Lw = lightOf(cell.h) * c.lo.w;
+    let through = Lw * (m * shareAt(slot, P.gate) - f32(bitcast<i32>(acc[a + 18u])) / ONE);
+    let f = clamp(through / max(unseen, 1e-30), 0.0, 1.0);
+    for (var k = 0u; k < 8u; k++) { R[k] *= f; }
+    total *= f;
   }
   if (li >= c.count) { total = 0.0; }
   let rc = fromCam(cell.pos);
@@ -482,7 +534,7 @@ export function createLightMap(device: GPUDevice, common: string, pool: Pool, co
       // the frame's own picture measures the maps' pop and the camera's cell; the black holes' do not
       const measure = !whole, read = measure ? reads.find((x) => !x.busy) : undefined;
       uu[0] = K; uu[1] = glow ? (glow.height ? 3 : glow.cells === "value" ? 4 : glow.cells === "type" ? 5 : 2) : neutral ? 1 : 0; uf[2] = t.fpx; uu[3] = pool.trees[0].index.bins; uu[4] = n;
-      uu[5] = measure ? 1 : 0; uu[6] = measure ? ++frameNo : 0;
+      uu[5] = measure ? 1 : 0; uu[6] = measure ? ++frameNo : 0; uu[7] = pool.gate;
       if (kept) { uf.set([...kept.r, kept.tanX, ...kept.u, kept.tanY, ...kept.f, 0, kept.foot, kept.all, 0, 0], 8); }
       if (measure) enc.clearBuffer(stat);
       o.sizes.forEach((s, j) => uu.set([s[0], s[1], s[2], 0], 24 + j * 4));

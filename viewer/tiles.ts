@@ -98,6 +98,9 @@ const KEEP_FADE = 1.025;
 // 5, and a cluster resolves from glow into stars over some seconds: the G 17 build's Galaxy view settled in 15 s, not 4
 // (5: 18 s, 7: 13 s)
 const MAP_POP_STEPS = 6;
+// the certainty slider's steps in the maps' shares (pipeline/map_shares.py Q): the slider's 1 %, 3.2 %, 10 % and 100 %;
+// lightmap.ts reads a cell's share between two of them, and from the last up to all of it at 255 ("any")
+export const SHARE_Q = [73, 109, 146, 219];
 // the most cells the maps hold on the GPU (#100): 8.4 million, 1 GiB with their remainders; ?cells= sets fewer, to check
 // the budget. Past 60 % of it, maps leave
 const MAX_CELLS = Math.min(1 << 23, Number(params.get("cells")) || 1 << 23);
@@ -674,7 +677,7 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
   const mw = new Float32Array(nT), mwWas = new Float32Array(nT);   // a map's weight
   const dW = new Float32Array(nP), dK = new Uint8Array(nP), dM = new Float32Array(nT);   // the weights D and Dk hold
   const dAt = new Uint32Array(nP);         // the frame a page's weight in D last changed: its slot is not reused then
-  const CELL = 48;                         // pos, number; the light's 8 half floats; up, tile; its stars (glowCells)
+  const CELL = 48;                         // pos, number; the light's 8 half floats; up; its light by certainty (.gq); its stars (glowCells)
   // a cell's D and Dk by bin, as shares of the bin's light (2^22 its whole, lightmap.ts), then its light as last
   // shown and the frame it was (the maps' pop)
   const ACC = 80;
@@ -747,7 +750,7 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
       pos[i * 3 + 2] = rf[o + 2] = lz + (c % G + b[q + i * 3 + 2] / 255) * cs;
       ru[o + 3] = c;
       ru[o + 4] = h01; ru[o + 5] = h23; ru[o + 6] = h45; ru[o + 7] = h67;
-      ru[o + 8] = 0xffffffff; ru[o + 9] = t;
+      ru[o + 8] = 0xffffffff; ru[o + 9] = 0;   // word 9: the shares by certainty, 0 until they come (.gq)
     }
     // the cell with the most light (mapBrightest's bound), and where it is, for the fade's cap (MAP_POP_STEPS)
     let lmax = 0, mi = 0;
@@ -769,11 +772,14 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
   // types' shares, 4 bytes a cell, into the cell's word 10; .gm and .ga, metallicity's and age's mean and share, 2
   // bytes a cell, into the low and high half of word 11. A map that comes later brings its own; one without (an older
   // build) keeps zeros, and lightmap.ts colours it by its bins ----
+  // .gq (pipeline/map_shares.py), once the certainty slider is below "any": the share of each cell's light at each step of
+  // the slider (SHARE_Q), 4 bytes a cell, never 0, into word 9
   const GLOW: Record<string, { size: number; word: number; shift: number; mask: number }> = {
     ".gt": { size: 4, word: 10, shift: 0, mask: 0 }, ".gm": { size: 2, word: 11, shift: 0, mask: 0xffff0000 }, ".ga": { size: 2, word: 11, shift: 16, mask: 0xffff },
+    ".gq": { size: 4, word: 9, shift: 0, mask: 0 },
   };
   const glowOn = new Set<string>(), glowAsked: Record<string, Uint8Array> = {}, glowWait: [number, string][] = [];
-  let glowBusy = 0;
+  let glowBusy = 0, sharesCame = false;
   function askGlow(t: number, ext: string) {
     const asked = glowAsked[ext] ??= new Uint8Array(nT);
     if (asked[t] || !maps[t] || !tMapCells[t]) return;
@@ -790,6 +796,7 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
         if (g.size === 4) { const v = new Uint32Array(b.buffer, b.byteOffset, M.n); for (let i = 0; i < M.n; i++) ru[i * (CELL / 4) + g.word] = v[i]; }
         else { const v = new Uint16Array(b.buffer, b.byteOffset, M.n); for (let i = 0; i < M.n; i++) { const o = i * (CELL / 4) + g.word; ru[o] = ((ru[o] & g.mask) | (v[i] << g.shift)) >>> 0; } }
         device.queue.writeBuffer(cb.cells, M.base * CELL, M.rec);
+        if (ext === ".gq") sharesCame = true;   // the children's part in their parents' cells at the slider is worked out again (addKid)
         stats.typeBytes += b.length; changes++;
       }).catch((e) => { console.warn(`tile ${tPath[t]}: no glow (${e.message ?? e})`); }).finally(() => { glowBusy--; pumpGlow(); });
     }
@@ -869,6 +876,12 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
   let deltaData: ArrayBuffer[] = [], deltaN: number[] = [], deltaBufs: GPUBuffer[] = [];
   let kidData = new ArrayBuffer(1024 * KID), kidN = 0, kidBuf = device.createBuffer({ label: "map kids", size: 1024 * KID, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   let dropK = false;                       // the picture is gone: Dk is cleared
+  // The certainty slider (smoke test round 7): the glow shows only the light of the stars the slider lets through, as the points do.
+  // Each cell also holds, in its D's word 18, the drawn stars' light that passes the slider's certainty byte (gate) and
+  // the children's maps' light that passes it, as a share of the cell's whole light (lightmap.ts). A page's stars go
+  // in at the gate D was last worked out at (gateWas) and the gate now, so a moved slider takes each page's stars from
+  // the old gate to the new in one pass (every page in D, that frame), and a page coming or going at the gate now
+  let gate = 255, gateWas = 255, gateWant = 255;
   function addDelta(p: number, wo: number, wn: number, ko: number, kn: number) {
     const t = pTile[p], M = maps[t]!, s = slot[p], k = s >> 10;
     while (deltaData.length <= k) { deltaData.push(new ArrayBuffer(64 * DELTA)); deltaN.push(0); deltaBufs.push(device.createBuffer({ label: "map deltas", size: 64 * DELTA, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST })); cellVersion++; }
@@ -879,7 +892,7 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
     const o = deltaN[k]++ * (DELTA / 4), { u, f } = wordsOf(deltaData[k]), cs = 2 * tHalf[t] / tGrid[t];
     u[o] = (s & (SLAB_PAGES - 1)) * PAGE_STARS; u[o + 1] = pCount[p]; u[o + 2] = M.base; u[o + 3] = M.n;
     f[o + 4] = tC[t * 3] - tHalf[t]; f[o + 5] = tC[t * 3 + 1] - tHalf[t]; f[o + 6] = tC[t * 3 + 2] - tHalf[t]; f[o + 7] = cs;
-    u[o + 8] = tGrid[t]; u[o + 9] = tBins[t]; f[o + 10] = 1 / (tScale[t] || 1); u[o + 11] = 0;
+    u[o + 8] = tGrid[t]; u[o + 9] = tBins[t]; f[o + 10] = 1 / (tScale[t] || 1); u[o + 11] = gateWas | (gate << 8);
     f[o + 12] = wo; f[o + 13] = wn; f[o + 14] = ko; f[o + 15] = kn;
     dAt[p] = stamp;
   }
@@ -892,7 +905,7 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
       }
       const o = kidN++ * (KID / 4), { u, f } = wordsOf(kidData);
       u[o] = M.base + j; u[o + 1] = Math.min(CHUNK, M.n - j); f[o + 2] = (tScale[t] || 1) / (tScale[tParent[t]] || 1); u[o + 3] = 0;
-      f[o + 4] = wo; f[o + 5] = wn; u[o + 6] = 0; u[o + 7] = 0;
+      f[o + 4] = wo; f[o + 5] = wn; u[o + 6] = gate; u[o + 7] = 0;
     }
   }
   // ---- the maps' chunks: each map's, written once as it comes (where its cells are, its cube, its scale); and the
@@ -1504,9 +1517,11 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
     for (const p of drawnList) w[p] = Math.min(w[p], mw[pTile[p]]);
     // ---- the maps: what changed this frame goes to the GPU. A page's weight in D is its weight as drawn (ew) while it is
     // listed, the batch's while it is in the batch, else nothing; in Dk 1 while baked ----
+    gateWas = gate; gate = gateWant;
+    const gateMoved = gate !== gateWas;
     const note = (p: number) => {
       const wn = (listed[p] ? ew(p) : 0) + (staged[p] && batch.length ? ws : 0), kn = baked[p] ? 1 : 0;
-      if (wn === dW[p] && kn === dK[p]) return;
+      if (wn === dW[p] && kn === dK[p] && !(gateMoved && dW[p] > 0 && dAt[p] !== stamp)) return;
       if (state[p] !== 2 || !maps[pTile[p]]) { dW[p] = wn; dK[p] = kn; return; }   // never in D: nothing to take back
       addDelta(p, dW[p], wn, dK[p] && !dropK ? 1 : 0, kn);
       dW[p] = wn; dK[p] = kn;
@@ -1515,9 +1530,17 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
     for (const p of left) note(p);
     for (const p of batch) note(p);
     for (const p of released) note(p);
+    if (gateMoved) {   // every page in D, from the old gate to the new
+      for (let p = 0; p < nP; p++) if (dW[p] > 0 && dAt[p] !== stamp && state[p] === 2 && maps[pTile[p]]) addDelta(p, dW[p], dW[p], dK[p] && !dropK ? 1 : 0, dK[p]);
+      changes++;
+    }
+    // a map's part in its parent's cells: by bin as its weight changes; and at the gate, worked out whole each time
+    // (each child cell keeps what it put in), so a moved slider or shares come do all the maps in D again
+    const kidsAgain = gateMoved || sharesCame;
+    sharesCame = false;
     for (const t of mapped) {
       const want = tParent[t] >= 0 && maps[t]!.up ? mw[t] : 0;
-      if (want !== dM[t]) { addKid(t, dM[t], want); dM[t] = want; }
+      if (want !== dM[t] || (kidsAgain && (want > 0 || dM[t] > 0))) { addKid(t, dM[t], want); dM[t] = want; }
     }
     // the maps' chunks: of tiles in view first, as the pages
     let nc = 0, cellsOn = 0;
@@ -1834,9 +1857,17 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
       } catch (e) { typesOn = false; typeBufs.forEach((x) => x.destroy()); typeBufs = []; throw e; }
       slabs.forEach((s, k) => { s.types = typeBufs[k]; });   // slot 0, the Sun: 0, main sequence without dust, as in the file
     },
+    /** The certainty slider's byte (stars-control.ts maxQAt): the glow follows it from the next frame on. Below 255
+     *  the maps' shares by certainty come (.gq). */
+    set gate(q: number) {
+      gateWant = Math.max(0, Math.min(255, Math.round(q)));
+      if (gateWant < 255) this.glowCells(".gq");
+    },
+    /** The gate the maps' D holds now (lightmap.ts draws at it). */
+    get gate() { return gate; },
     /** The maps' glow by the stars in each cell (askGlow): .gt, .gm or .ga, for every map here and every one that
-     *  comes from now on. */
-    glowCells(ext: ".gt" | ".gm" | ".ga") {
+     *  comes from now on; .gq the shares by certainty. */
+    glowCells(ext: ".gt" | ".gm" | ".ga" | ".gq") {
       if (glowOn.has(ext)) return;
       glowOn.add(ext);
       for (const t of mapped) askGlow(t, ext);

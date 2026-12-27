@@ -49,6 +49,9 @@ jobs:
       - name: Glow cell tests
         run: uv run test_map_cells.py
         working-directory: pipeline
+      - name: Glow share tests
+        run: uv run test_map_shares.py
+        working-directory: pipeline
       - name: Bailer-Jones fetch tests
         run: uv run test_fetch_bailer_jones_all.py
         working-directory: pipeline

@@ -2118,11 +2118,12 @@ async function main() {
     if (pool) {
       budget.frame(now, intervals[intervals.length - 1], shown, !pool.opened);
       rest = { pos: [...cam.pos], r: [...r], u: [...u], f: [...f], tanY: Math.tan(cam.fov / 2), W, H, exposure: ff[19], dt, limit: Math.min(budget.limit, starCap), budgetMs: budget.budget,
-        sig: `${look.key} ${certainty} ${certaintyColour} ${maps!.state.on} ${maps!.state.box} ${pool.treesOn.join()}`,
+        sig: `${look.key} ${certainty} ${certaintyColour} ${maps!.state.on} ${maps!.state.box} ${pool.treesOn.join()} ${maxQAt(sliderPos)}`,   // the slider: the picture's stars and glow are of the stars it lets through
         // no kept picture near a black hole (its own pictures of the sky sharpen at rest), with a star-type map on, or
         // in a look whose stars move every frame
         allowed: !bh!.near() && !maps!.state.on && maps!.state.box === null && certainty !== 1 };
       const keep = still ? still.step(rest) : { fill: false, rebake: false, a: 0, allowance: 0, drop: false };
+      pool.gate = maxQAt(sliderPos);   // the glow follows the slider as the points do (smoke test round 7)
       pool.update({ pos: cam.pos, f, r, u, tanY: Math.tan(cam.fov / 2), W, H, exposure: ff[19], tone: look.tone, dt, limit: Math.min(budget.limit, starCap),
         ahead: aheadOf(dt), flying: !!(flight?.move || anim), smear: certainty === 0 || certainty === 1, sky: !!bh!.near(), keep });
       loaded = pool.resident;
