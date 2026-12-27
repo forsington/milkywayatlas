@@ -82,6 +82,8 @@ Setting it up, once:
 2. Create an R2 bucket, and connect a custom domain to it (for example `data.` and the site's domain) under the bucket's Settings, Public access.
 3. Create an R2 API token with Object Read & Write on the bucket. Put its S3 credentials, the account ID, the bucket name and the custom domain's address in `deploy/.env` (see `.env.example`).
 4. Set the bucket's CORS rules: `uv run deploy/cdn.py --cors` with a token that has Admin Read & Write, or paste the same rules in the bucket's Settings.
+5. Add a Cache Rule for the bucket's domain, Eligible for cache: Cloudflare caches `.bin` by itself but not the tiles' `.t .c .p .m .a .gt .gm .ga .gq` or `.json`, and every request it does not cache is a read from R2.
+6. A rate limit on the bucket's domain must allow a visitor's tiles: one visitor asks for up to about 2,100 in 10 s on opening Measured, on a Galaxy view or a flight, and up to 3,600 on a fast line (16 at a time, `AT_ONCE` in `viewer/tiles.ts`).
 
 ## Caching
 
