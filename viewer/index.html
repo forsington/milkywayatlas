@@ -141,7 +141,7 @@
     background: #fff; box-shadow: 0 0 8px rgba(255,255,255,0.8); }
   #views .vtiny { display: none; }
   /* Galaxy, Top and Side, the three views of the whole Galaxy, sit closer together than the rest (owner, 2026-12-27) */
-  #views .vgal { display: flex; flex: 3 1 auto; justify-content: center; }
+  #views .vgal { display: flex; flex: 1 1 auto; justify-content: center; margin: 0 -5px; }   /* its buttons pad 5 px more: the gaps either side match the rest */
   #views .vgal button { flex: 0 1 auto; padding-left: 9px; padding-right: 9px; }
   #search { position: relative; order: 1; flex: 1 1 0; min-width: 120px; margin-right: 4px; }
   #placesbtn { order: 2; } #mapsbtn { order: 3; } #meterbtn { order: 4; } #menubtn { order: 5; }
@@ -449,7 +449,7 @@
     #views { order: 10; flex: 1 0 100%; min-width: 0; justify-content: space-around; padding-top: 4px; }
     #views button, #dock .dbtn { flex: none; flex-direction: column; gap: 2px; padding: 5px 4px 2px; font-size: 10.5px; }
     #views .vlab { display: none; } #views .vtiny { display: inline; }
-    #views .vgal { flex: none; } #views .vgal button { padding-left: 5px; padding-right: 5px; }
+    #views .vgal { flex: none; margin: 0 -1px; } #views .vgal button { padding-left: 5px; padding-right: 5px; }
     .panel, #controls { left: 8px !important; right: 8px; bottom: calc(var(--dock-h, 110px) + 8px); transform: none !important;
       width: auto; max-height: calc(100dvh - var(--dock-h, 110px) - 24px); }
     #info { left: 8px; right: 8px; top: 8px; bottom: calc(var(--dock-h, 110px) + 8px); width: auto; }
