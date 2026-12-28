@@ -42,7 +42,7 @@
 //
 // Slot 0 of the first slab holds the Sun, listed as a page of one star whose row is the one after the last star's.
 
-import { checkedBuffer } from "./gpumem";
+import { checkedBuffer, PHONE_MEM } from "./gpumem";
 import { tilesBase } from "./data";
 
 const params = new URLSearchParams(location.search);
@@ -84,7 +84,8 @@ const AT_ONCE = 16;                        // requests at once
 const RUN = 16;
 const WINDOW = 32;
 export const OPEN = 4_000_000;             // the atlas opens once the first this many stars of the cut are in
-const SLABS = Math.max(1, Number(params.get("slabs")) || 4);   // the most slabs (step 6 finds the number by trying)
+// the most slabs (step 6 finds the number by trying): 4, 512 MiB of stars; a phone's one, 128 MiB (gpumem.ts, PHONE_MEM)
+const SLABS = Math.max(1, Number(params.get("slabs")) || (PHONE_MEM ? 1 : 4));
 const LINE = Math.max(0, Number(params.get("line")) || 0) * 1048576;   // ?line=5: every fetch shares 5 MiB/s
 const FADE = 1.17;                         // a page's shown light changes by at most this ratio in 1/60 s
 // The kept picture's batches fade in slower (#100, owner 2026-12-23): at FADE a batch of a million stars or more came in
@@ -102,9 +103,12 @@ const MAP_POP_STEPS = 6;
 // the certainty slider's steps in the maps' shares (pipeline/map_shares.py Q): the slider's 1 %, 3.2 %, 10 % and 100 %;
 // lightmap.ts reads a cell's share between two of them, and from the last up to all of it at 255 ("any")
 export const SHARE_Q = [73, 109, 146, 219];
-// the most cells the maps hold on the GPU (#100): 8.4 million, 1 GiB with their remainders; ?cells= sets fewer, to check
-// the budget. Past 60 % of it, maps leave
-const MAX_CELLS = Math.min(1 << 23, Number(params.get("cells")) || 1 << 23);
+// the most cells the maps hold on the GPU (#100): 8.4 million, 1 GiB with their remainders, and about 100 bytes a cell
+// more in the page's own arrays (readMap); ?cells= sets fewer, to check the budget. Past 70 % of it, maps leave. A
+// phone's PHONE_CELLS, 128 MiB on the GPU and about 100 MB in arrays: Full's Galaxy view filled 8 million on a laptop;
+// a phone keeps about 300 maps, the farthest leaving their light to their parents' coarser cells
+const PHONE_CELLS = 1 << 20;
+const MAX_CELLS = Math.min(1 << 23, Number(params.get("cells")) || (PHONE_MEM ? PHONE_CELLS : 1 << 23));
 const LEAVE_CELLS = 1 << 21;   // the most cells of maps sent leaving in one scan (#100)
 const NO_ROOM = new Error("no room for the tile's map yet");
 /** Runs of records in one buffer: a run freed is reused, first fit, else a run goes at the end. */

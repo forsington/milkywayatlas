@@ -129,7 +129,9 @@ export function createGalaxyPictures(ctx: Ctx) {
         const s = Math.max(1, n >> l);
         const img = l ? await createImageBitmap(blob, { resizeWidth: s, resizeHeight: s, resizeQuality: "high" }) : full;
         device.queue.copyExternalImageToTexture({ source: img }, { texture: tex, mipLevel: l }, [s, s]);
+        if (l) img.close();   // copied: its decoded pixels need not wait for the collector (a phone's memory)
       }
+      full.close();
       it.bg = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [
         { binding: 0, resource: { buffer: viewBuf } }, { binding: 1, resource: { buffer: it.buf } },
         { binding: 2, resource: tex.createView() }, { binding: 3, resource: samp }] });
