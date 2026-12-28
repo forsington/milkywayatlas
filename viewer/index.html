@@ -501,7 +501,11 @@
 <div id="loading"></div>
 <div id="still"></div>
 <div id="landing">
-  <img class="sky" src="./landing.webp" alt="View towards the galactic centre using stars from the map" fetchpriority="high">
+  <!-- sizes: the picture covers the window (landing.css), so it is as wide as the window or 1.6 times its height. A
+       narrow screen (as the film's, #90) is given it as wide as the window, so a phone loads the smallest file: held
+       upright it shows only a third of the picture's width -->
+  <img class="sky" src="./landing.webp" srcset="./landing.webp 1600w, ./landing-2400.webp 2400w, ./landing-3200.webp 3200w"
+    sizes="(max-width: 960px) 100vw, max(100vw, 160vh)" alt="View towards the galactic centre using stars from the map" fetchpriority="high">
   <div class="door">
     <h1><img src="./logo.svg" alt="" width="56" height="56">StarDB</h1>
     <p class="what">1.11 billion real stars mapped in 3D from the Gaia catalogue.</p>
