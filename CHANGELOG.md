@@ -24,7 +24,7 @@ What changed in each release of StarDB, latest first. See [`releases/`](releases
 ### Changes
 
 - **Milky Way Atlas is now StarDB,** at [stardb.space](https://stardb.space). The old address takes you there.
-- **A switch between Light, Measured and Full keeps your place:** the camera, the selected star, the distance meter, the map and its selection, and the slider.
+- **A switch between Light, Measured and Full keeps your place:** the camera, the selected star, the distance meter, the map and its selection, and the slider. A switch to Full moves the slider to any, since below it Full shows what Measured does.
 - **One small card** for everything you pick, from stars and planets to clusters and galaxies.
 - **The dock** sits on the bottom edge: search and buttons on top, the views below, with Galaxy, Top and Side together.
 - About draws all the stars of Measured or Full, not only those loaded so far.

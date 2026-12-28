@@ -13,7 +13,7 @@ import { clippedPath } from "./clip";
 import { createOverlay, type Op, type Shade } from "./overlay";
 import { createSpeed } from "./speed";
 import { createCount, TILES_TIP } from "./count";
-import { createCtl, keptPos, maxQAt, total, setLight } from "./stars-control";
+import { createCtl, keep, keptPos, maxQAt, total, setLight } from "./stars-control";
 import { createMeter, type MeterStar } from "./meter";
 import { smallCard, rangeHtml, type Fact } from "./smallcard";
 // The atlas switch's data use (the owner, 2026-12-23), measured on layers-1.4/all in Edge with an empty cache, 1440 x 900:
@@ -1907,6 +1907,8 @@ async function main() {
   starsCtl.sync(); barOf(total(atlasNow, sliderPos));
   function pickAtlas(a: Atlas) {
     if (a === atlasNow) return;
+    // Full adds the Estimated stars, whose parallax is less sure than 10 %: below any it would draw what Measured does
+    if (a === "full" && sliderPos < 100) { sliderPos = 100; keep(100); starsCtl?.sync(); }
     keepAtlas(a);   // the next visit opens on it
     if (pool && atlasNow === "measured" && a === "full" && hasE) {
       pool.setTree("e", true); atlasNow = "full"; updateCertaintyCount(); showGroupView(); maps?.render();   // its counts are Full's

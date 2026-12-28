@@ -1,6 +1,7 @@
 // The Stars control under the counts, top right (the 1.4 smoke test, 2026-12-26): Light, Measured and Full as buttons
 // over a table of the stars each draws by kind, closed behind a caret at first, and the certainty slider under it,
-// which works in every position. The slider is kept across a change of position (a new page) for the tab.
+// which works in every position. The slider is kept across a change of position (a new page) for the tab; Full
+// starts at any (main.ts pickAtlas), since below it Full draws what Measured does.
 import type { Atlas } from "./tiles";
 import { css, esc } from "./smallcard";
 import { said } from "./count";
@@ -56,7 +57,7 @@ export function keptPos(a: Atlas): number | null {
   try { const v = sessionStorage.getItem(KEY); if (v !== null) return Number(v); } catch { /* none */ }
   return a === "light" ? null : 100;
 }
-const keep = (s: number) => { try { sessionStorage.setItem(KEY, String(s)); } catch { /* none */ } };
+export const keep = (s: number) => { try { sessionStorage.setItem(KEY, String(s)); } catch { /* none */ } };
 
 css(`
 #starsctl { margin: 10px 0 0 auto; width: 352px; text-align: left; font-size: 13px; line-height: 17px; color: #ddd; background: var(--panel);
@@ -147,7 +148,7 @@ export function createCtl(env: CtlEnv) {
     });
     ask.classList.toggle("hidden", !pending);
     if (pending) {
-      ask.querySelector("p")!.textContent = `${NAMES[pending]}: ${said(total(pending, s))} stars. ${pending === "light" ? `${env.open.light}, read once.` : `Uses about ${env.open[pending]} to start, then ${env.flight[pending]} per flight.`}`;
+      ask.querySelector("p")!.textContent = `${NAMES[pending]}: ${said(total(pending, pending === "full" ? 100 : s))} stars. ${pending === "light" ? `${env.open.light}, read once.` : `Uses about ${env.open[pending]} to start, then ${env.flight[pending]} per flight.`}`;
       ask.querySelector<HTMLButtonElement>(".no")!.textContent = `Stay on ${NAMES[a]}`;
     }
   }
