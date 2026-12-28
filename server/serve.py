@@ -1,4 +1,4 @@
-"""The production server for the Milky Way Atlas: one process serves the built viewer, the data files and /api.
+"""The production server for StarDB: one process serves the built viewer, the data files and /api.
 
 Run locally from server/:  uv run serve.py        (http://127.0.0.1:5185, viewer from ../viewer/dist)
 In the image the paths come from the environment, see deploy/Dockerfile.
@@ -308,7 +308,7 @@ def make_handler(atlas, password, access, visitors, api_slots):
         timeout = SOCKET_TIMEOUT
 
         def version_string(self):
-            return "milkywayatlas"
+            return "stardb"
 
         # --- bookkeeping for the access log ---
 
@@ -590,7 +590,7 @@ def make_handler(atlas, password, access, visitors, api_slots):
                     ok = False
             if not ok:
                 return self.send_bytes(401, b"login needed\n", "text/plain; charset=utf-8",
-                                       headers=[("WWW-Authenticate", 'Basic realm="Milky Way Atlas stats", charset="UTF-8"')])
+                                       headers=[("WWW-Authenticate", 'Basic realm="StarDB stats", charset="UTF-8"')])
             days = stats.read_days(LOGS, 30) if LOGS else []
             self.send_bytes(200, stats.render(days).encode(), "text/html; charset=utf-8", "no-store",
                             [("X-Robots-Tag", "noindex, nofollow")])

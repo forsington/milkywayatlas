@@ -32,7 +32,7 @@ const pages = Object.fromEntries(readdirSync(here).filter((f) => f.endsWith(".ht
 // own links get hashed names in assets/; with no publicDir, the build also puts the icons at the root of dist/ under these names
 const rootIcons = ["favicon.ico", "favicon.svg", "apple-touch-icon.png"];
 // the star data as a public dataset (pipeline/hf_export.py): every page's __DATASET_URL__ becomes this link
-const DATASET_URL = "https://huggingface.co/datasets/forsington/milky-way-atlas";
+const DATASET_URL = "https://huggingface.co/datasets/forsington/stardb";
 export default defineConfig(({ command }) => ({
   // dev serves data/look (3.5 GB); a build leaves it out, and server/serve.py serves the data files
   publicDir: command === "build" ? false : resolve(data, "look"),

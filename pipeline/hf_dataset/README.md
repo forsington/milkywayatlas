@@ -27,8 +27,8 @@ configs:
 # {TITLE} stars
 
 Every star the {TITLE} draws, one row a star: where it is in three dimensions, how far away it is and how sure that
-distance is, its brightness, colour, metallicity, age and type. The map is at https://milkywayatlas.space. The code that
-made these files is at https://github.com/forsington/milkywayatlas (`pipeline/hf_export.py`).
+distance is, its brightness, colour, metallicity, age and type. The map is at https://stardb.space. The code that
+made these files is at https://github.com/forsington/stardb (`pipeline/hf_export.py`).
 
 ## Two configs
 

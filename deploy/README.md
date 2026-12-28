@@ -1,4 +1,4 @@
-# Deploying the Milky Way Atlas
+# Deploying StarDB
 
 One container, `milkywayatlas`, runs `server/serve.py`: the built viewer, the data files and `/api`, on one address and port. A Caddy in front of it terminates TLS for the domain.
 

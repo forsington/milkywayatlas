@@ -6,7 +6,7 @@ import { beginLoading, starsThatFit, STARS_IN_FILE } from "./loading";
 import { dataUrl } from "./data";
 import { atlasCounts } from "./tiles";
 
-export const MESSAGE = "The Milky Way Atlas needs WebGPU. Supported browsers include Chrome and Edge on Windows and macOS, Chrome on Android 12 " +
+export const MESSAGE = "StarDB needs WebGPU. Supported browsers include Chrome and Edge on Windows and macOS, Chrome on Android 12 " +
   "or later, Safari 26 on Mac, iPhone and iPad, and Firefox on Windows and on Apple Silicon Macs.";
 
 function phoneOrTablet(): boolean {

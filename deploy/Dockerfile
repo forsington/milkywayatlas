@@ -1,4 +1,4 @@
-# The Milky Way Atlas server: the built viewer and the data are mounted, not baked in (see deploy/remote.sh).
+# The StarDB server: the built viewer and the data are mounted, not baked in (see deploy/remote.sh).
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/app/.venv UV_PYTHON_DOWNLOADS=never
 WORKDIR /app

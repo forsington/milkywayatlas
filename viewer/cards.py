@@ -126,7 +126,7 @@ def fetch_sources():
     for f, url in URLS.items():
         if not (SRC / f).exists():
             print("fetching", url)
-            req = urllib.request.Request(url, headers={"User-Agent": "milkywayatlas"})
+            req = urllib.request.Request(url, headers={"User-Agent": "stardb"})
             (SRC / f).write_bytes(urllib.request.urlopen(req, timeout=60).read())
 
 
