@@ -4,6 +4,7 @@
 // what colour means, how certainty is drawn, which markers exist, and the slider's form.
 // Hacks are fine here. Nothing in this file is meant to survive into the build.
 // Ticket #19: structure markers live in structures.ts; the floating bar now cycles their zone variants (?zones=A|B|C).
+import LOCAL_GROUP from "./localgroup.json";
 import { createStructures, KIND_COLOUR, type Kind, type MarkerLabel } from "./structures";
 import { enter, MESSAGE, starsInWords } from "./landing";
 import { createSheet, drawnSize, pubReady, starSize, SIZE_T, SUN, sunLightMinutes } from "./sheet";
@@ -86,7 +87,7 @@ import { bytesOf, createMaps, sizeOf } from "./maps";
 import { createBlackHoles } from "./blackhole";
 import { AU_PC, LIGHT_HOUR_AU } from "./ephem";
 import { dataUrl } from "./data";
-import { type Atlas, ATLAS, OPEN, keepAtlas, TILES, ROWS, TREE_NAMES, openBuild, atlasCounts, createPool, pagedSplat, pagedPick, perSlab, starCard, type Slab } from "./tiles";
+import { type Atlas, ATLAS, OPEN, PAGE_STARS, keepAtlas, TILES, ROWS, TREE_NAMES, openBuild, atlasCounts, createPool, pagedSplat, pagedPick, perSlab, starCard, type Slab } from "./tiles";
 import { createLightMap, type MapGlow } from "./lightmap";
 import { createStill, type Rest } from "./still";
 import { kindOf, rangeOf } from "./range";
@@ -772,8 +773,20 @@ const EXP_TOP = 3.44; // the owner, twice: the slider stops at 60 % of 60 % of t
 // rising as the camera pulls out and reaches the slider's top 100,000 ly from the Sun, then stays there (the owner,
 // 2026-12-23; it used to stop at 10^2.96). The Galaxy, Top and Side views, 50,000 ly out, sit near 10^3.20
 const EXP_TOP_AT = 100000 / 3.2616; // parsecs
+// Inside the Large Magellanic Cloud the exposure was at its top, 160,000 ly from the Sun, and its stars washed the screen
+// out white (the owner's iPhone, 2026-12-28). So the distance the exposure follows is the nearest bright mass's: the
+// Sun's, or that of a galaxy whose stars the atlas draws and that is bright (localgroup.json: the two Magellanic Clouds;
+// the pictures of the others are added after the tone step and do not follow it). A galaxy counts as (d + size / 2) x s:
+// in the LMC's middle about 10^2.55, 8,500 ly from it about 10^2.78, and past about 110,000 ly from it, as before.
+// s is 0.84 for the LMC (V -18.1), for a fainter galaxy larger by the square root of its light, so the SMC's (V -16.8)
+// is 1.5. The smallest of these is taken, so the exposure changes
+// smoothly as the nearest changes. The Galaxy, Top, Side and Local Group views are far from both: as they were
+const EXP_MASSES = (LOCAL_GROUP.galaxies as { c: number[]; size: number; mv: number | null; placed: boolean }[])
+  .filter((g) => g.placed && g.mv !== null && g.mv <= -15)
+  .map((g) => ({ c: g.c as V3, r0: g.size / 2, s: 0.84 * Math.pow(10, 0.2 * (g.mv! + 18.1)) }));
+const exposureFrom = (p: V3) => EXP_MASSES.reduce((d, g) => Math.min(d, (len3(sub3(p, g.c)) + g.r0) * g.s), len3(p));
 const cameraExposureD = () =>
-  Math.min(Math.pow(10, EXP_TOP), 100 * Math.pow(1 + len3(cam.pos) / 500, (EXP_TOP - 2) / Math.log10(1 + EXP_TOP_AT / 500)));
+  Math.min(Math.pow(10, EXP_TOP), 100 * Math.pow(1 + exposureFrom(cam.pos) / 500, (EXP_TOP - 2) / Math.log10(1 + EXP_TOP_AT / 500)));
 let markersOn: Record<MarkerKey, boolean> = { ...look.markers };
 let showDials = false;
 let structs: ReturnType<typeof createStructures> | undefined;
@@ -898,7 +911,7 @@ async function main() {
   // #100: with the tiles the budget steers the cut; without a GPU clock, frames that come at the screen's own pace
   // (30 a second on some) are not taken for late ones (see budget.ts). ?cap=<stars> caps it, for the checks
   // with tiles, one budget for every tree's stars (#99)
-  const budget = createDrawBudget(tileBuild ? tileBuild.trees.reduce((n, t) => n + t.index.stars, 0) : N, hasTs && params.get("timing") !== "frames", budgetParam > 0 ? budgetParam : undefined, { screen: !!tileBuild });
+  const budget = createDrawBudget(tileBuild ? tileBuild.trees.reduce((n, t) => n + t.index.stars, 0) : N, hasTs && params.get("timing") !== "frames", budgetParam > 0 ? budgetParam : undefined, { screen: !!tileBuild, page: tileBuild ? PAGE_STARS : 0 });
   // a phone draws at most PHONE_STARS of the tiles' stars (gpumem.ts, PHONE_MEM): its one slab holds 8.4 million, and
   // the rest of it is for the camera's path, the kept picture and the pages a flight wants next. The owner's iPhone drew
   // about 4 million in Light's Galaxy view
@@ -3292,7 +3305,7 @@ async function main() {
         staged: k.staged, baked: k.baked, bakedStars: k.bakedStars, cells: c.used } : {}),
       kept: st ? { shown: st.picture, a: +st.a.toFixed(3), fading: st.fading, turning: st.turning } : null };
   });
-  (window as any).mw = { gpuMem, get exposure() { return ff[19]; }, get still() { return still; }, get keptTimes() { return keptTimes; }, get flight() { return flight; }, forward, cam, selectSun, jumpTo, go, get selected() { return selected; }, get solar() { return solar; }, get galpics() { return galpics; }, get maps() { return maps; }, get bh() { return bh; }, get star() { return star; }, get gpuTimes() { return gpuTimes; }, get mapTimes() { return mapTimes; }, set mapsOn(on: boolean) { mapsOn = on; }, get pool() { return pool; }, device, get loaded() { return loaded; },
+  (window as any).mw = { gpuMem, get exposure() { return ff[19]; }, set overrideExposure(v: number | null) { overrideExposure = v; }, get still() { return still; }, get keptTimes() { return keptTimes; }, get flight() { return flight; }, forward, cam, selectSun, jumpTo, go, get selected() { return selected; }, get solar() { return solar; }, get galpics() { return galpics; }, get maps() { return maps; }, get bh() { return bh; }, get star() { return star; }, get gpuTimes() { return gpuTimes; }, get mapTimes() { return mapTimes; }, set mapsOn(on: boolean) { mapsOn = on; }, get pool() { return pool; }, device, get loaded() { return loaded; },
     lightSum: () => new Promise((r) => { sumAsked = r; }), picture: (crops?: number[][], cropsOnly = false) => new Promise((r) => { pictureCrops = crops ?? []; pictureOnly = cropsOnly; pictureAsked = r; }), get gpuSeen() { return gpuSeen; }, cpuParts, gpuLog, setTree: (name: string, yes: boolean) => pool?.setTree(name, yes), get opened() { return openedWith; }, get budget() { return budget; }, get anim() { return anim; }, set cap(n: number) { starCap = n; }, off, placeCam, flyToHole, lookAlong, openRow, radius: () => selected?.rec ? radiusPc(selected.rec) / RSUN_PC : NaN }; // for headless checks
   // #100: ?flight=check, the scripted flight (with ?stars=tiles): open at the Sun and wait for its cut, then fly to a
   // star about 1,000 pc off, to the Galaxy view, and back. Per leg: late (when the flight ends, how bright the

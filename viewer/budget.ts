@@ -26,11 +26,23 @@ export const FLOOR = 10_000;   // more than every star the eye can see (about 9,
 // screen, or a phone saving power, that shows 30 a second gives 33 ms between frames however few stars are drawn, so
 // late is a median slower than 50 a second and a quarter slower than the quickest median seen since the page opened,
 // as the black holes' governor tells it (blackhole.ts, #87)
-export function createDrawBudget(total: number, gpu: boolean, budgetMs?: number, opts: { screen?: boolean } = {}) {
+//
+// #100, with the tiles (opts.page): the cut fills the count a page at a time and stops short of a page that does not
+// fit, so with the cut all in, what is drawn is up to a page under the count. A rise waited for the count itself, so
+// once a slow moment had cut it the count stayed there (the phone check, 2026-12-28: three seconds of busy frames cut
+// 6 million to 2.4 million for good).
+//
+// The most stars drawn while the frames were quick enough (held) is jumped back to: a slow moment (a flight, pages
+// coming in on a phone) cut the count, and the rises took a second each to double back, ten seconds from tens of
+// thousands (the owner's iPhone, 2026-12-28: 5,000 stars in view, 50,000 ten seconds later). The jump is a rise like
+// the others: where the frames are slow at it the count goes back, and held with it.
+export function createDrawBudget(total: number, gpu: boolean, budgetMs?: number, opts: { screen?: boolean; page?: number } = {}) {
   const budget = budgetMs ?? (gpu ? 12 : 1000 / 60);   // GPU: room left in a 60 fps frame for the rest; frames: 60 fps
   const over = gpu ? 1 : 1.2;   // frame intervals come in display steps, so allow a little before calling it slow
   let limit = total, samples: number[] = [], starSamples: number[] = [], skip = 0, last = -1e9, raiseWait = 1000, rose = 0, calm = 0, quickest = Infinity;
   let ceiling = Infinity, pace = Infinity;   // the least count found too heavy; the screen's interval
+  let held = 0;   // the most stars drawn at a calm measurement
+  const page = opts.page ?? 0;
 
   function set(n: number, now: number) {
     limit = Math.max(FLOOR, Math.min(total, Math.round(n)));
@@ -77,6 +89,7 @@ export function createDrawBudget(total: number, gpu: boolean, budgetMs?: number,
         if (shown > FLOOR) ceiling = Math.min(ceiling, shown);
         // the last rise was one too many: undo it. Without a GPU clock always, since a frame just past the screen's
         // interval waits for the next one and reads as twice as long
+        if (rose && held > rose && limit >= held) held = rose;   // the jump back was one too many: not again
         if (rose && (m < due * 1.5 || !gpu)) set(rose, now);
         else if (shown > FLOOR && st > 0 && rest < 0.85 * due) set(shown * Math.max(0.5, Math.min(0.9, (0.85 * due - rest) / st)), now);
         if (rose) raiseWait = Math.min(raiseWait * 2, 60000);
@@ -89,10 +102,12 @@ export function createDrawBudget(total: number, gpu: boolean, budgetMs?: number,
         // it lands there too
         const room = st > 0 ? (budget * 0.75 - rest) / st : 2;
         calm = rest + 1.25 * st < budget * 0.75 || !gpu ? calm + 1 : 0;
-        if (limit < total && shown >= limit && now - last > raiseWait && calm >= 2) {
-          // double while that stays under 80 % of the ceiling, else a quarter
-          const up = Math.min(2, gpu ? room : 2, 0.8 * ceiling / limit);
-          rose = limit; calm = 0; set(limit * Math.max(1.25, up), now);
+        held = Math.max(held, shown);
+        if (limit < total && shown >= limit - page && now - last > raiseWait && calm >= 2) {
+          // back to the count that held, if that is more than double (with the GPU's time, as far as it lands at 75 %
+          // of the budget); else double while that stays under 80 % of the ceiling, else a quarter
+          const up = Math.min(2, gpu ? room : 2, 0.8 * ceiling / limit), back = gpu ? Math.min(held, limit * room) : held;
+          rose = limit; calm = 0; set(back > limit * 2 ? back : limit * Math.max(1.25, up), now);
         }
       }
       return limit !== before;

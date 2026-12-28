@@ -224,7 +224,10 @@ export function createStill(device: GPUDevice, pool: Pool, timed: boolean) {
       const mx = kx * (1 + 2 * MARGIN / pic.W), my = ky * (1 + 2 * MARGIN / pic.H);
       const xn = next && !rebaking ? x : 0;
       if (!turned) return { r: pic.r, u: pic.u, f: pic.f, tanX: mx, tanY: my, foot: 0, all: a };
-      return { r: pic.r, u: pic.u, f: pic.f, tanX: mx, tanY: my, foot: a * (1 - xn), all: a * xn };
+      // turned, the picture shows only its own W x H pixels: a cell past its edge, in the margin, is the maps' to show.
+      // Counted as covered there, its baked light showed nowhere, a dark band along the picture's edge (the owner's
+      // iPhone, 2026-12-28, which takes long to draw the picture for the new direction)
+      return { r: pic.r, u: pic.u, f: pic.f, tanX: kx, tanY: ky, foot: a * (1 - xn), all: a * xn };
     },
     /** The picture's pass's GPU time and the rest of the frame's, once read back. */
     timing(fill: number, rest: number) { fillMs = fillMs * 0.7 + fill * 0.3; baseMs = baseMs * 0.7 + rest * 0.3; },

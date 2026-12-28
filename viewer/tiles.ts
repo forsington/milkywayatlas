@@ -83,6 +83,10 @@ const AT_ONCE = 16;                        // requests at once
 // so a request takes them all
 const RUN = 16;
 const WINDOW = 32;
+// A page of a tile in view is fetched before one out of view unless that one could look this many times brighter (the
+// owner's iPhone, 2026-12-28: 29,000 ly out the stars in view took 10 s to fill, while the line brought the pages all
+// round the camera in the cut's order). ?fetch=cut fetches in the cut's order alone, to compare
+const VIEW_FIRST = params.get("fetch") === "cut" ? 0 : 8;
 export const OPEN = 4_000_000;             // the atlas opens once the first this many stars of the cut are in
 // the most slabs (step 6 finds the number by trying): 4, 512 MiB of stars; a phone's one, 128 MiB (gpumem.ts, PHONE_MEM)
 const SLABS = Math.max(1, Number(params.get("slabs")) || (PHONE_MEM ? 1 : 4));
@@ -1132,20 +1136,39 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
       if (++failures >= 4 && !opened) asking ??= ask().then(() => { failures = 0; retryAt.fill(0); asking = null; });
     } finally { inflight--; requests.delete(r); for (const b of held) giveBack(b); }
   }
-  function fetchMore(P: V3, flying: boolean) {
+  function fetchMore(P: V3, flying: boolean, vis1: (t: number) => boolean) {
     if (asking) return;
     const now = performance.now();
     if (now - rateAt > 500) {
       if (inflight && rateAt) rate = rate ? rate * 0.7 + 0.3 * (stats.bytes - rateBytes) / ((now - rateAt) / 1000) : (stats.bytes - rateBytes) / ((now - rateAt) / 1000);
       rateAt = now; rateBytes = stats.bytes;
     }
-    // in order: on a flight, its end's cut first; else what is wanted here and ahead, merged by how bright it can look
-    let i = 0, j = 0, f = 0;
+    // in order: on a flight, its end's cut first; else what is wanted here and ahead, merged by how bright it can look.
+    // The cut's pages of tiles in view go before the rest unless one of the rest is VIEW_FIRST times brighter (iI and
+    // iO walk the cut's order through each). A child's cube is in its parent's, so a tile in view comes after its
+    // parent still. The requests given up below are tested in the cut's own order (plain), so turning the head does
+    // not stop requests on their way
+    let i = 0, j = 0, f = 0, iI = 0, iO = 0, plain = !VIEW_FIRST;
+    const seek = (k: number, inside: boolean) => {
+      while (k < nCut && ((flightRoom && wanted[cutP[k]] !== stamp) || vis1(pTile[cutP[k]]) !== inside)) k++;   // flightRoom: let go for the flight's end
+      return k;
+    };
+    const cutAt = () => {
+      if (plain) { while (flightRoom && i < nCut && wanted[cutP[i]] !== stamp) i++; return i; }
+      iI = seek(iI, true); iO = seek(iO, false);
+      return iI >= nCut ? iO : iO >= nCut ? iI : cutK[iO] > VIEW_FIRST * cutK[iI] ? iO : iI;
+    };
+    const takeCut = () => {
+      const k = cutAt();
+      if (k >= nCut) return -1;
+      if (plain) i++; else { if (k === iI) iI++; else iO++; i = Math.max(iI, iO); }
+      return cutP[k];
+    };
     const next = (): number => {
       if (!opened) return i < openPages ? cutP[i++] : -1;   // before it opens, only what it opens on
-      while (flightRoom && i < nCut && wanted[cutP[i]] !== stamp) i++;   // let go for the flight's end
-      if (flying) return j < nAhead ? aheadP[j++] : i < nCut ? cutP[i++] : -1;
-      if (i < nCut && (j >= nAhead || cutK[i] >= aheadK[j])) return cutP[i++];
+      if (flying) return j < nAhead ? aheadP[j++] : takeCut();
+      const k = cutAt();
+      if (k < nCut && (j >= nAhead || cutK[k] >= aheadK[j])) return takeCut();
       if (j < nAhead) return aheadP[j++];
       // then the kept picture's, in its order (it starts once the atlas is open)
       if (fill) while (f < fill.n) { const p = fill.at[f++]; if (fillWant[p] === stamp) return p; }
@@ -1160,6 +1183,7 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
     // order as it is now, is given up: when a flight starts the line goes to its end at once, not after the requests
     // made for where it started. Requests made in order are always among them
     if (inflight === AT_ONCE) {
+      plain = true;
       let n = 0, p = next();
       for (; p >= 0; p = next()) {
         if (state[p] === 2) continue;
@@ -1655,7 +1679,7 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
       kp[j].sort((a, c) => a - c).forEach((p, i) => fillE(more.kept[j], i, p, keepA)); s.keptN = kp[j].length;
     });
     const tLists = performance.now();
-    fetchMore(P, v.flying);
+    fetchMore(P, v.flying, vis1);
     // the shares by certainty, before the slider first moves: once no page has been on its way for a second
     quietFor = opened && inflight === 0 && !v.flying ? quietFor + 1 : 0;
     if (quietFor >= SHARES_QUIET) glowCells(".gq");
