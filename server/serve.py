@@ -26,6 +26,7 @@ Routes: /healthz, /api/card?row=N, /api/search?q=... (both with &rows=tiles: row
 the built viewer (/credits serves credits.html).
 """
 import base64
+import datetime
 import email.utils
 import gzip
 import hashlib
@@ -280,9 +281,22 @@ def truncate_ip(ip: str) -> str:
     return str(ipaddress.ip_network(f"{a}/48", strict=False).network_address)
 
 
+LOG_DAYS = 90  # the access log is kept this many days (About, Privacy, says so)
+
+
 class AccessLog:
     def __init__(self, folder):
         self.folder, self.lock, self.day, self.f = folder, threading.Lock(), None, None
+
+    def prune(self, day: str):
+        """Delete the access logs older than LOG_DAYS before day (YYYY-MM-DD)."""
+        last = (datetime.date.fromisoformat(day) - datetime.timedelta(days=LOG_DAYS)).isoformat()
+        for p in self.folder.glob("access-????-??-??.log"):
+            if p.name[7:17] < last:
+                try:
+                    p.unlink()
+                except OSError:
+                    log.exception("access log prune")
 
     def write(self, rec: dict, day: str):
         if not self.folder:
@@ -294,6 +308,7 @@ class AccessLog:
                     self.f.close()
                 self.f = open(self.folder / f"access-{day}.log", "a", encoding="utf-8", buffering=1)
                 self.day = day
+                self.prune(day)
             self.f.write(line)
 
 

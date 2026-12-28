@@ -1431,6 +1431,8 @@ async function main() {
   }
   document.getElementById("infobtn")!.onclick = () => { if (!infoOpen()) toggleInfo(); else closePanels(); };
   (infoEl.querySelector(".x") as HTMLButtonElement).onclick = toggleInfo;
+  if (infoEl.classList.contains("early")) infoEl.classList.add("hidden");   // About as the landing page opened it (landing.ts)
+  infoEl.classList.remove("early");
 
   // issue #28: certainty counts over the drawn run of the file only, when a slow computer draws fewer
   let prefixHist: { n: number; h: Uint32Array } | null = null;

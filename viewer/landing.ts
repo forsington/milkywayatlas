@@ -63,8 +63,23 @@ export const starsInWords = (n: number) => n >= 1e9 ? `${+(n / 1e9).toFixed(2)} 
 export const whatLine = (c: { measured: number; full: number }) =>
   `${starsInWords(Math.max(c.full, c.measured))} real stars mapped in 3D from the Gaia catalogue.`;
 
+// About from the landing page, also where the map cannot run: the panel above the page, closed by its × or Esc. The map
+// takes the panel over when it starts (main.ts sets the × again and drops the class).
+function aboutFromLanding(landing: HTMLElement) {
+  const info = document.getElementById("info")!, x = info.querySelector<HTMLButtonElement>(".x")!;
+  const close = () => { info.classList.add("hidden"); info.classList.remove("early"); };
+  landing.querySelector<HTMLAnchorElement>(".about")!.addEventListener("click", (e) => {
+    e.preventDefault();
+    if (!info.classList.contains("hidden") && info.classList.contains("early")) return close();
+    info.classList.add("early"); info.classList.remove("hidden"); info.scrollTop = 0;
+  });
+  x.onclick = close;
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && info.classList.contains("early")) close(); });
+}
+
 export async function enter(): Promise<void> {
   const landing = document.getElementById("landing")!;
+  aboutFromLanding(landing);
   // the page says the build's own counts (tiles.json); the line in index.html stands until they come, or if they do not
   void atlasCounts().then((c) => { const what = landing.querySelector(".what"); if (c && what) what.textContent = whatLine(c); });
   const act = landing.querySelector(".act")!;
