@@ -113,7 +113,7 @@ css(`
 #starsctl .top .x:hover { color: #fff; }
 #starsctl.chipped.up thead th button.pick { font-size: 14px; padding: 7px 9px 8px; }
 #starsctl.chipped.up .ask button { padding: 6px 14px 7px; }
-#starsctl.chipped.up col.lab { width: 100px; }
+#starsctl.chipped.up col.lab { width: 62px; }   /* the buttons get the room: Measured touched its border at 100 px (phone smoke test, 2026-12-28) */
 @media (min-width: 701px) { #starsctl.chipped.up { left: auto; right: max(12px, env(safe-area-inset-right)); width: 440px; border-width: 1px 1px 0; } }   /* a phone on its side */
 body.stars-up #count { z-index: 40; }
 `);
