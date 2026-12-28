@@ -41,7 +41,7 @@ What changed in each release of StarDB, latest first. See [`releases/`](releases
 
 - **No more streaks pointing at the Sun.** Faint stars in globular clusters, distant open clusters and nearby galaxies were placed where a model of the Milky Way expects stars, so they showed as fans along the line of sight. They now take the distance of the cluster or galaxy, and the card names it. The Magellanic Clouds sit at 160,000 and 200,000 light-years, Leo I at 830,000. In Light this moves 32,904 stars.
 - **Galaxies keep their shape.** The stars of the Magellanic Clouds, Sagittarius and the dwarf galaxies fill the outline drawn for each, the Large Cloud as a tilted disc. Sagittarius was a bar through its outline, pointing at the Sun.
-- **The Large Magellanic Cloud is a thick disc,** a third as thick as it is wide, as its stars measure, not a thin sliver seen side on. Its outer stars form a round halo instead of streaks along the disc. NGC 3109 is drawn as thick as it looks from Earth.
+- **The Large Magellanic Cloud is a thick disc,** a third as thick as it is wide, as its stars measure, not a thin sliver seen side on. Its outer stars form a round halo instead of streaks along the disc. NGC 3109's outline is the shape it has on the sky.
 - **R Coronae Borealis** is about 4,200 light-years away, not 81,500. Its Hipparcos parallax gave no upper limit; it now uses the Gaia parallax. Naked-eye stars with a parallax under ten times its error are labelled Uncertain and show their range.
 - 19 variable stars are no longer drawn twice.
 - Near a black hole, labels and outlines no longer show inside the shadow, and the hard frame round the screen is gone.
