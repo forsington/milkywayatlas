@@ -140,7 +140,7 @@ d_in = C.galaxy_depth(t["shape_c"][lmc], t["shape_b"][lmc], ug[rim], one, t["hal
 d_out = C.galaxy_depth(t["shape_c"][lmc], t["shape_b"][lmc], out, one, t["halo_r"][lmc])
 assert np.abs(d_out - d_in).max() < 300, np.abs(d_out - d_in).max()
 
-# NGC 3109 (outline only) is drawn edge on, as thick as RC3's axis ratio on the sky (log R25 0.71): its outline is that
+# NGC 3109 (outline only): tilted so its outline on the sky is RC3's axis ratio (log R25 0.71), not 0.218
 import json
 g = next(g for g in json.loads(C.SHAPES.read_text())["galaxies"] if g["name"] == "NGC 3109")
 a, u0 = np.array(g["axes"]), np.array(g["c"]) / np.linalg.norm(g["c"])
