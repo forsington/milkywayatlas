@@ -1,6 +1,6 @@
 # From catalogues to the star map
 
-The Milky Way Atlas pipeline reads catalogue rows, identifies measured positions and checks distance uncertainty for the other stars. It calculates each star’s position, colour and brightness for the viewer.
+The StarDB pipeline reads catalogue rows, identifies measured positions and checks distance uncertainty for the other stars. It calculates each star’s position, colour and brightness for the viewer.
 
 Words follow [`GLOSSARY.md`](../GLOSSARY.md). Catalogue data never enters git: everything here writes under `data/`, which is ignored.
 
@@ -24,7 +24,7 @@ uv run build_stars.py clean                   # optional: delete data/build, 9 G
 
 Every fetch can be stopped and run again; it skips the files it already has. The sizes and times are from the runs of 2026-12-18 and, for the uncertain stars, 2026-12-19. After them, `data/` holds 6.3 GB: 3.1 GB of fetched rows and 3.2 GB of stars.
 
-For 1.4 ([#95](https://github.com/forsington/milkywayatlas/issues/95)) there are two more tables. Nothing is built from them yet, and each writes only to its own folder, `data/gaia_source_all/` and `data/ap_xp/`:
+For 1.4 ([#95](https://github.com/forsington/stardb/issues/95)) there are two more tables. Nothing is built from them yet, and each writes only to its own folder, `data/gaia_source_all/` and `data/ap_xp/`:
 
 ```sh
 uv run fetch_bulk.py gaia_source_all --max-output-gb 250 --min-free-gb 150   # 2,813 files, 202 GB read, 164 GB kept; 62 min at 55 MB/s
@@ -37,7 +37,7 @@ uv run fetch_bulk.py ap_xp --max-output-gb 60 --min-free-gb 150              # 2
 
 Both were fetched on 2026-12-22 and read back: every file opened, every column read, the row counts equal to the manifests', no `source_id` twice. The sizes are file lengths; on disk the two folders stood at 202 GB after the fetch, because a file just written takes more than its length.
 
-The estimated layer's catalogue, Bailer-Jones et al. 2021, photogeometric ([#105](https://github.com/forsington/milkywayatlas/issues/105)), writes only to `data/bailer_jones/`. The file of each `gaia_source_all` file has the same name, and the same stars sorted by `source_id`, with a distance and its bounds; the header of `fetch_bailer_jones_all.py` explains the layout:
+The estimated layer's catalogue, Bailer-Jones et al. 2021, photogeometric ([#105](https://github.com/forsington/stardb/issues/105)), writes only to `data/bailer_jones/`. The file of each `gaia_source_all` file has the same name, and the same stars sorted by `source_id`, with a distance and its bounds; the header of `fetch_bailer_jones_all.py` explains the layout:
 
 ```sh
 caffeinate -i uv run fetch_bailer_jones_all.py    # GAVO's dump, 53.5 GB read as a stream; 1,214,541,326 rows, 16.4 GB kept; 59 min
@@ -51,7 +51,7 @@ It reads GAVO's full table dump and keeps no copy of it. The dump has 1,467,744,
 
 The rows of the thinned sample are identical to the TAP fetch's. Distance estimates cover 97.6% of stars on the map brighter than G 17, 93.8% from 17 to 19 and 69.0% fainter. Fetched on 2026-12-23. A rerun skips what is done and checks it again.
 
-For 1.4's prototype ([#99](https://github.com/forsington/milkywayatlas/issues/99)) there is a thinned sample of those two tables: one star in 53 (`source_id % 53 = 0`) of all stars the map could place, by a measured placement or by a distance estimate, at three depths. It is written to `data/sample-1.4/` and nowhere else, and a depth is a data folder today's viewer and server draw. `build_sample.py` says who is in and what a depth's folder holds.
+For 1.4's prototype ([#99](https://github.com/forsington/stardb/issues/99)) there is a thinned sample of those two tables: one star in 53 (`source_id % 53 = 0`) of all stars the map could place, by a measured placement or by a distance estimate, at three depths. It is written to `data/sample-1.4/` and nowhere else, and a depth is a data folder today's viewer and server draw. `build_sample.py` says who is in and what a depth's folder holds.
 
 ```sh
 uv run build_sample.py thin                                                              # 29,187,818 and 18,855,967 rows; 2 min
@@ -82,7 +82,7 @@ In `data/stars/`:
 | --- | --- |
 | `stars.parquet` | One row per star drawn, brightest first: every star brighter than G 14 with a positive corrected parallax, measured or uncertain. |
 | `hipparcos_objects.parquet` | Every Hipparcos star: its Gaia record if it has one, and which of the two is drawn. |
-| `naked_eye_unmeasured.parquet` | Naked-eye stars that pass neither catalogue's bar ([#13](https://github.com/forsington/milkywayatlas/issues/13)). Drawn at their certainty since [#15](https://github.com/forsington/milkywayatlas/issues/15): each has its row from `stars.parquet` and `drawn` true. The few with no positive parallax in any record have only their Hipparcos values and `drawn` false. |
+| `naked_eye_unmeasured.parquet` | Naked-eye stars that pass neither catalogue's bar ([#13](https://github.com/forsington/stardb/issues/13)). Drawn at their certainty since [#15](https://github.com/forsington/stardb/issues/15): each has its row from `stars.parquet` and `drawn` true. The few with no positive parallax in any record have only their Hipparcos values and `drawn` false. |
 | `summary.json` | The counts. |
 | `checks.md` | The check table from the last run of `checks.py`. |
 
@@ -98,18 +98,18 @@ Columns of `stars.parquet`:
 
 | Step | What | Decided in |
 | --- | --- | --- |
-| Fetch | ESA's bulk Parquet files, read column by column with DuckDB. A superset of the cut is kept so the cut can move without a second fetch. A second pass keeps every other row brighter than G 14. | [#2](https://github.com/forsington/milkywayatlas/issues/2), [#8](https://github.com/forsington/milkywayatlas/issues/8), [#15](https://github.com/forsington/milkywayatlas/issues/15) |
-| Repair | Binaries that DR4 left without a parallax take theirs from the binary-star tables. | [#3](https://github.com/forsington/milkywayatlas/issues/3) |
-| Bias | `tentative_parallax_bias` from `gaia_source`; where that is empty, the same star's value in `all_source_astrometry`. | [#4](https://github.com/forsington/milkywayatlas/issues/4), [#8](https://github.com/forsington/milkywayatlas/issues/8) |
-| Cut | Two tests. Corrected parallax at least 13 times its stated error, 26 times if the single-star fit was poor, not flagged unreliable, G < 14. And the parallax the star is placed with at least 10 times its allowed error: the stated error times 1.3 (or 2.6), with 7 microarcseconds added in quadrature because the bias correction is itself uncertain. | [#3](https://github.com/forsington/milkywayatlas/issues/3), [#14](https://github.com/forsington/milkywayatlas/issues/14) |
-| Certainty | Every star with a positive corrected parallax is drawn, with its allowed error over that parallax. The allowed error is the one above, with the factor 2.6 also for rows Gaia flags `unreliable_astrometry` (Hipparcos: twice the stated error). Stars with a measured placement are the slider's default. Stars at 10 percent or less that fail the first test (flagged rows, and rows whose bias comes from `all_source_astrometry` and which fail it on the uncorrected parallax) are not measured placements, so the default set stays the one of [#14](https://github.com/forsington/milkywayatlas/issues/14). Stars placed more than 25 kpc from the galactic centre are left out. | [#13](https://github.com/forsington/milkywayatlas/issues/13), [#15](https://github.com/forsington/milkywayatlas/issues/15) |
-| Duplicates | Rows within 120 mas of each other are one object; a row with a measured placement stays over one without, then the smaller parallax error. | [#8](https://github.com/forsington/milkywayatlas/issues/8) |
-| Merge | One record per star across Gaia and Hipparcos, matched by position and brightness. A measured record wins over an uncertain one; then the smaller allowed error wins. | [#5](https://github.com/forsington/milkywayatlas/issues/5), [#15](https://github.com/forsington/milkywayatlas/issues/15) |
-| Recipe | `recipe.py`: distance, placement, colour, brightness. | [#4](https://github.com/forsington/milkywayatlas/issues/4) |
+| Fetch | ESA's bulk Parquet files, read column by column with DuckDB. A superset of the cut is kept so the cut can move without a second fetch. A second pass keeps every other row brighter than G 14. | [#2](https://github.com/forsington/stardb/issues/2), [#8](https://github.com/forsington/stardb/issues/8), [#15](https://github.com/forsington/stardb/issues/15) |
+| Repair | Binaries that DR4 left without a parallax take theirs from the binary-star tables. | [#3](https://github.com/forsington/stardb/issues/3) |
+| Bias | `tentative_parallax_bias` from `gaia_source`; where that is empty, the same star's value in `all_source_astrometry`. | [#4](https://github.com/forsington/stardb/issues/4), [#8](https://github.com/forsington/stardb/issues/8) |
+| Cut | Two tests. Corrected parallax at least 13 times its stated error, 26 times if the single-star fit was poor, not flagged unreliable, G < 14. And the parallax the star is placed with at least 10 times its allowed error: the stated error times 1.3 (or 2.6), with 7 microarcseconds added in quadrature because the bias correction is itself uncertain. | [#3](https://github.com/forsington/stardb/issues/3), [#14](https://github.com/forsington/stardb/issues/14) |
+| Certainty | Every star with a positive corrected parallax is drawn, with its allowed error over that parallax. The allowed error is the one above, with the factor 2.6 also for rows Gaia flags `unreliable_astrometry` (Hipparcos: twice the stated error). Stars with a measured placement are the slider's default. Stars at 10 percent or less that fail the first test (flagged rows, and rows whose bias comes from `all_source_astrometry` and which fail it on the uncorrected parallax) are not measured placements, so the default set stays the one of [#14](https://github.com/forsington/stardb/issues/14). Stars placed more than 25 kpc from the galactic centre are left out. | [#13](https://github.com/forsington/stardb/issues/13), [#15](https://github.com/forsington/stardb/issues/15) |
+| Duplicates | Rows within 120 mas of each other are one object; a row with a measured placement stays over one without, then the smaller parallax error. | [#8](https://github.com/forsington/stardb/issues/8) |
+| Merge | One record per star across Gaia and Hipparcos, matched by position and brightness. A measured record wins over an uncertain one; then the smaller allowed error wins. | [#5](https://github.com/forsington/stardb/issues/5), [#15](https://github.com/forsington/stardb/issues/15) |
+| Recipe | `recipe.py`: distance, placement, colour, brightness. | [#4](https://github.com/forsington/stardb/issues/4) |
 
 ## Tiles (1.4)
 
-For 1.4's streaming engine ([#100](https://github.com/forsington/milkywayatlas/issues/100)), `build_tiles.py` cuts today's `stars.bin` into an octree of tiles: each keeps the 65,536 brightest stars of its cube that no tile above it took, brightest first, and is read and drawn in pages of 8,192. It writes the tile files, their index, the star types a tile, and the row maps between a row of `stars.bin` and a row in tile order, into a folder named by a hash of its content, and checks on the way that every star is in exactly one tile, that the light of the tiles adds up to the light of the stars (by tile, page and octant), and that the files read back equal the stars. The viewer reads them with `?stars=tiles`, fetching pages as its cut wants them; the file's header at the top of `build_tiles.py` says what each file holds. The index is at version 3: each tile's file starts with its light map, the summed light of the catalogued stars in its cube, its own and all below it, in cells of a grid 16 a side by colour (`ATLAS_MAP_GRID` sets the grid), so a build from before has to be made again. The check adds that every tile's map less its own stars and its children's maps is nothing but rounding: every star counted once.
+For 1.4's streaming engine ([#100](https://github.com/forsington/stardb/issues/100)), `build_tiles.py` cuts today's `stars.bin` into an octree of tiles: each keeps the 65,536 brightest stars of its cube that no tile above it took, brightest first, and is read and drawn in pages of 8,192. It writes the tile files, their index, the star types a tile, and the row maps between a row of `stars.bin` and a row in tile order, into a folder named by a hash of its content, and checks on the way that every star is in exactly one tile, that the light of the tiles adds up to the light of the stars (by tile, page and octant), and that the files read back equal the stars. The viewer reads them with `?stars=tiles`, fetching pages as its cut wants them; the file's header at the top of `build_tiles.py` says what each file holds. The index is at version 3: each tile's file starts with its light map, the summed light of the catalogued stars in its cube, its own and all below it, in cells of a grid 16 a side by colour (`ATLAS_MAP_GRID` sets the grid), so a build from before has to be made again. The check adds that every tile's map less its own stars and its children's maps is nothing but rounding: every star counted once.
 
 ```sh
 ATLAS_TILES=../data/tiles uv run build_tiles.py     # 16,712,768 stars: 447 tiles, 2,267 pages, 11 levels, 1.6M map cells; 1.5 min, 417 MB
@@ -146,7 +146,7 @@ Serving the map requires 3.5 GB in `data/look/` and `data/structures/`. Of that,
 
 To build from scratch: about 400 GB read over the network, of which 6.3 GB is kept in `data/` (3.1 GB of fetched rows and 3.2 GB of stars). Add the 3.5 GB above. The build also needs about 9 GB of working files for a while; `uv run build_stars.py clean` deletes them.
 
-The structure markers read `data/structures/`, which the [structure-markers research](https://github.com/forsington/milkywayatlas/blob/research/structure-markers/docs/research/structure-markers.md) fetched. The scripts that fetch it are not in the repo yet.
+The structure markers read `data/structures/`, which the [structure-markers research](https://github.com/forsington/stardb/blob/research/structure-markers/docs/research/structure-markers.md) fetched. The scripts that fetch it are not in the repo yet.
 
 ## Credit
 

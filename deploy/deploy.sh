@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploy the Milky Way Atlas: build the viewer, send it and the data to the server, (re)start the container, check health.
+# Deploy StarDB: build the viewer, send it and the data to the server, (re)start the container, check health.
 #   deploy/deploy.sh               (or: make deploy)
 #   deploy/deploy.sh --no-data     skip the data files (only the viewer and server changed)
 #   deploy/deploy.sh --stage DIR   only lay out the server's data folder in DIR, as links to the files here, for a local
@@ -123,7 +123,7 @@ rsync -a "$STAGE/datadir" "$REMOTE/releases/$ID/datadir"
 rsync -a deploy/remote.sh deploy/install-caddy.sh "$REMOTE/"
 # settings for install-caddy.sh, which the owner runs on the server with sudo
 ssh "$ATLAS_SSH" "cat > $ATLAS_REMOTE_DIR/caddy.env" <<EOF
-ATLAS_DOMAIN=${ATLAS_DOMAIN:-milkywayatlas.space}
+ATLAS_DOMAIN=${ATLAS_DOMAIN:-stardb.space}
 ATLAS_OLD_DOMAINS="${ATLAS_OLD_DOMAINS:-}"
 ATLAS_BIND=$ATLAS_BIND
 ATLAS_PROXY_CONTAINER=${ATLAS_PROXY_CONTAINER:-}

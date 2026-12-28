@@ -60,7 +60,7 @@ def hashed(path: pathlib.Path) -> str:
 def served(url: str, origin: str, size: int | None = None) -> None:
     """The site's visitors must get it: public, with CORS for the site, and Range."""
     req = urllib.request.Request(url, headers={"Origin": origin, "Range": "bytes=0-15",
-                                 "User-Agent": "milkywayatlas-deploy"})  # Cloudflare turns away Python-urllib
+                                 "User-Agent": "stardb-deploy"})  # Cloudflare turns away Python-urllib
     with urllib.request.urlopen(req, timeout=30) as r:
         whole = r.headers.get("Content-Range", "").rpartition("/")[2]
         if r.status != 206 or r.headers.get("Access-Control-Allow-Origin") not in (origin, "*") \
@@ -158,7 +158,7 @@ def main() -> None:
     ap.add_argument("--tile-glow", type=pathlib.Path)
     ap.add_argument("--tile-shares", type=pathlib.Path)
     a = ap.parse_args()
-    base, bucket, site = env("ATLAS_DATA_URL").rstrip("/"), env("R2_BUCKET"), os.environ.get("ATLAS_DOMAIN") or "milkywayatlas.space"
+    base, bucket, site = env("ATLAS_DATA_URL").rstrip("/"), env("R2_BUCKET"), os.environ.get("ATLAS_DOMAIN") or "stardb.space"
     s3 = boto3.client("s3", endpoint_url=f"https://{env('R2_ACCOUNT_ID')}.r2.cloudflarestorage.com",
                       aws_access_key_id=env("R2_ACCESS_KEY_ID"), aws_secret_access_key=env("R2_SECRET_ACCESS_KEY"),
                       region_name="auto", config=Config(retries={"max_attempts": 5, "mode": "standard"},

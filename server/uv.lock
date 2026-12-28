@@ -97,7 +97,7 @@ wheels = [
 ]
 
 [[package]]
-name = "milkywayatlas-server"
+name = "stardb-server"
 version = "1.0.0"
 source = { virtual = "." }
 dependencies = [

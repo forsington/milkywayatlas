@@ -1,4 +1,4 @@
-# Milky Way Atlas
+# StarDB
 
 A 3D map of the Milky Way showing observed stars and other objects at their measured or estimated positions.
 
@@ -7,7 +7,7 @@ A 3D map of the Milky Way showing observed stars and other objects at their meas
 ### What is drawn
 
 **Atlas**:
-The full set of observed objects in the Milky Way Atlas. All come from catalogues.
+The full set of observed objects in StarDB. All come from catalogues.
 _Avoid_: Simulator, simulation, model
 
 **Object**:

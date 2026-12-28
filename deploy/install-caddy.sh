@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run on the server, with sudo, to put the Milky Way Atlas behind the existing Caddy:
+# Run on the server, with sudo, to put StarDB behind the existing Caddy:
 #   sudo ~/milkywayatlas/install-caddy.sh
 # deploy.sh copies this file and caddy.env (the settings) beside each other in the milkywayatlas folder.
 # It backs up the Caddyfile, takes out any block an earlier run of this script added (also under the old

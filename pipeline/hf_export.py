@@ -59,8 +59,8 @@ import star_types  # noqa: E402
 
 # The dataset's repo on Hugging Face and its title: both wait on the product's name. Change them here, and the link in
 # viewer/vite.config.ts (DATASET_URL); the card (hf_dataset/README.md) takes them from here
-REPO = "forsington/milky-way-atlas"
-TITLE = "Milky Way Atlas"
+REPO = "forsington/stardb"
+TITLE = "StarDB"
 CLUSTERS = Path(os.environ.get("ATLAS_CLUSTERS") or ROOT / "viewer" / "clusters.json")   # another list: the tests
 CARD = Path(__file__).resolve().parent / "hf_dataset" / "README.md"
 FREE_FLOOR = 80 * 2 ** 30          # the disk's free space, never less (as build_layers.py)
