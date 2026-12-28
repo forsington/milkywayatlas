@@ -2,7 +2,13 @@
 
 What changed in each release of StarDB, latest first. See [`releases/`](releases/) for plans.
 
-## 2.0 (unreleased)
+## 2.0.1 (2026-12-28)
+
+### Fixes
+
+- **The map opens with the Sun in view,** in front of Orion, as the Sky view shows it. It opened just past the Sun, too near to see it, until you pressed Sky.
+
+## 2.0 (2026-12-28)
 
 ### New
 
