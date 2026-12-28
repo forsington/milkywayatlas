@@ -1,6 +1,48 @@
 # Changelog
 
-What changed in each release of the Milky Way Atlas, newest first. Plans for each release are in [`releases/`](releases/).
+What changed in each release of StarDB, latest first. See [`releases/`](releases/) for plans.
+
+## 2.0 (unreleased)
+
+### New
+
+- **1.11 billion stars.** Pick Full under the star counter, and the map streams every Gaia DR4 star with a parallax or a distance estimate as you fly. Measured streams the 111.7 million placed mostly by their own parallax. Light, 16.7 million stars in one 255 MB download, is still where you start, and the map remembers your pick.
+- **Fly to Andromeda.** 80 nearby galaxies stand at their real places, sizes and tilts: the Magellanic Clouds, Sagittarius and the other dwarfs round the Milky Way, Andromeda with 33 satellites, Triangulum, and the dwarfs that orbit neither. The camera now goes six million light-years out. Search finds each one, and its panel gives distance, size, brightness and star mass.
+- **Photographs of 16 galaxies** the map has no stars for, among them Andromeda, Triangulum and NGC 6822. Each appears from the Digitized Sky Survey once it is a few pixels across, with the Milky Way stars in front of it. Seen from Earth, it looks as in the photograph.
+- **Local Group, a seventh view.** In Full, key 7 shows the whole group from 5.5 million light-years: the Milky Way and Andromeda with the dwarfs round each, and the dwarfs that orbit neither.
+- **Metallicity and Age maps** from Gaia DR4. Colour the stars by either, then drag along the scale or draw a box on the colour-brightness chart to single some out. Star sheets show both values.
+- **The glow takes the colours of the map.** Zoomed out, stars too far to draw one by one show as a glow. It now takes the colours of the map that is on, from the stars in each patch, and dims with a selection and the certainty slider as the stars do. Before, it stayed grey.
+- **Height above the plane,** a new map: cyan below the plane of the Milky Way, white in it, magenta above, out to 100,000 light-years either side.
+- **Distance meter.** Press Measure in the dock, or L, then pick two stars or objects: planets, the Moon, black holes, clusters, galaxies. It gives the distance with its range, from km up close (Earth to Moon, 365,000 km) to millions of light-years (Galactic centre to Andromeda, 2.57 million).
+- **Stars table** under the star counter: how many stars Light, Measured and Full draw, by kind, and what each downloads, up to 46 GB for everything in Full. The certainty slider below it now works in all three.
+- **Search by Gaia DR4 ID** finds any star. For an Estimated star, search offers to switch to Full.
+- Map rows show their download size in Measured and Full, such as ~1.3 GB.
+- A star sheet links to the record of the star: Gaia DR4 in the ESA archive, otherwise Hipparcos in VizieR.
+- A GitHub link on the landing page, in the menu and in About.
+- Earth reads "Planet. Mostly harmless."
+
+### Changes
+
+- **Milky Way Atlas is now StarDB,** at [stardb.space](https://stardb.space). The old address takes you there.
+- **A switch between Light, Measured and Full keeps your place:** the camera, the selected star, the distance meter, the map and its selection, and the slider. A switch to Full moves the slider to any, since below it Full shows what Measured does.
+- **One small card** for everything you pick, from stars and planets to clusters and galaxies.
+- **The dock** sits on the bottom edge: search and buttons on top, the views below, with Galaxy, Top and Side together.
+- Exposure keeps rising out to 100,000 light-years from the Sun. It used to stop at about 50,000.
+- Back from Credits returns to the map as you left it.
+- Clicking a cluster or other structure turns the view to it, as clicking a star does.
+- The head of a star sheet stays in place while you scroll.
+- The landing page reads "1.11 billion real stars mapped in 3D from the Gaia catalogue."
+- The Sun card gives its distance as Origin.
+- About reads as a story: what the map shows, how Gaia measures a distance (with a drawing of parallax), and what happens when it cannot. Its charts count all the stars of Measured or Full, not only those loaded so far. It opens from the landing page too, with the top view and charts, and has a Privacy section: no cookies, no trackers, server logs kept 90 days.
+
+### Fixes
+
+- **No more streaks pointing at the Sun.** Faint stars in globular clusters, distant open clusters and nearby galaxies were placed where a model of the Milky Way expects stars, so they showed as fans along the line of sight. They now take the distance of the cluster or galaxy, and the card names it. The Magellanic Clouds sit at 160,000 and 200,000 light-years, Leo I at 830,000. In Light this moves 32,904 stars.
+- **Galaxies keep their shape.** The stars of the Magellanic Clouds, Sagittarius and the dwarf galaxies fill the outline drawn for each, the Large Cloud as a tilted disc. Sagittarius was a bar through its outline, pointing at the Sun.
+- **The Large Magellanic Cloud is a thick disc,** a third as thick as it is wide, as its stars measure, not a thin sliver seen side on. Its outer stars form a round halo instead of streaks along the disc. NGC 3109's outline is the shape it has on the sky.
+- **R Coronae Borealis** is about 4,200 light-years away, not 81,500. Its Hipparcos parallax gave no upper limit; it now uses the Gaia parallax. Naked-eye stars with a parallax under ten times its error are labelled Uncertain and show their range.
+- 19 variable stars are no longer drawn twice.
+- Near a black hole, labels and outlines no longer show inside the shadow, and the hard frame round the screen is gone.
 
 ## 1.3 (2026-12-23)
 

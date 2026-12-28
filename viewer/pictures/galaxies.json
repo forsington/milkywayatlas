@@ -1,0 +1,114 @@
+[
+{
+"name": "Triangulum Galaxy",
+"file": "galaxy-m33.jpg",
+"fov": 1.35,
+"a": 35.4,
+"peak": 0.691
+},
+{
+"name": "NGC 6822",
+"file": "galaxy-ngc6822.jpg",
+"fov": 0.5,
+"a": 10.0,
+"peak": 0.325
+},
+{
+"name": "M32",
+"file": "galaxy-m32.jpg",
+"fov": 0.2,
+"a": 4.4,
+"peak": 0.732
+},
+{
+"name": "M110",
+"file": "galaxy-m110.jpg",
+"fov": 0.45,
+"a": 11.0,
+"peak": 0.89
+},
+{
+"name": "IC 1613",
+"file": "galaxy-ic1613.jpg",
+"fov": 0.884,
+"a": 20.4,
+"peak": 0.096
+},
+{
+"name": "IC 10",
+"file": "galaxy-ic10.jpg",
+"fov": 0.347,
+"a": 8.0,
+"peak": 0.252
+},
+{
+"name": "NGC 3109",
+"file": "galaxy-ngc3109.jpg",
+"fov": 0.413,
+"a": 9.53,
+"peak": 0.416
+},
+{
+"name": "NGC 185",
+"file": "galaxy-ngc185.jpg",
+"fov": 0.329,
+"a": 7.6,
+"peak": 0.709
+},
+{
+"name": "NGC 147",
+"file": "galaxy-ngc147.jpg",
+"fov": 0.412,
+"a": 9.5,
+"peak": 0.352
+},
+{
+"name": "Sextans B",
+"file": "galaxy-sextansb.jpg",
+"fov": 0.139,
+"a": 3.2,
+"peak": 0.329
+},
+{
+"name": "Sextans A",
+"file": "galaxy-sextansa.jpg",
+"fov": 0.321,
+"a": 7.4,
+"peak": 0.149
+},
+{
+"name": "WLM",
+"file": "galaxy-wlm.jpg",
+"fov": 0.5,
+"a": 11.0,
+"peak": 0.187
+},
+{
+"name": "UGC 4879",
+"file": "galaxy-ugc4879.jpg",
+"fov": 0.065,
+"a": 1.5,
+"peak": 0.404
+},
+{
+"name": "Pegasus Dwarf Irregular",
+"file": "galaxy-pegasus-dirr.jpg",
+"fov": 0.273,
+"a": 6.3,
+"peak": 0.111
+},
+{
+"name": "Leo A",
+"file": "galaxy-leoa.jpg",
+"fov": 0.282,
+"a": 6.5,
+"peak": 0.096
+},
+{
+"name": "Andromeda Galaxy",
+"file": "galaxy-m31.jpg",
+"fov": 3.4,
+"a": 95.3,
+"peak": 0.962
+}
+]

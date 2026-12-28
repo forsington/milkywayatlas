@@ -6,6 +6,7 @@ import { AU_PC, KM_PC, LIGHT_HOUR_AU, PLANETS, PROBES, CROSSINGS, julian, planet
   probeKmS, eclAuToGalPc, type V3, type Planet } from "./ephem";
 import { MOON_KM, MOON_SHARE, moonPc, moonOrbitPc, moonAxes } from "./moon";
 import type { Op } from "./overlay";
+import { smallCard, type Fact } from "./smallcard";
 import type { MarkerLabel } from "./structures";
 import { toLens, covers, box, ellipse, polygon, outline, type Lens } from "./silhouette";
 import earthUrl from "./planets/earth.jpg?url";
@@ -30,10 +31,10 @@ export const MAP_CREDITS: [string, string][] = [
   ["Earth", "Blue Marble Next Generation, December (NASA Earth Observatory, Reto Stöckli)"],
   ["Moon", "CGI Moon Kit (NASA's Scientific Visualization Studio), from Lunar Reconnaissance Orbiter images"],
   ["Mars", "NASA 3D Resources, Mars (Viking colour mosaic)"],
-  ["Jupiter", "Cassini's map of Jupiter, PIA07782 (NASA/JPL/Space Science Institute)"],
-  ["Saturn", "NASA 3D Resources, Saturn, its colour toned down toward Cassini's true-colour views"],
+  ["Jupiter", "Cassini map of Jupiter, PIA07782 (NASA/JPL/Space Science Institute)"],
+  ["Saturn", "NASA 3D Resources, Saturn, the colour toned down toward the Cassini true-colour views"],
   ["Neptune", "NASA 3D Resources, Neptune (after Voyager 2)"],
-  ["Venus, Uranus", "a plain colour: in visible light Venus's clouds and Uranus's haze show almost no markings"],
+  ["Venus, Uranus", "a plain colour: in visible light the clouds of Venus and the haze of Uranus show almost no markings"],
 ];
 
 // Saturn's rings, inner and outer edge of each (km, from the planet's centre) and how much light each stops
@@ -51,6 +52,7 @@ type Ctx = {
   nudge: (target: V3) => void;                  // keep it clear of a phone's low panel
   star: () => { rel: V3; R: number; d: number; px: number } | null;   // the star drawn up close (#69), from the camera
   onPick: () => void;   // a solar object was picked: close the star card and the structure panel
+  onPicked?: () => void;   // and once it is picked: the distance meter takes it
   tag: HTMLElement;     // the small card beside a picked star; a picked planet gets the same one
 };
 
@@ -379,59 +381,62 @@ export function createSolar(ctx: Ctx) {
     let dot = "#fff", title = "", sub = "", rows = "", how = "", src = "";
     if (h.kind === "planet" && h.i === MOON) {
       const P = planets[MOON], km = len3(sub3(P.pos, planets[EARTH].pos)) / KM_PC;
-      dot = css(P.p.colour, 1); title = P.p.name; sub = "The Earth's moon";
+      dot = css(P.p.colour, 1); title = P.p.name; sub = "Moon";
       rows = row("From the Earth today", `${Math.round(km).toLocaleString("en")} km`) + row("Light takes", `${fmt(km / 299792.458, 1)} seconds`) +
-        row("Radius", `${P.p.radiusKm.toLocaleString("en", { maximumFractionDigits: 0 })} km`) + row("Once round the Earth", "27.3 days");
-      how = "Placed for today from the theory of its orbit. It turns once each time round, so the same side always faces the Earth. Up close, NASA's map of it.";
+        row("Radius", `${P.p.radiusKm.toLocaleString("en", { maximumFractionDigits: 0 })} km`) + row("Orbital period", "27.3 days");
+      how = "The position today comes from a model of the orbit of the Moon. It turns once per orbit, so the same side faces Earth. Close-ups use the NASA map.";
       src = `J. Meeus, Astronomical Algorithms, after the lunar theory ELP-2000/82. Map: ${MAP_CREDITS.find(([n]) => n === "Moon")![1]}`;
     } else if (h.kind === "planet") {
       const P = planets[h.i].p;
-      dot = css(P.colour, 1); title = P.name; sub = "Planet";
+      dot = css(P.colour, 1); title = P.name; sub = P.name === "Earth" ? "Planet. Mostly harmless." : "Planet";
       rows = row("From the Sun", `${fmt(au, au < 10 ? 2 : 1)} AU`) + row("Light takes", lightTime(au).replace(/^/, "")) +
         row("Radius", `${P.radiusKm.toLocaleString("en", { maximumFractionDigits: 0 })} km`) +
         row("A year", P.periodYr < 2 ? `${Math.round(P.periodYr * 365.25)} days` : `${fmt(P.periodYr, 1)} years`) +
         row("A day", `${Math.abs(P.dayHours) < 48 ? `${fmt(Math.abs(P.dayHours), 1)} hours` : `${Math.round(Math.abs(P.dayHours) / 24)} days`}${P.dayHours < 0 ? ", turning backward" : ""}`);
-      how = "Placed for today from JPL's orbit elements. Up close, NASA's map of it.";
+      how = "The position today comes from JPL orbital elements. Close-ups use NASA maps except for Venus and Uranus, shown in plain colour.";
       src = `JPL, Approximate Positions of the Planets (Standish), valid 1800 to 2050. Map: ${MAP_CREDITS.find(([n]) => n.includes(P.name))?.[1] ?? ""}`;
     } else if (h.kind === "probe") {
       const P = probes[h.i].p;
       title = P.name; sub = "Spacecraft";
       rows = row("From the Sun", `${fmt(au, 1)} AU`) + row("Light takes", lightTime(au)) +
         row("Speed", `${fmt(probeKmS(P), 1)} km/s`) + row("Launched", P.launched);
-      how = "Where JPL tracked it on 20 December 2026, moved on at its measured speed.";
+      how = "The map uses the JPL position on 20 December 2026 and projects it forwards at the measured speed.";
       src = `JPL Horizons, spacecraft ${P.id}`;
     } else {
       const C = crossings[h.i].c;
       title = "Heliopause"; sub = `Where ${C.probe} crossed it`;
       rows = row("From the Sun", `${fmt(au, 1)} AU`) + row("Crossed", C.date);
-      how = "Where the Sun's wind gives way to the gas between the stars. Measured at two points only, so no surface is drawn.";
+      how = "The solar wind meets interstellar gas here. Only two points were measured, so the map shows no surface.";
       src = `${C.ref}; position from JPL Horizons`;
     }
     return `<button class="x" title="Close (Esc)" data-solar>×</button><div class="sh-head"><span class="dot" style="background:${dot}"></span><div><h2>${title}</h2><div class="sh-sub">${sub}</div></div></div>` +
       `<div class="sh-rows">${rows}</div><h3>How it is drawn</h3><p class="dim">${how}</p><h3>Source</h3><p class="dim">${src}</p>` +
-      `<div class="btns"><button class="fly" title="Fly to it (or double-click it)">${FLY}<span>Fly there</span></button></div>`;
+      `<div class="btns"><button class="fly" title="Fly there (double-click)">${FLY}<span>Fly there</span></button></div>`;
   }
   // the small card beside it, as a star has: what it is, how far, one or two facts, More and the fly button
   function tagHtml(h: SolarHit) {
-    const au = len3(posOf(h)) / AU_PC, far = `${fmt(au, au < 10 ? 2 : 1)} AU from the Sun`;
+    const au = len3(posOf(h)) / AU_PC, far = `${fmt(au, au < 10 ? 2 : 1)} AU`;
     const km = (r: number) => `${r.toLocaleString("en", { maximumFractionDigits: 0 })} km`;
-    let dot = "", title = "", kind = "", lines: string[] = [];
+    const buttons = `<button class="more">Details</button><button class="fly" title="Fly there (double-click)">${FLY}</button>`;
+    const light = (t: string): Fact => ["Light takes", t, "From the Sun to it"];
     if (h.kind === "planet") {
       const P = planets[h.i].p, moon = h.i === MOON;
-      dot = `<span class="dot" style="background:${css(P.colour, 1)}"></span>`; title = P.name; kind = moon ? "The Earth's moon" : "Planet";
-      const e = len3(sub3(planets[MOON].pos, planets[EARTH].pos)) / KM_PC;
-      lines = moon ? [`${km(e)} from the Earth`, `Light takes ${fmt(e / 299792.458, 1)} seconds`] : [far, `Light takes ${lightTime(au).replace("light-", "")}`];
-      lines.push(`Radius ${km(P.radiusKm)}`);
-    } else if (h.kind === "probe") {
-      const P = probes[h.i].p;
-      title = P.name; kind = "Spacecraft"; lines = [far, `Light takes ${lightTime(au).replace("light-", "")}`, `${fmt(probeKmS(P), 1)} km/s`];
-    } else {
-      const C = crossings[h.i].c;
-      title = "Heliopause"; kind = `Where ${C.probe} crossed it`; lines = [far, C.date];
+      if (moon) {
+        const e = len3(sub3(planets[MOON].pos, planets[EARTH].pos)) / KM_PC;
+        return smallCard({ title: P.name, dot: css(P.colour, 1), main: km(e), mainTip: "From the Earth", kind: "Moon",
+          facts: [["Light takes", `${fmt(e / 299792.458, 1)} seconds`, "From the Earth to it"], ["Radius", km(P.radiusKm)], ["From the Sun", far]], buttons });
+      }
+      return smallCard({ title: P.name, dot: css(P.colour, 1), main: far, mainTip: "From the Sun", kind: P.name === "Earth" ? "Planet. Mostly harmless." : "Planet",
+        facts: [light(lightTime(au).replace("light-", "")), ["Radius", km(P.radiusKm)]], buttons });
     }
-    return `<button class="x" title="Close">×</button><div class="t1">${dot}<b>${title}</b></div><div class="t2 dimmer">${kind}</div>` +
-      lines.map((l) => `<div class="t2">${l}</div>`).join("") +
-      `<div class="tagbtns"><button class="more">More</button><button class="fly" title="Fly to it (or double-click it)">${FLY}</button></div>`;
+    if (h.kind === "probe") {
+      const P = probes[h.i].p;
+      return smallCard({ title: P.name, main: far, mainTip: "From the Sun", kind: "Spacecraft",
+        facts: [light(lightTime(au).replace("light-", "")), ["Speed", `${fmt(probeKmS(P), 1)} km/s`, "Away from the Sun"]], buttons });
+    }
+    const C = crossings[h.i].c;
+    return smallCard({ title: "Heliopause", main: far, mainTip: "From the Sun", kind: `Where ${C.probe} crossed it`,
+      facts: [["Date", C.date]], buttons });
   }
   // the small card, or after More the full panel in its place; never both, like a star's card and sheet
   function show() {
@@ -445,7 +450,7 @@ export function createSolar(ctx: Ctx) {
     const b = el.querySelector<HTMLButtonElement>(".more");
     if (b) b.onclick = () => { more = true; show(); if (picked) ctx.nudge(posOf(picked)); };
   }
-  function select(h: SolarHit) { ctx.onPick(); picked = h; more = false; show(); }
+  function select(h: SolarHit) { ctx.onPick(); picked = h; more = false; show(); ctx.onPicked?.(); }
   // only while the panel still shows this card: a structure picked since has taken it over
   function hidePanel() { if (infoEl.querySelector("[data-solar]")) infoEl.classList.add("hidden"); }
   // how close to stop: a few radii from a planet, a little off a probe or a crossing
@@ -537,10 +542,16 @@ export function createSolar(ctx: Ctx) {
     // the picked one on screen, for the small card's place beside it
     at: () => at,
     // names for search: the planets, then the probes, then the two crossings
-    names(): { name: string; kind: string }[] { return [...planets.map((P, i) => ({ name: P.p.name, kind: i === MOON ? "The Earth's moon" : "Planet" })), ...probes.map((P) => ({ name: P.p.name, kind: "Spacecraft" })),
-      ...CROSSINGS.map((C) => ({ name: crossName(C), kind: "Where it crossed out of the Sun's wind" }))]; },
+    names(): { name: string; kind: string }[] { return [...planets.map((P, i) => ({ name: P.p.name, kind: i === MOON ? "Moon" : "Planet" })), ...probes.map((P) => ({ name: P.p.name, kind: "Spacecraft" })),
+      ...CROSSINGS.map((C) => ({ name: crossName(C), kind: "Solar wind boundary crossing" }))]; },
     escape(): boolean { return release(); },
     pivot(): V3 | null { return picked ? posOf(picked) : null; },
+    // the picked one's name and place, for the distance meter
+    picked(): { name: string; pos: V3 } | null {
+      if (!picked) return null;
+      const name = picked.kind === "planet" ? planets[picked.i].p.name : picked.kind === "probe" ? probes[picked.i].p.name : crossName(CROSSINGS[picked.i]);
+      return { name, pos: [...posOf(picked)] as V3 };
+    },
     stopDist(): number { return picked ? (picked.kind === "planet" ? planets[picked.i].Rpc * (planets[picked.i].p.name === "Saturn" ? 2.6 : 1.3) : 0.01 * AU_PC) : 0; },
     // the view: above the planets' plane, far enough out to see Neptune's orbit whole
     view(aspect: number): { to: V3; lookTo: V3 } {

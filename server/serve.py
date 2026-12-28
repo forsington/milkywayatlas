@@ -1,22 +1,32 @@
-"""The production server for the Milky Way Atlas: one process serves the built viewer, the data files and /api.
+"""The production server for StarDB: one process serves the built viewer, the data files and /api.
 
 Run locally from server/:  uv run serve.py        (http://127.0.0.1:5185, viewer from ../viewer/dist)
 In the image the paths come from the environment, see deploy/Dockerfile.
 
   ATLAS_DATA     data folder: look/{stars.bin,meta.json,names.json,cards/,sources/},
                 structures/look_structures.json, stars/{summary.json,naked_eye_unmeasured.parquet}
+  ATLAS_TILES    #100: the tiles (pipeline/build_tiles.py), by default <data>/tiles; optional
+  ATLAS_VALUES   #99: today's value maps (pipeline/value_maps.py today), by default <data>/maps-1.4/today; optional
+  ATLAS_TILE_MAPS  #99: a tile build's value maps when they are not beside its tiles, by default <data>/maps-1.4/<tiles' name>
+  ATLAS_TILE_GLOW  the maps' glow (pipeline/map_cells.py) when it is not beside the value maps, by default ATLAS_TILE_MAPS
+  ATLAS_TILE_SHARES  the glow's shares by certainty (pipeline/map_shares.py, .gq) when not beside the glow, by default ATLAS_TILE_GLOW
+  ATLAS_STRUCTURES   the structures file, where the data folder has none: a depth of the thinned sample (#99)
+                draws today's, ATLAS_STRUCTURES=../data/structures/look_structures.json
   ATLAS_WWW      the built viewer (vite build output)
   ATLAS_LOGS     where access-YYYY-MM-DD.log and error.log go (unset: no access log)
   ATLAS_HOST, ATLAS_PORT          where to listen (default 127.0.0.1:5185)
   ATLAS_STATS_PASSWORD_FILE      password for /stats (user "atlas"); unset or missing: /stats is off
   ATLAS_DUCKDB_MEMORY, ATLAS_DUCKDB_THREADS   DuckDB limits (default 1GB, 4)
 
-Routes: /healthz, /api/card?row=N, /api/search?q=..., /api/summary, POST /api/enter (the visit beacon,
+Routes: /healthz, /api/card?row=N, /api/search?q=... (both with &rows=tiles: rows in tile order), /api/summary, POST /api/enter (the visit beacon,
 204), /stats (basic auth), /stars.bin /meta.json /names.json /structures.json from the data folder (and, if there,
-/atlas.mp4 /atlas.webm /atlas-phone.mp4 /atlas-phone.webm /atlas-poster.jpg /star-types.json /star-types.bin),
-everything else from the built viewer (/credits serves credits.html).
+/atlas.mp4 /atlas.webm /atlas-phone.mp4 /atlas-phone.webm /atlas-poster.jpg /star-types.json /star-types.bin /placement.bin /bounds.bin /sample.json),
+/values/{values.json,mh.bin,age.bin} from ATLAS_VALUES,
+/tiles.json and /tiles/<build>/{<tree>/index.bin,<tree>/<tile>.{bin,t,c,m,a,p},rows.json,maps.json} from the tiles, everything else from
+the built viewer (/credits serves credits.html).
 """
 import base64
+import datetime
 import email.utils
 import gzip
 import hashlib
@@ -56,14 +66,27 @@ PASSWORD_FILE = os.environ.get("ATLAS_STATS_PASSWORD_FILE")
 DUCK_MEMORY = os.environ.get("ATLAS_DUCKDB_MEMORY") or "1GB"
 DUCK_THREADS = int(os.environ.get("ATLAS_DUCKDB_THREADS") or 4)
 
+TILES = pathlib.Path(os.environ.get("ATLAS_TILES") or DATA / "tiles").resolve()
+os.environ.setdefault("ATLAS_TILES", str(TILES))  # before cards reads it
+# a build's files are named by their content (its folder is a hash of them): cached for good. tiles.json, which names the
+# current build, is revalidated. The row maps beside them are the server's own and are not served
+TILE_FILE = re.compile(r"/tiles/(stars-[0-9a-f]{16}/(?:[a-z]/(?:index\.bin|r[0-7]*\.(?:bin|t|c|m|a|p|gt|gm|ga|gq))|rows\.json|maps\.json))")   # a tree's folder: v, e; .c the short cards, .m .a .p the value maps' (#99), .gt .gm .ga their glow, .gq its shares by certainty
+VALUES = pathlib.Path(os.environ.get("ATLAS_VALUES") or DATA / "maps-1.4" / "today").resolve()
+TILE_MAPS = pathlib.Path(os.environ.get("ATLAS_TILE_MAPS") or DATA / "maps-1.4" / TILES.name).resolve()
+# the maps' glow (pipeline/map_cells.py): beside the value maps, unless ATLAS_TILE_GLOW names another folder
+TILE_GLOW = pathlib.Path(os.environ.get("ATLAS_TILE_GLOW") or TILE_MAPS).resolve()
+# the glow's shares by certainty (pipeline/map_shares.py): beside the glow, unless ATLAS_TILE_SHARES names another folder
+TILE_SHARES = pathlib.Path(os.environ.get("ATLAS_TILE_SHARES") or TILE_GLOW).resolve()
+
 DATA_FILES = {
     "/stars.bin": DATA / "look" / "stars.bin",
     "/meta.json": DATA / "look" / "meta.json",
     "/names.json": DATA / "look" / "names.json",
-    "/structures.json": DATA / "structures" / "look_structures.json",
+    "/structures.json": pathlib.Path(os.environ.get("ATLAS_STRUCTURES") or DATA / "structures" / "look_structures.json"),
 }
 # Optional: the atlas runs without them. #71: the video a browser without WebGPU sees on the landing page. #67: the Star
-# type map; without its files the viewer does not offer it
+# type map; without its files the viewer does not offer it. #99: a depth of the thinned sample has three files more,
+# measured or estimated and the bounds of a distance for every star (pipeline/build_sample.py)
 OPTIONAL_FILES = {
     "/atlas.mp4": DATA / "look" / "atlas.mp4",
     "/atlas.webm": DATA / "look" / "atlas.webm",
@@ -72,6 +95,13 @@ OPTIONAL_FILES = {
     "/atlas-poster.jpg": DATA / "look" / "atlas-poster.jpg",
     "/star-types.json": DATA / "look" / "star-types.json",
     "/star-types.bin": DATA / "look" / "star-types.bin",
+    "/placement.bin": DATA / "look" / "placement.bin",
+    "/bounds.bin": DATA / "look" / "bounds.bin",
+    "/sample.json": DATA / "look" / "sample.json",
+    # #99: 1.4's value maps, Metallicity and Age, for today's stars
+    "/values/values.json": VALUES / "values.json",
+    "/values/mh.bin": VALUES / "mh.bin",
+    "/values/age.bin": VALUES / "age.bin",
 }
 
 TYPES = {
@@ -251,9 +281,22 @@ def truncate_ip(ip: str) -> str:
     return str(ipaddress.ip_network(f"{a}/48", strict=False).network_address)
 
 
+LOG_DAYS = 90  # the access log is kept this many days (About, Privacy, says so)
+
+
 class AccessLog:
     def __init__(self, folder):
         self.folder, self.lock, self.day, self.f = folder, threading.Lock(), None, None
+
+    def prune(self, day: str):
+        """Delete the access logs older than LOG_DAYS before day (YYYY-MM-DD)."""
+        last = (datetime.date.fromisoformat(day) - datetime.timedelta(days=LOG_DAYS)).isoformat()
+        for p in self.folder.glob("access-????-??-??.log"):
+            if p.name[7:17] < last:
+                try:
+                    p.unlink()
+                except OSError:
+                    log.exception("access log prune")
 
     def write(self, rec: dict, day: str):
         if not self.folder:
@@ -265,6 +308,7 @@ class AccessLog:
                     self.f.close()
                 self.f = open(self.folder / f"access-{day}.log", "a", encoding="utf-8", buffering=1)
                 self.day = day
+                self.prune(day)
             self.f.write(line)
 
 
@@ -279,7 +323,7 @@ def make_handler(atlas, password, access, visitors, api_slots):
         timeout = SOCKET_TIMEOUT
 
         def version_string(self):
-            return "milkywayatlas"
+            return "stardb"
 
         # --- bookkeeping for the access log ---
 
@@ -477,6 +521,16 @@ def make_handler(atlas, password, access, visitors, api_slots):
             if path in DATA_FILES or path in OPTIONAL_FILES:
                 r = rep_for(DATA_FILES.get(path) or OPTIONAL_FILES[path], "no-cache")  # revalidated each visit: a 304 when unchanged
                 return self.send_file(r) if r else self.error(404, "not found")
+            if path == "/tiles.json":
+                r = rep_for(TILES / "tiles.json", "no-cache")
+                return self.send_file(r) if r else self.error(404, "not found")
+            m = TILE_FILE.fullmatch(path)
+            if m:
+                r = rep_for(TILES / m.group(1), "public, max-age=31536000, immutable") \
+                    or rep_for(TILE_MAPS / m.group(1), "public, max-age=31536000, immutable") \
+                    or rep_for(TILE_GLOW / m.group(1), "public, max-age=31536000, immutable") \
+                    or rep_for(TILE_SHARES / m.group(1), "public, max-age=31536000, immutable")   # the value maps' side files
+                return self.send_file(r) if r else self.error(404, "not found")
             try:
                 f = resolve_static(path)
             except UnicodeDecodeError:
@@ -496,23 +550,27 @@ def make_handler(atlas, password, access, visitors, api_slots):
                 return self.send_json({"error": "not found"}, 404)
             if not api_slots.acquire(timeout=API_WAIT):
                 return self.send_bytes(503, b'{"error":"busy"}', "application/json", headers=[("Retry-After", "5")])
+            import cards
+            tiles = (p.get("rows") or [""])[0] == "tiles"  # #100: rows in tile order
             try:
                 if path == "/api/card":
                     row = (p.get("row") or [""])[0]
                     if not re.fullmatch(r"\d{1,9}", row):
                         return self.send_json({"error": "row must be a whole number"}, 400)
                     try:
-                        c = atlas.card(int(row))
+                        c = atlas.card(int(row), tiles)
                     except ValueError:
-                        return self.send_json({"error": "no such row"}, 404)
-                    return self.send_json(c, 200, "public, max-age=3600") if c else self.send_json({"error": "no such row"}, 404)
+                        return self.send_json({"error": "Star record not found"}, 404)
+                    return self.send_json(c, 200, "public, max-age=3600") if c else self.send_json({"error": "Star record not found"}, 404)
                 if path == "/api/search":
                     q = (p.get("q") or [""])[0]
                     try:
-                        return self.send_json(atlas.search(q), 200, "public, max-age=300")
+                        return self.send_json(atlas.search(q, tiles), 200, "public, max-age=300")
                     except ValueError:
                         return self.send_json({"error": "search too long"}, 400)
                 return self.send_json(atlas.summary(), 200, "public, max-age=3600")
+            except cards.NoTiles:
+                return self.send_json({"error": "no tiles here"}, 404)
             finally:
                 api_slots.release()
 
@@ -547,7 +605,7 @@ def make_handler(atlas, password, access, visitors, api_slots):
                     ok = False
             if not ok:
                 return self.send_bytes(401, b"login needed\n", "text/plain; charset=utf-8",
-                                       headers=[("WWW-Authenticate", 'Basic realm="Milky Way Atlas stats", charset="UTF-8"')])
+                                       headers=[("WWW-Authenticate", 'Basic realm="StarDB stats", charset="UTF-8"')])
             days = stats.read_days(LOGS, 30) if LOGS else []
             self.send_bytes(200, stats.render(days).encode(), "text/html; charset=utf-8", "no-store",
                             [("X-Robots-Tag", "noindex, nofollow")])

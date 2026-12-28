@@ -5,20 +5,92 @@
 // Hacks are fine here. Nothing in this file is meant to survive into the build.
 // Ticket #19: structure markers live in structures.ts; the floating bar now cycles their zone variants (?zones=A|B|C).
 import { createStructures, KIND_COLOUR, type Kind, type MarkerLabel } from "./structures";
-import { enter, MESSAGE } from "./landing";
+import { enter, MESSAGE, starsInWords } from "./landing";
 import { createSheet, drawnSize, pubReady, starSize, SIZE_T, SUN, sunLightMinutes } from "./sheet";
-import { loadStars, starsThatFit } from "./loading";
+import { loadStars, starsThatFit, switchBar, tilesBar, barOf } from "./loading";
 import { createDrawBudget } from "./budget";
 import { clippedPath } from "./clip";
-import { createOverlay, type Op } from "./overlay";
+import { createOverlay, type Op, type Shade } from "./overlay";
 import { createSpeed } from "./speed";
-import { createCount } from "./count";
+import { createCount, TILES_TIP } from "./count";
+import { createCtl, keep, keptPos, maxQAt, total, setLight } from "./stars-control";
+import { createMeter, type MeterStar } from "./meter";
+import { smallCard, rangeHtml, type Fact } from "./smallcard";
+// The atlas switch's data use (the owner, 2026-12-23), measured on layers-1.4/all in Edge with an empty cache, 1440 x 900:
+// what came in over the first 20 s, by which the view has filled in (Measured 0.59 to 0.65 GB, Full 0.60), and what
+// each move brought in 20 s: flights to Betelgeuse, Deneb, Antares and Polaris, then the Galaxy, Sun and Neighbourhood
+// views (Measured 0.06 to 0.21 GB, Full 0.04 to 0.50, the views the most). The bad case, rounded up: a scripted heavy
+// 10 minutes, a move every 30 s (views, far stars, the Galaxy, flying by hand, maps on for part of it), took 2.1 GB
+// over the wire in Measured and 3.6 GB in Full; the owner's own 24 minutes, 7.1 GB. DATA on the switch's tooltips;
+// NOTE said once, before a first pick
+const DATA = {
+  measured: "About 0.6 GB to start, then 0.1 to 0.2 GB per flight.",
+  full: "About 0.6 GB to start, then 0.1 to 0.5 GB per flight.",
+};
+const NOTE = {
+  measured: "uses about 0.6 GB to start, then 0.1 to 0.2 GB per flight. A long session can use 3 GB or more.",
+  full: "uses about 0.6 GB to start, then 0.1 to 0.5 GB per flight. A long session can use 5 GB or more.",
+};
+// #99: the layers in a sentence each, on a star's card
+const CARD_TIP = {
+  m: "Measured from the parallax of this star. There is roughly a two-in-three chance the distance falls within the band.",
+  e: "Parallax alone is too uncertain. Bailer-Jones et al. (2021) estimated the distance. There is roughly a two-in-three chance it falls within the band.",
+  u: "The map uses the parallax of this star, which is less than ten times the allowed error. There is roughly a two-in-three chance the distance falls within the band.",
+};
+const KIND_TIP = { Measured: CARD_TIP.m, Estimated: CARD_TIP.e, Uncertain: CARD_TIP.u };
+// #99 far stars: a star of a cluster or galaxy is drawn at the object's distance (pipeline/clusters.py)
+const MEMBER_TIP = {
+  globular: "The proper motion and parallax of the star match a globular cluster. The map uses the better-known distance of the cluster. The band shows the distance and depth of the cluster.",
+  open: "The proper motion and parallax of the star match an open cluster. The map uses the better-known distance of the cluster. The band shows the distance and depth of the cluster.",
+  galaxy: "The map uses the distance of a galaxy beyond the disc of the Milky Way. Membership comes from matching proper motion and parallax or from the Gaia Magellanic Cloud lists. The band shows the distance and depth of the galaxy.",
+} as Record<string, string>;
+type Cluster = { name: string; kind: string; u: number[]; cone: number; d: number; near: number; far: number };
+let clusters: Promise<Cluster[]> | null = null;
+/** The cluster or galaxy of this name (a Light record's member column, pipeline/light_members.py), or null. */
+async function clusterNamed(name: unknown): Promise<Cluster | null> {
+  if (typeof name !== "string") return null;
+  clusters ??= import("./clusters.json").then((m) => m.default as Cluster[]);
+  return (await clusters).find((c) => c.name === name) ?? null;
+}
+// A member's range is its object's, on the short card to 1 part in 65,535 of its distance: within 3e-5 of the object's.
+// 1e-4 keeps every member, and no star of the field whose own range happens to fall close to an object's
+// (pipeline/hf_export.py MATCH; at 1e-3, about 150 such stars showed as members of 69 open clusters)
+const MEMBER_MATCH = 1e-4;
+/** The cluster or galaxy a star of the trees was drawn in, or null, as pipeline/hf_export.py objects_of decides it: the
+ *  first object whose cone holds the star's direction and whose range the card's range matches. Some members are drawn
+ *  outside their object's range (a cluster's ball reaches past one sigma; a galaxy's halo lies past its outline, as
+ *  does a tilted disc's far edge: pipeline/clusters.py place), and the short card clips the bound they passed to the star's own distance (build_layers.short_card: 65535). Those match
+ *  on the other bound alone. A card with both bounds clipped names no object. */
+async function memberOf(x: number, y: number, z: number, near: number, far: number): Promise<Cluster | null> {
+  const d = Math.hypot(x, y, z);
+  if (!(d > 0)) return null;
+  // a clipped bound is the distance itself; the nearest bound short of it is 1 part in 65,535 away
+  const nearOpen = near > d * (1 - 1e-6), farOpen = far < d * (1 + 1e-6);
+  const useNear = near > 0 && !nearOpen, useFar = Number.isFinite(far) && !farOpen;
+  if (!(useNear && useFar) && !(useNear && farOpen) && !(useFar && nearOpen)) return null;
+  clusters ??= import("./clusters.json").then((m) => m.default as Cluster[]);
+  for (const c of await clusters) {
+    const cos = (x * c.u[0] + y * c.u[1] + z * c.u[2]) / d;
+    if (cos < Math.cos(c.cone * Math.PI / 180)) continue;
+    if ((!useNear || Math.abs(near / c.near - 1) < MEMBER_MATCH) && (!useFar || Math.abs(far / c.far - 1) < MEMBER_MATCH)) return c;
+  }
+  return null;
+}
 import { createSolar } from "./solar";
+import { createGalaxyPictures } from "./galpics";
 import { createStar, TAKE } from "./star";
-import { createMaps } from "./maps";
+import { bytesOf, createMaps, sizeOf } from "./maps";
 import { createBlackHoles } from "./blackhole";
 import { AU_PC, LIGHT_HOUR_AU } from "./ephem";
 import { dataUrl } from "./data";
+import { type Atlas, keepAtlas, TILES, ROWS, TREE_NAMES, openBuild, atlasCounts, createPool, pagedSplat, pagedPick, perSlab, starCard, type Slab } from "./tiles";
+import { createLightMap, type MapGlow } from "./lightmap";
+import { createStill, type Rest } from "./still";
+import { kindOf, rangeOf } from "./range";
+import { startNetlog } from "./netlog";
+import { trackGpu } from "./gpumem";
+import qhist from "./qhist.json";
+import { drawAbout, MAP_N, MAP_R, DIST_LO, DIST_STEP, DIST_N } from "./about";
 
 type Meta = {
   count: number;
@@ -676,8 +748,11 @@ const params = new URLSearchParams(location.search);
 // not with the frame. On screen the grain it leaves changes sixty times a second and the eye averages it out; in the film
 // it was noise in every pixel of every frame, which no bitrate a page can load keeps sharp
 const HELD_SEED = params.has("record");
+// &netlog (dev only, no UI): counts the tile host's requests and marks the moves, for pricing a visitor (netlog.ts)
+const netlog = params.has("netlog") ? startNetlog() : null;
 let look = LOOKS.find((l) => l.key === (params.get("variant") ?? "D")) ?? LOOKS[3]; // ticket #10: the chosen look
 let sliderPos = 90; // 0..100, 90 = 10 %
+let starsCtl: ReturnType<typeof createCtl> | null = null;   // the Stars control, made once the atlas is known
 let meta: Meta;
 let qHist = new Uint32Array(256);
 let loaded = 0;
@@ -690,13 +765,17 @@ let certaintyColour = false; // variant D's toggle
 let markersOpen = false;
 const cameraExposure = () => 2500 * Math.pow(1 + len3(cam.pos) / 500, 0.75);
 const EXP_TOP = 3.44; // the owner, twice: the slider stops at 60 % of 60 % of the first range (10^2 to 10^6)
-// following the camera, by distance from the Sun: at the Sun the bottom of the range (10^2) looks best, pulled far out
-// about 10^2.96 (the owner, 2026-12-19); reached at about 15 kpc
-const cameraExposureD = () => Math.min(Math.pow(10, 2.96), 100 * Math.pow(1 + len3(cam.pos) / 500, 0.64));
+// following the camera, by distance from the Sun: at the Sun the bottom of the range (10^2) looks best. It keeps
+// rising as the camera pulls out and reaches the slider's top 100,000 ly from the Sun, then stays there (the owner,
+// 2026-12-23; it used to stop at 10^2.96). The Galaxy, Top and Side views, 50,000 ly out, sit near 10^3.20
+const EXP_TOP_AT = 100000 / 3.2616; // parsecs
+const cameraExposureD = () =>
+  Math.min(Math.pow(10, EXP_TOP), 100 * Math.pow(1 + len3(cam.pos) / 500, (EXP_TOP - 2) / Math.log10(1 + EXP_TOP_AT / 500)));
 let markersOn: Record<MarkerKey, boolean> = { ...look.markers };
 let showDials = false;
 let structs: ReturnType<typeof createStructures> | undefined;
 let solar: ReturnType<typeof createSolar> | undefined;
+let galpics: ReturnType<typeof createGalaxyPictures> | undefined;
 let maps: ReturnType<typeof createMaps> | undefined;
 let star: ReturnType<typeof createStar> | undefined;
 let bh: ReturnType<typeof createBlackHoles> | undefined;
@@ -711,12 +790,22 @@ function relFromSlider(s: number) {
 function qFromRel(rel: number) {
   return Math.max(0, Math.min(255, Math.round((Math.log10(rel) + 3) / 3.5 * 255)));
 }
-const STEPS = [1, 2, 5, 10, Infinity];
 // the Neighbourhood view (1.1): where the camera goes and what it looks at, in parsecs from the Sun
 const NEAR_FROM: V3 = [1221, -662, 576], NEAR_AT: V3 = [-250, 150, -40];
-// how far out the camera may go, in parsecs: 200,000 light-years from the Sun. The Galaxy, Top and Side views sit at
-// 50,000 light-years, well inside it
-const MAX_FROM_SUN = 200000 / PC_IN_LY;
+// the Local Group view (smoke test 2026-12-26, Full only; the owner's name, was Galactic neighbourhood): 5.5 million
+// light-years from the Sun, beyond the galactic centre and below the plane, looking across the Milky Way and Andromeda
+// at 24 degrees apart, so every galaxy of localgroup.json is in the frame, clear of the dock, down to the 3:2 window:
+// the two clumps and the dwarfs that orbit neither, out to the NGC 3109 group (2026-12-27; it was 1.4 million
+// light-years out, the Milky Way's dwarfs filling the view, until the owner asked where the rest of the group was;
+// he compared both and kept this one)
+const GROUP_FROM: V3 = [1486511, 420251, -672561], GROUP_AT: V3 = [-149200, 15687, -320453];
+// how far out the camera may go, in parsecs: 6,000,000 light-years from the Sun, past Andromeda (2.6 million),
+// Triangulum (2.6 million), Andromeda XVIII (4.4 million, the farthest of Andromeda's satellites) and Sextans A
+// (4.7 million, the farthest of the NGC 3109 group, localgroup.py), so the Milky Way's neighbours can be flown to and
+// the Local Group seen whole (smoke test 2026-12-26; 2026-12-27, with the dwarfs that orbit neither big galaxy). It
+// was 5,000,000 before those, 4,000,000 before Andromeda's satellites, 1,000,000 (past Leo I, the farthest galaxy the
+// trees draw), before that 200,000. The Galaxy, Top and Side views sit at 50,000 light-years, well inside it
+const MAX_FROM_SUN = 6000000 / PC_IN_LY;
 
 async function main() {
   const canvas = document.getElementById("gpu") as HTMLCanvasElement;
@@ -732,6 +821,44 @@ async function main() {
     },
     requiredFeatures: hasTs ? ["timestamp-query"] : [],
   });
+  const gpuMem = trackGpu(device);
+  // #100: a device the browser lost, or a GPU error no code caught, leaves the last picture of the stars on the screen
+  // while the rest of the page goes on moving (the owner's smoke run on Firefox, 2026-12-23: "the stars are frozen":
+  // a buffer the GPU could not make, then every pass bound to it refused). Big buffers are made in error scopes now
+  // (gpumem.ts) and never bound when refused; should one still get through, the page says so and offers a reload, or
+  // Light in place of streaming (a lost device while streaming reopens on Light, below). Each error goes to the console
+  // and the netlog. One stray error is said only there: running out of memory, a lost device or errors that go on show
+  let gpuErrors = 0;
+  const gpuFailed = (why: string) => {
+    if (document.getElementById("gpulost")) return;
+    const box = document.createElement("div"); box.id = "gpulost"; box.className = "ui";
+    box.append(`${why} `);
+    const b = document.createElement("button"); b.textContent = "Reload"; b.onclick = () => location.reload();
+    box.append(b);
+    if (TILES) {
+      const t = document.createElement("button"); t.textContent = "Light";
+      t.onclick = () => {
+        keepAtlas("light");
+        let to = `${location.pathname}?enter`;
+        try { to = addressFor("light"); } catch { /* before the view was set up */ }
+        location.assign(to);
+      };
+      box.append(" ", t);
+    }
+    document.body.append(box);
+  };
+  device.addEventListener("uncapturederror", (e) => {
+    const err = (e as GPUUncapturedErrorEvent).error, m = err.message;
+    if (gpuErrors++ < 10) console.error(`WebGPU error: ${m}`);
+    if (gpuErrors <= 20) netlog?.error("gpu", { n: gpuErrors, kind: err.constructor.name, message: m.slice(0, 300), gpuMB: Math.round(gpuMem.bytes / 1048576) });
+    if (err instanceof GPUOutOfMemoryError) gpuFailed("The graphics card ran out of memory.");
+    else if (gpuErrors >= 3) gpuFailed("The graphics card stopped drawing the stars.");
+  });
+  void device.lost.then((info) => {
+    console.error(`WebGPU device lost (${info.reason}): ${info.message}`);
+    netlog?.error("gpu-lost", { reason: info.reason, message: info.message.slice(0, 300), gpuMB: Math.round(gpuMem.bytes / 1048576) });
+    if (info.reason !== "destroyed") gpuFailed("The graphics card stopped drawing the stars.");
+  });
   // issue #28: a slow computer draws a shorter brightest-first run of the file. ?budget=<ms> forces a lower budget
   // to check it on a fast one; ?timing=frames measures frame intervals even where GPU timestamps exist
   const budgetParam = Number(params.get("budget"));
@@ -740,27 +867,73 @@ async function main() {
   ctx.configure({ device, format, alphaMode: "opaque" });
 
   meta = await (await fetch("/meta.json")).json();
-  // #42: N is what this device holds, the whole file or its brightest prefix (128 MiB-per-binding phones)
-  const IN_FILE = meta.count, N = starsThatFit(device.limits, IN_FILE);
-  const budget = createDrawBudget(N, hasTs && params.get("timing") !== "frames", budgetParam > 0 ? budgetParam : undefined);
-  const starBuf = device.createBuffer({ size: (N + 1) * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
+  // #100: ?stars=tiles reads the tiles of the current build, as the cut wants them (tiles.ts)
+  const tileBuild = TILES ? await openBuild().catch((e) => { console.error(e); return null; }) : null;
+  // the tiles are for today's stars.bin: a build of today's stars has the same count; one of 1.4's two layers says it (#99)
+  // streaming that cannot start falls back to Light, and Light is what opens next time
+  if (TILES && (tileBuild?.todayStars ?? tileBuild?.trees[0].index.stars) !== meta.count) {
+    keepAtlas("light");
+    loading.textContent = "Streaming failed. Opening Light…";
+    const q = new URLSearchParams(location.search); q.delete("atlas"); q.delete("stars"); q.delete("trees"); q.set("enter", "");
+    location.replace(`${location.pathname}?${q.toString().replace(/=(&|$)/g, "$1")}`); return;
+  }
+  if (TILES) {
+    // a GPU lost while streaming reopens on Light; out of memory keeps Light for next time (the page itself goes on)
+    void device.lost.then((info) => {
+      if (info.reason === "destroyed") return;
+      keepAtlas("light");
+      let to = `${location.pathname}?enter`;
+      try { to = addressFor("light"); } catch { /* lost before the view was set up */ }
+      location.replace(to);
+    });
+    device.addEventListener("uncapturederror", (e) => { if ((e as GPUUncapturedErrorEvent).error instanceof GPUOutOfMemoryError) keepAtlas("light"); });
+  }
+  // #42: N is what this device holds, the whole file or its brightest prefix (128 MiB-per-binding phones). The tiles'
+  // slabs are 128 MiB at most, so every device binds them
+  const IN_FILE = meta.count, N = tileBuild ? IN_FILE : starsThatFit(device.limits, IN_FILE);
+  // #100: with the tiles the budget steers the cut; without a GPU clock, frames that come at the screen's own pace
+  // (30 a second on some) are not taken for late ones (see budget.ts). ?cap=<stars> caps it, for the checks
+  // with tiles, one budget for every tree's stars (#99)
+  const budget = createDrawBudget(tileBuild ? tileBuild.trees.reduce((n, t) => n + t.index.stars, 0) : N, hasTs && params.get("timing") !== "frames", budgetParam > 0 ? budgetParam : undefined, { screen: !!tileBuild });
+  let starCap = tileBuild && Number(params.get("cap")) > 0 ? Number(params.get("cap")) : Infinity;
+  const starBuf = device.createBuffer({ size: tileBuild ? 16 : (N + 1) * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
   // the Sun, last: not catalogued, drawn so it can be seen and clicked (absolute V 4.83, BP-RP 0.82, sure)
-  const SUN_ROW = N;
-  { const b = new ArrayBuffer(16); new Float32Array(b, 0, 3).set([0, 0, 0]); new Uint32Array(b, 12, 1)[0] = 19830 | (65 << 16); device.queue.writeBuffer(starBuf, N * 16, b); }
+  // the Sun's row is the one after the last star's: with tiles, after every tree's (#99: e's rows follow v's)
+  const SUN_ROW = tileBuild ? Math.max(...tileBuild.trees.map((t) => t.index.firstRow + t.index.stars)) : N;
+  const sunRec = new ArrayBuffer(16); new Float32Array(sunRec, 0, 3).set([0, 0, 0]); new Uint32Array(sunRec, 12, 1)[0] = 19830 | (65 << 16);
+  if (!tileBuild) device.queue.writeBuffer(starBuf, N * 16, sunRec);
+  const pool = tileBuild ? createPool(device, tileBuild, sunRec, SUN_ROW) : null;
+  // &netlog: what the GPU allows and what the page will hold at most (the slabs, the maps' cells), once
+  netlog?.mark("gpu", { maxBufferSize: device.limits.maxBufferSize, maxStorageBufferBindingSize: device.limits.maxStorageBufferBindingSize,
+    ...(pool ? { slabs: pool.slots.max / 1024, slabMB: 128, cellMax: pool.cells.max, cellsMB: Math.round(pool.cells.max * 128 / 1048576) } : {}) });
   const spriteBuf = device.createBuffer({ size: 16 + 64 * 48, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
   const colourBuf = device.createBuffer({ size: 256 * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   const hueBuf = device.createBuffer({ size: 256 * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-  const frameBuf = device.createBuffer({ size: 208, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  // #100: the light of the stars the tiles do not draw, from their light maps (lightmap.ts)
+  const lightMap = pool ? createLightMap(device, COMMON, pool, colourBuf) : null;
+  const FRAME_BYTES = 208;   // the Frame struct's size: the black holes' copy of the frame is made the same size
+  const frameBuf = device.createBuffer({ size: FRAME_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const histBuf = device.createBuffer({ size: 65 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
   const histRead = [0, 1, 2].map(() => ({ buf: device.createBuffer({ size: 65 * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }), busy: false }));
   let tsQuery: GPUQuerySet | null = null, tsResolve: GPUBuffer | null = null, tsRead: GPUBuffer | null = null, tsBusy = false;
   if (hasTs) {
-    tsQuery = device.createQuerySet({ type: "timestamp", count: 2 });
-    tsResolve = device.createBuffer({ size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
-    tsRead = device.createBuffer({ size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    // the frame; the maps' pass; the kept picture's pass (#100); the end of the stars' pass and the start of the tone
+    // pass, so the checks can tell the passes' own time from time between them
+    tsQuery = device.createQuerySet({ type: "timestamp", count: 8 });
+    tsResolve = device.createBuffer({ size: 64, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
+    tsRead = device.createBuffer({ size: 64, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
   }
 
   const splatPipe = device.createComputePipeline({ layout: "auto", compute: { module: device.createShaderModule({ code: SPLAT }), entryPoint: "main" } });
+  // the same pass through the tiles' page lists
+  const SPLAT_T = pool ? pagedSplat(SPLAT) : "", PICK_T = pool ? pagedPick(PICK) : "";
+  const splatPipeT = pool ? device.createComputePipeline({ layout: "auto", compute: { module: device.createShaderModule({ code: SPLAT_T }), entryPoint: "main" } }) : null;
+  let splatGroupT: (s: Slab) => GPUBindGroup = () => { throw new Error("no tiles"); };
+  // #100: the kept picture (still.ts): the staged pages drawn into the frame's light, the baked ones into a picture
+  const still = pool && params.get("keep") !== "0" ? createStill(device, pool, hasTs && params.get("timing") !== "frames") : null;
+  let stageGroupT: (s: Slab) => GPUBindGroup = splatGroupT;
+  const bakeGroups = new Map<GPUBuffer, (s: Slab) => GPUBindGroup>();
+  const keptTimes: number[] = [];   // the kept picture's pass of recent frames
   const meterPipe = device.createComputePipeline({ layout: "auto", compute: { module: device.createShaderModule({ code: METER }), entryPoint: "main" } });
   const toneMod = device.createShaderModule({ code: TONE });
   const tonePipe = device.createRenderPipeline({
@@ -791,7 +964,7 @@ async function main() {
     if (w === W && h === H && lightBuf) return;
     W = w; H = h; canvas.width = w; canvas.height = h;
     lightBuf?.destroy();
-    lightBuf = device.createBuffer({ size: w * h * 12, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    lightBuf = device.createBuffer({ label: "light", size: w * h * 12, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });   // COPY_SRC: mw.lightSum
     splatBG = device.createBindGroup({ layout: splatPipe.getBindGroupLayout(0), entries: [
       { binding: 0, resource: { buffer: frameBuf } }, { binding: 1, resource: { buffer: starBuf } },
       { binding: 2, resource: { buffer: lightBuf } }, { binding: 3, resource: { buffer: colourBuf } },
@@ -801,6 +974,15 @@ async function main() {
       { binding: 2, resource: { buffer: histBuf } }] });
     toneBG = device.createBindGroup({ layout: tonePipe.getBindGroupLayout(0), entries: [
       { binding: 0, resource: { buffer: frameBuf } }, { binding: 1, resource: { buffer: lightBuf } }] });
+    const paged = (frame: GPUBuffer, light: GPUBuffer, list: (s: Slab) => GPUBuffer) => perSlab((s) => device.createBindGroup({ layout: splatPipeT!.getBindGroupLayout(0), entries: [
+      { binding: 0, resource: { buffer: frame } }, { binding: 1, resource: { buffer: s.stars } },
+      { binding: 2, resource: { buffer: light } }, { binding: 3, resource: { buffer: colourBuf } },
+      { binding: 4, resource: { buffer: hueBuf } }, { binding: 5, resource: { buffer: spriteBuf } }, { binding: 8, resource: { buffer: list(s) } }] }));
+    if (splatPipeT) {
+      splatGroupT = paged(frameBuf, lightBuf, (s) => s.list);
+      stageGroupT = paged(frameBuf, lightBuf, (s) => s.stage);
+      bakeGroups.clear();
+    }
   }
 
   function uploadColours() {
@@ -832,25 +1014,41 @@ async function main() {
   }
 
   // ---------- load the stars, brightest first, drawn as they arrive ----------
+  let openedWith: { ms: number; bytes: number; requests: number } | null = null;   // #100: what the tiles took to open
   const qArr = new Uint8Array(N);
   // #44: the info panel's charts come from the stars themselves, counted as they arrive: a top-down map
   // (MAP_R pc each way from the Sun) and stars by distance (log10 of light-years, DIST_STEP wide bins)
-  const MAP_N = 384, MAP_R = 4000, DIST_LO = 0, DIST_STEP = 0.1, DIST_N = 47;
   const mapBins = new Uint32Array(MAP_N * MAP_N), distBins = new Uint32Array(DIST_N);
   // #32: the loading bar streams the file, shows progress and retries; records arrive whole and in order
-  loadStars("stars.bin", dataUrl("stars.bin"), N * 16, (rec, off) => {
-    device.queue.writeBuffer(starBuf, off, rec);
-    const base = off / 16;
-    const dv = new DataView(rec.buffer, rec.byteOffset, rec.byteLength);
-    for (let i = 0; i < rec.length / 16; i++) {
-      const q = rec[i * 16 + 15]; qArr[base + i] = q; qHist[q]++;
-      const x = dv.getFloat32(i * 16, true), y = dv.getFloat32(i * 16 + 4, true), z = dv.getFloat32(i * 16 + 8, true);
+  // the stars of one stretch of rows, for the counts and charts
+  // #100: read through typed arrays where the records start on a word (they do as the tiles give them), and with no
+  // Math.hypot: on a flight on Full the pages come at hundreds a second, and this was the main thread's largest cost
+  function took(rec: Uint8Array, base: number) {
+    const n = rec.length >> 4;
+    const r = rec.byteOffset & 3 ? rec.slice() : rec;
+    const f = new Float32Array(r.buffer, r.byteOffset, n * 4), u = new Uint32Array(r.buffer, r.byteOffset, n * 4);
+    for (let i = 0; i < n; i++) {
+      const q = u[i * 4 + 3] >>> 24; qArr[base + i] = q; qHist[q]++;
+      const x = f[i * 4], y = f[i * 4 + 1], z = f[i * 4 + 2];
       const mx = Math.floor((x / MAP_R + 1) * 0.5 * MAP_N), my = Math.floor((1 - y / MAP_R) * 0.5 * MAP_N);
       if (mx >= 0 && mx < MAP_N && my >= 0 && my < MAP_N) mapBins[my * MAP_N + mx]++;
-      const db = Math.floor((Math.log10(Math.hypot(x, y, z) * PC_IN_LY) - DIST_LO) / DIST_STEP);
+      const db = Math.floor((Math.log10(Math.sqrt(x * x + y * y + z * z) * PC_IN_LY) - DIST_LO) / DIST_STEP);
       if (db >= 0 && db < DIST_N) distBins[db]++;
     }
+  }
+  if (pool) {
+    // #100: the pages come as the cut wants them (pool.update, each frame); the atlas opens once the first 4 million
+    // stars of the cut are in
+    const bar = tilesBar(layersShown());
+    pool.hooks({ took: (rec, row) => took(rec, row), progress: bar.progress, ask: bar.ask, open: () => {
+      openedWith = { ms: Math.round(performance.now()), bytes: pool.stats.bytes, requests: pool.stats.requests };
+      bar.open(); updateCertaintyCount();
+    } });
+  } else loadStars("stars.bin", dataUrl("stars.bin"), N * 16, (rec, off) => {
+    device.queue.writeBuffer(starBuf, off, rec);
+    took(rec, off / 16);
     loaded = (off + rec.length) / 16;
+    if (loaded >= IN_FILE) setLight(qHist);   // the whole file in: its own counts, the same the build gave qhist.json
     updateCertaintyCount();
   }, IN_FILE * 16);
 
@@ -859,6 +1057,7 @@ async function main() {
   // sit parsecs ahead of a camera a few dozen AU from the Sun); k: the radius is interpolated in log of r + k
   let anim: null | { t0: number; dur: number; from: V3; to: V3; lookFrom: V3; lookTo: V3; centre: V3; aim?: V3; k?: number } = null;
   function go(view: string) {
+    netlog?.mark("view", { view });
     document.querySelectorAll<HTMLButtonElement>("#views button[data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === view));
     const from = [...cam.pos] as V3;
     const lookFrom = add3(cam.pos, mul3(forward(), Math.max(len3(sub3(cam.pos, [0, 0, 0])), 50)));
@@ -872,6 +1071,8 @@ async function main() {
       // 1.1 (#38): the neighbourhood, NEAR_FROM looking at NEAR_AT: the Local Bubble, the Radcliffe Wave and the
       // nearby clusters around the Sun
       to = [...NEAR_FROM] as V3; lookTo = [...NEAR_AT] as V3;
+    } else if (view === "group") {
+      to = [...GROUP_FROM] as V3; lookTo = [...GROUP_AT] as V3;
     } else if (view === "top") {
       // issue #27: 50,000 ly above the Sun toward galactic north (+z), looking down at it, the galactic centre (+x)
       // up on screen. A hair toward the anticentre: straight down has no heading, and the camera needs one
@@ -892,7 +1093,7 @@ async function main() {
       to = [1500, -13215, 7624]; lookTo = [1500, 0, 0];
     }
     flight = null; cam.fov = 60 * Math.PI / 180; // ticket #10: a view resets the telescope zoom of "turn to it"
-    anim = { t0: performance.now(), dur: view === "out" || view === "top" || view === "side" || len3(cam.pos) > 10000 ? 3200 : 2200, from, to, lookFrom, lookTo, centre: [0, 0, 0], k: view === "sun" ? 1e-7 : 1 };
+    anim = { t0: performance.now(), dur: view === "group" ? 4200 : view === "out" || view === "top" || view === "side" || len3(cam.pos) > 10000 ? 3200 : 2200, from, to, lookFrom, lookTo, centre: [0, 0, 0], k: view === "sun" ? 1e-7 : 1 };
   }
   function stepAnim(now: number) {
     if (!anim) return;
@@ -927,6 +1128,7 @@ async function main() {
     if (e.key === "4") go("out");
     if (e.key === "5") go("top");
     if (e.key === "6") go("side");
+    if (e.key === "7" && document.querySelector("#views button[data-view=group]:not(.hidden)")) go("group");
     if (e.key === "d" && e.altKey) {}
     if (e.key === "t") { showDials = !showDials; buildDials(); }
     if (e.key === "c" && look.key === "D") setErrorColours(!certaintyColour);
@@ -1007,6 +1209,27 @@ async function main() {
     const least = so ? solar!.stopDist() : hole ?? (sp ? structs!.stopDist() : Number.isFinite(R) ? 1.5 * R : 0);
     const body = least > 0 && (!!so || hole !== null || !sp);
     return onScreen(at, canvas.clientWidth / Math.max(1, canvas.clientHeight), body ? 0.7 * least / d : 0) ? { at, d, least, body } : null;
+  }
+  // Never through the selected star, whatever moved the camera since the last frame (the wheel, the keys, a flight, a
+  // drag): a move that ends nearer than 1.5 radii, where the wheel stops, is held there, and one that crosses the star's
+  // disc stops where it came within 1.5 radii. The keys at full speed went straight through one (owner's smoke test,
+  // 2026-12-26). Already nearer than that, the camera may only move away
+  let keptRel: null | { row: number; rel: V3 } = null;
+  function keepOut() {
+    const s = selected, R = s?.rec && Number.isFinite(s.pos[0]) ? radiusPc(s.rec) : NaN;
+    if (!s || !(R > 0)) { keptRel = null; return; }
+    const b = off(s.pos), a = keptRel?.row === s.row ? keptRel.rel : null, least = 1.5 * R;
+    if (a) {
+      const la = len3(a), lb = len3(b), dv = sub3(b, a), A = dot3(dv, dv);
+      const t = A > 0 ? Math.max(0, Math.min(1, -dot3(a, dv) / A)) : 0, close = len3(add3(a, mul3(dv, t)));
+      if (la < least * (1 - 1e-9)) { if (lb < la) placeCam(s.pos, lb > 0 ? mul3(b, la / lb) : a); }
+      else if (close < R) {
+        // where the way in first reaches 1.5 radii
+        const B = 2 * dot3(a, dv), C = la * la - least * least, h = (-B - Math.sqrt(Math.max(0, B * B - 4 * A * C))) / (2 * A);
+        placeCam(s.pos, add3(a, mul3(dv, Math.max(0, Math.min(1, h)))));
+      } else if (lb < least * (1 - 1e-9)) placeCam(s.pos, mul3(b, least / lb));
+    }
+    keptRel = { row: s.row, rel: off(s.pos) };
   }
   // Round a point by an angle about the galaxy's north and an angle up: the camera turns by both, then goes to where the
   // point is as far right, up and ahead of it as before. So the point keeps its place on the screen, wherever that is.
@@ -1105,95 +1328,16 @@ async function main() {
   const infoEl = document.getElementById("info")!;
   const infoOpen = () => !infoEl.classList.contains("hidden");
   function toggleInfo() { infoEl.classList.toggle("hidden"); if (infoOpen()) { closePanels(); drawInfoCharts(); } updateCertaintyCount(); }
-  // #44: one chart per section, all from the atlas's own data
+  // #44: one chart per section, all from the atlas's own data (about.ts)
   function drawInfoCharts() {
-    const W = 384, fmt = (n: number) => n.toLocaleString("en-US");
-    // the map: log density, white on black, the Sun ringed
-    {
-      const cv = document.getElementById("fig-map") as HTMLCanvasElement, g = cv.getContext("2d")!;
-      const img = g.createImageData(MAP_N, MAP_N);
-      // scaled to the 99.5th percentile, so the crowd near the Sun does not wash the rest out
-      const nz = [...mapBins].filter((v) => v > 0).sort((a, b) => a - b);
-      const lm = Math.log1p(nz[Math.floor(nz.length * 0.995)] ?? 1);
-      for (let i = 0; i < mapBins.length; i++) {
-        const v = mapBins[i] ? Math.round(255 * Math.min(1, Math.pow(Math.log1p(mapBins[i]) / lm, 2.2))) : 0;
-        img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255;
-      }
-      g.putImageData(img, 0, 0);
-      g.strokeStyle = "#fff"; g.lineWidth = 1.2; g.beginPath(); g.arc(MAP_N / 2, MAP_N / 2, 5, 0, Math.PI * 2); g.stroke();
-      g.font = "11px Oxanium, sans-serif"; g.lineWidth = 3; g.strokeStyle = "#000"; g.fillStyle = "#ddd"; g.lineJoin = "round";
-      const label = (t: string, x: number, y: number) => { g.strokeText(t, x, y); g.fillText(t, x, y); };
-      label("Sun", MAP_N / 2 + 8, MAP_N / 2 - 7);
-      g.textAlign = "right"; label("to the galactic centre \u2192", MAP_N - 8, MAP_N - 10); g.textAlign = "left";
-      document.getElementById("fig-map-span")!.textContent = fmt(Math.round(2 * MAP_R * PC_IN_LY / 1000) * 1000);
-    }
-    const bars = (id: string, vals: number[], labels: (i: number) => string, fill: (i: number) => string, H = 150) => {
-      const el = document.getElementById(id)!, n = vals.length, top = 8, bot = 22, bw = W / n;
-      const max = Math.max(1, ...vals);
-      let out = "";
-      vals.forEach((v, i) => {
-        const h = (H - top - bot) * v / max;
-        out += `<rect x="${(i * bw + 1).toFixed(1)}" y="${(H - bot - h).toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="${fill(i)}"/>`;
-        const l = labels(i); if (l) out += `<text x="${(i * bw + bw / 2).toFixed(1)}" y="${H - 7}" text-anchor="middle">${l}</text>`;
-      });
-      el.innerHTML = out;
-    };
-    // stars by distance, 1 to 50,000 light-years on a log axis: ticks at 10, 100, 1,000 and 10,000 at the bin edges
-    bars("fig-dist", [...distBins], () => "", () => "#e8e8e8");
-    {
-      const el = document.getElementById("fig-dist")!, bw = W / DIST_N;
-      for (let k = 1; k <= 4; k++) {
-        const x = ((k - DIST_LO) / DIST_STEP * bw).toFixed(1);
-        el.insertAdjacentHTML("beforeend", `<line x1="${x}" y1="128" x2="${x}" y2="132" stroke="#555"/><text x="${x}" y="143" text-anchor="middle">${fmt(10 ** k)} ly</text>`);
-      }
-    }
-    // stars by distance error, white where the slider draws them now
-    {
-      const edges = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, Infinity], names = ["1%", "2%", "5%", "10%", "20%", "50%", "100%", "more"];
-      const v = new Array(edges.length).fill(0);
-      for (let q = 0; q < 256; q++) { const rel = Math.pow(10, q / 255 * 3.5 - 3); v[edges.findIndex((e) => rel <= e)] += qHist[q]; }
-      const relCut = relFromSlider(sliderPos), all = sliderPos >= 100;
-      bars("fig-err", v, (i) => (i < 7 ? "≤ " : "") + names[i], (i) => all || edges[i] <= relCut * 1.001 ? "#e8e8e8" : "#444");
-    }
-    // the layers, in their own colours
-    {
-      const c = structs?.counts(); const el = document.getElementById("fig-layers")!;
-      if (c) {
-        const rows: [Kind, string][] = [["const", "Constellations"], ["glob", "Globular clusters"], ["open", "Open clusters"], ["assoc", "Young associations"], ["cloud", "Star-forming clouds"],
-          ["planet", "Stars with planets"], ["wd", "White dwarfs"], ["bh", "Black holes"], ["pn", "Planetary nebulae"]];
-        const max = Math.max(...rows.map(([k]) => c[k])), x0 = 130, rh = 26;
-        el.innerHTML = rows.map(([k, name], i) => {
-          const y = 10 + i * rh, w = (W - x0 - 50) * c[k] / max;
-          return `<text x="0" y="${y + 12}" style="fill:#ccc;font-size:12px">${name}</text>` +
-            `<rect x="${x0}" y="${y + 2}" width="${w.toFixed(1)}" height="13" rx="2" fill="rgb(${KIND_COLOUR[k]})"/>` +
-            `<text x="${(x0 + w + 6).toFixed(1)}" y="${y + 12}" style="fill:#ccc;font-size:12px">${c[k]}</text>`;
-        }).join("");
-      }
-    }
-    // the two missions on a time line
-    {
-      const x = (yr: number) => 10 + (yr - 1985) / (2030 - 1985) * (W - 20);
-      let out = `<line x1="${x(1985)}" y1="86" x2="${x(2030)}" y2="86" stroke="#555"/>`;
-      for (const yr of [1990, 2000, 2010, 2020]) out += `<line x1="${x(yr)}" y1="83" x2="${x(yr)}" y2="89" stroke="#555"/><text x="${x(yr)}" y="103" text-anchor="middle">${yr}</text>`;
-      const span = (a: number, b: number, y: number, label: string, sub: string, anchor: "start" | "end") =>
-        `<rect x="${x(a)}" y="${y}" width="${x(b) - x(a)}" height="10" rx="3" fill="#e8e8e8"/>` +
-        `<text x="${anchor === "start" ? x(a) : x(b)}" y="${y - 18}" text-anchor="${anchor}" style="fill:#eee;font-size:12px">${label}</text>` +
-        `<text x="${anchor === "start" ? x(a) : x(b)}" y="${y - 5}" text-anchor="${anchor}">${sub}</text>`;
-      out += span(1989.6, 1993.6, 60, "Hipparcos, 1989 to 1993", "792 stars here", "start");
-      out += span(2013.97, 2025.04, 60, "Gaia, 2013 to 2025", "16,711,976 stars here", "end");
-      document.getElementById("fig-time")!.innerHTML = out;
-    }
+    drawAbout({ mode: !pool ? "light" : pool.treesOn.includes("e") ? "full" : "measured", mapBins, distBins, qHist,
+      relCut: relFromSlider(sliderPos), all: sliderPos >= 100, counts: structs?.counts(), redraw: () => { if (infoOpen()) drawInfoCharts(); } });
   }
   document.getElementById("infobtn")!.onclick = () => { if (!infoOpen()) toggleInfo(); else closePanels(); };
   (infoEl.querySelector(".x") as HTMLButtonElement).onclick = toggleInfo;
+  if (infoEl.classList.contains("early")) infoEl.classList.add("hidden");   // About as the landing page opened it (landing.ts)
+  infoEl.classList.remove("early");
 
-  function certaintyLabel() {
-    if (look.slider === "steps") return "";
-    if (sliderPos >= 100) return "Every star with a positive parallax";
-    if (Math.abs(sliderPos - 90) < 0.25) return "Measured only: error up to 10%"; // owner's call 2026-12-19; the % since 1.1
-    const pct = relFromSlider(sliderPos) * 100;
-    return `Distance error up to ${pct < 2 ? pct.toFixed(1) : Math.round(pct)}%`;
-  }
   // issue #28: certainty counts over the drawn run of the file only, when a slow computer draws fewer
   let prefixHist: { n: number; h: Uint32Array } | null = null;
   function drawnHist() {
@@ -1202,16 +1346,19 @@ async function main() {
     if (prefixHist?.n !== n) { const h = new Uint32Array(256); for (let i = 0; i < n; i++) h[qArr[i]]++; prefixHist = { n, h }; }
     return prefixHist.h;
   }
+  // #119 with the tiles: in all is every star of the layers shown, from the build's index (tiles.json and each tree's
+  // index.bin), not only the tiles loaded. The index keeps no count by distance error, so the slider does not change it
+  function layersShown() {
+    const on = pool!.treesOn;
+    return pool!.trees.reduce((n, t) => n + (on.includes(t.name) ? t.index.stars : 0), 0);
+  }
   function drawnCount() {
     const mq = qFromRel(relFromSlider(sliderPos)), h = drawnHist();
     let n = 0; for (let q = 0; q <= mq; q++) n += h[q];
     return n;
   }
   function updateCertaintyCount() {
-    const el = document.querySelector("#certainty .count");
-    const lab = document.querySelector("#certainty .lab");
-    if (lab) lab.textContent = certaintyLabel();
-    if (el) el.textContent = `${(drawnCount() / 1e6).toFixed(2)} million stars`;
+    if (starsCtl) { starsCtl.update(); barOf(total(atlasNow, sliderPos)); }   // the loading bar says the counter's total too (atlasNow is set by then)
     const infoDrawn = document.getElementById("info-drawn");
     if (infoDrawn) infoDrawn.textContent = drawnCount().toLocaleString("en-US");
     const infoLimit = document.getElementById("info-limit");
@@ -1220,33 +1367,8 @@ async function main() {
       : `the brightest ${budget.limit.toLocaleString("en-US")}`;
     structs?.refreshInfo();
   }
+  // the slider is the Stars control under the counts (stars-control.ts); the menu keeps the colour switch
   function buildCertainty() {
-    const box = document.getElementById("certainty")!;
-    box.innerHTML = "";
-    if (look.slider === "steps") {
-      for (const s of STEPS) {
-        const b = document.createElement("button");
-        b.textContent = s === Infinity ? "All" : `${s}%`;
-        const pos = s === Infinity ? 100 : 90 * Math.log10(s);
-        if (Math.abs(pos - sliderPos) < 0.5) b.classList.add("on");
-        b.onclick = () => { sliderPos = pos; buildCertainty(); };
-        box.append(b);
-      }
-      const c = document.createElement("span"); c.className = "count"; box.append(c);
-      const lab = document.createElement("span"); lab.className = "lab"; lab.style.display = "none"; box.prepend(lab);
-    } else {
-      const lab = document.createElement("span"); lab.className = "lab";
-      const inp = document.createElement("input"); inp.type = "range"; inp.min = "0"; inp.max = "100"; inp.step = "0.5";
-      inp.value = String(sliderPos);
-      inp.oninput = () => { sliderPos = Number(inp.value); updateCertaintyCount(); };
-      const c = document.createElement("span"); c.className = "count";
-      // 1.1: what the slider keeps and how many, the slider, then its two ends
-      const e0 = document.createElement("span"); e0.className = "end"; e0.textContent = "Surest distances";
-      const e1 = document.createElement("span"); e1.className = "end"; e1.textContent = "Every star";
-      box.append(lab, c, inp, e0, e1);
-      // #42: a device that holds only the brightest part of the file says so on the landing page and when a search
-      // finds a star past it; the menu keeps no note (owner, 2026-12-20: no small print)
-    }
     document.getElementById("colourbtn")!.classList.toggle("on", certaintyColour);
     updateCertaintyCount();
   }
@@ -1259,7 +1381,7 @@ async function main() {
   // is drawn in (markers are white). The everyday layers first, the rest under More.
   type Layer = [kind: "m", key: MarkerKey, name: string] | [kind: "s", key: Kind, name: string];
   const SHOW_MAIN: Layer[] = [["s", "const", "Constellations"], ["m", "labels", "Star names"], ["m", "rings", "Distance rings"],
-    ["s", "arms", "Spiral arms"], ["s", "bubble", "Local Bubble"], ["m", "centre", "Galactic centre"], ["m", "sun", "Sun"]];
+    ["s", "arms", "Spiral arms and bar"], ["s", "gal", "Nearby galaxies"], ["s", "bubble", "Local Bubble"], ["m", "centre", "Galactic centre"], ["m", "sun", "Sun"]];
   const SHOW_MORE: Layer[] = [["s", "glob", "Globular clusters"], ["s", "open", "Open clusters"], ["s", "assoc", "Young associations"],
     ["s", "cloud", "Star-forming clouds"], ["s", "wave", "Radcliffe Wave"], ["s", "planet", "Stars with planets"],
     ["s", "wd", "White dwarfs"], ["s", "bh", "Black holes"], ["s", "pn", "Planetary nebulae"], ["m", "grid", "Longitude lines"]];
@@ -1321,7 +1443,7 @@ async function main() {
     inp.oninput = () => { const x = Math.pow(10, Number(inp.value)); if (speedScaled) cam.speed = x; else absSpeed = x; syncSpeed(); };
     const val = document.createElement("span"); val.className = "val";
     const tog = document.createElement("button"); tog.textContent = "Scale with distance";
-    tog.dataset.tip = "On: speed grows with distance from the Sun, and shrinks near the selected star. Off: the slider sets a fixed speed.";
+    tog.dataset.tip = "Speed rises as you move away from the Sun and falls near the selected star. Switch off for a fixed speed.";
     tog.onclick = () => { speedScaled = !speedScaled; syncSpeed(); };
     el.append(lab, inp, val, tog);
     speedInput = inp; speedLabel = val; speedToggle = tog;
@@ -1361,7 +1483,7 @@ async function main() {
     }
     if (look.key !== "C") { el.classList.add("hidden"); return; }
     el.classList.remove("hidden");
-    el.innerHTML = `Colour: how sure the distance is<div class="bar" style="background:linear-gradient(90deg,#3fcf6f,#e3d94a 57%,#ff4a3a)"></div>` +
+    el.innerHTML = `Distance error<div class="bar" style="background:linear-gradient(90deg,#3fcf6f,#e3d94a 57%,#ff4a3a)"></div>` +
       `<div style="display:flex;justify-content:space-between;width:180px"><span>0.1%</span><span>10%</span><span>300%</span></div>`;
   }
   function buildDials() {
@@ -1405,18 +1527,22 @@ async function main() {
     flyToHole, jump: (t, at) => { const c = cardLook; cardLook = { ...c, jump: "fly" }; jumpTo(t, at); cardLook = c; }, frameSky, canvas, holeDrawn: (name) => bh?.drawn(name) ?? "", holeWide: (name) => bh?.width(name) ?? "", holeMark: (name) => bh?.mark(name) ?? 1, holeReach: (name) => bh?.reach(name) ?? 0, tag: document.getElementById("tag")!, nudge: (t) => nudgeIntoView(t),
     onLayers: () => buildMarkers(),
     over: (x, y) => solar?.over(x, y) ?? false, blocks: (b) => solar?.blocks(b) ?? false,
+    onPicked: () => meterObject(), pictured: (name) => galpics?.pictured(name) ?? null,
   });
   bh = createBlackHoles({
-    device, format, cam, basis, width: () => canvas.clientWidth, height: () => canvas.clientHeight, loaded: () => loaded,
-    splat: splatPipe, tone: tonePipe, sprite: spritePipe, stars: starBuf, colours: colourBuf, hues: hueBuf, timed: hasTs, map: () => maps ?? null,
+    device, format, frameBytes: FRAME_BYTES, cam, basis, width: () => canvas.clientWidth, height: () => canvas.clientHeight,
+    starAt: (row) => pool ? pool.locate(row) : row < loaded ? [starBuf, row * 16] : null, pool,
+    splat: splatPipeT ?? splatPipe, tone: tonePipe, sprite: spritePipe, stars: starBuf, colours: colourBuf, hues: hueBuf, timed: hasTs, map: () => maps ?? null,
+    // a face is a square 90 degree view: its focal length is half its side
+    lightMap: lightMap ? (enc, to) => lightMap.encode(enc, { frame: to.frame, light: to.light, w: to.N, h: to.N, fpx: to.N / 2 }, true, mapLook) : null,
   });
   star = createStar({
     device, format, timed: hasTs, sprites: spriteBuf, camPos: () => cam.pos, basis, fov: () => cam.fov, selected: () => selected?.row ?? -1,
     look: async (row) => {
       await pubReady;
-      const r: Rec = row === SUN_ROW ? SUN_REC : selected?.row === row && selected.rec ? selected.rec : await (await fetch(`/api/card?row=${row}`)).json();
+      const r: Rec = row === SUN_ROW ? SUN_REC : selected?.row === row && selected.rec ? selected.rec : await (await fetch(`/api/card?row=${row}${ROWS}`)).json();
       if (r.error) throw new Error(r.error);
-      const s = drawnSize(r, T_of, r.sun ? 0 : facts(r).rel);
+      const s = drawnOf(r);
       // what the splat pass makes of its brightness and colour. A known size keeps the hand-over it was tuned with
       const plain = Math.sqrt(lumOf(r.abs_mag_v ?? 5)) * (5772 / T_of(r.colour_index ?? 0.8)) ** 2;
       return { pos: r.sun ? [0, 0, 0] : [r.x, r.y, r.z], R: s.R, T: s.T, seen: s.known ? 1 : s.R / plain };
@@ -1429,17 +1555,23 @@ async function main() {
     fly: (t, at) => { const c = cardLook; cardLook = { ...c, jump: "fly" }; jumpTo(t, at); cardLook = c; },
     face: (t) => { faceTo(t); nudgeIntoView(t); }, nudge: (t) => nudgeIntoView(t), tag: document.getElementById("tag")!,
     onPick: () => { structs?.escape(); hideUnplaced(); closeCard(); tagSide = "R"; },
+    onPicked: () => meterObject(),
   });
+  galpics = createGalaxyPictures({ device, format, camPos: () => cam.pos, basis, fov: () => cam.fov,
+    width: () => canvas.clientWidth, height: () => canvas.clientHeight, on: () => structs?.layerOn("gal") ?? false });
+  // the canvas's size in CSS pixels, read once a drawing of the markers: read for every point projected, it cost more
+  // than the projecting (#100, a profile of flights on Full)
+  let projW = 0, projH = 0;
   function project(p: V3, m: Float64Array): [number, number] | null {
     const x = p[0] - cam.pos[0], y = p[1] - cam.pos[1], z = p[2] - cam.pos[2];
     const cx = m[0] * x + m[4] * y + m[8] * z + m[12];
     const cy = m[1] * x + m[5] * y + m[9] * z + m[13];
     const cw = m[3] * x + m[7] * y + m[11] * z + m[15];
     if (cw <= 1e-14) return null;   // behind the camera. The floor is below a kilometre: beside a planet everything is that near
-    return [(cx / cw * 0.5 + 0.5) * canvas.clientWidth, (0.5 - cy / cw * 0.5) * canvas.clientHeight];
+    return [(cx / cw * 0.5 + 0.5) * projW, (0.5 - cy / cw * 0.5) * projH];
   }
   function polyline(pts: V3[], m: Float64Array) {
-    return clippedPath(pts.map((p) => project(p, m)), canvas.clientWidth, canvas.clientHeight);
+    return clippedPath(pts.map((p) => project(p, m)), projW, projH);
   }
   const circle = (c: V3, r: number, n = 128): V3[] => Array.from({ length: n + 1 }, (_, i) => {
     const a = i / n * 2 * Math.PI; return [c[0] + r * Math.cos(a), c[1] + r * Math.sin(a), c[2]] as V3;
@@ -1461,7 +1593,8 @@ async function main() {
     const veil = bh!.veil();
     if (veil !== veiled) { overlayEl.style.opacity = String(1 - veil); veiled = veil; if (veil >= 1) { overlay.draw([]); structs!.letGo(); } }
     if (veil >= 1) return;
-    const m = viewProj(cam.pos, canvas.clientWidth / canvas.clientHeight);
+    projW = canvas.clientWidth; projH = canvas.clientHeight;
+    const m = viewProj(cam.pos, projW / projH);
     const C = look.key === "C";
     const stroke = C ? "rgba(150,180,255,0.35)" : "rgba(200,210,230,0.22)";
     const text = C ? "rgba(190,205,240,0.85)" : "rgba(210,215,225,0.6)";
@@ -1533,9 +1666,45 @@ async function main() {
       }
     }
     { const a = solar!.at(); if (a && !tagEl.classList.contains("hidden")) placeTag([a.x, a.y], a.r); }   // a picked planet's card, the same way
+    {   // the distance meter: its two stars and the line between them
+      const me = meter.ends();
+      for (const st of [me.A, me.B]) { if (!st) continue; const q = project(st.pos, m); if (q) out.push({ t: "circle", x: q[0], y: q[1], r: 9, stroke: "#fff", width: 1.5 }); }
+      if (me.A && me.B) {
+        const a = me.A.pos, b = me.B.pos, pts: V3[] = [];
+        for (let i = 0; i <= 64; i++) { const t = i / 64; pts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]); }
+        out.push({ t: "path", d: polyline(pts, m), stroke: "rgba(255,255,255,0.8)", width: 1.3, dash: [6, 4] });
+        const mid = project(pts[32], m);
+        if (mid) out.push({ t: "text", x: mid[0], y: mid[1] - 8, text: me.text, size: 14, anchor: "middle", fill: "#fff", halo: "rgba(0,0,0,0.85)", front: true });
+      }
+    }
     const tP = performance.now();
-    overlay.draw(out, solar!.holes());
+    overlay.draw(out, solar!.holes(), holeShade());
     ovlMs.paint = ovlMs.paint * 0.95 + (performance.now() - tP) * 0.05; ovlMs.ops = out.length;
+  }
+
+  // A black hole's shadow on screen, where the overlay is wiped out: the lines, rings, markers and names showed through
+  // it (owner's smoke test, 2026-12-26). Everything the overlay marks is behind the hole: a shadow a pixel across, at the
+  // narrowest view, is seen from under 0.03 AU off a star's hole and 5,000 AU off Sagittarius A*, and what the overlay
+  // marks is farther off than that (a companion star, AU away; clusters and clouds, light-years). The shadow is the cone
+  // of rays that fall in, sin a = (3 sqrt 3 / 2) sqrt(1 - 1/d) / d with d in Rs; seen
+  // off centre its outline is an ellipse. Wiped whole inside it (and a little past its soft edge), then less and less
+  // out to the ring a point straight behind the hole becomes: inside that ring all the sky seen is from behind the
+  // hole, bent round it, and nothing there is where the overlay would mark it
+  const SHADE = 1.15;
+  function holeShade(): Shade[] {
+    const n = bh?.near(); if (!n || n.rs < 3) return [];
+    const sa = 2.598 * Math.sqrt(1 - 1 / n.rs) / n.rs, dark = Math.asin(Math.min(1, sa)) * SHADE;
+    const a = Math.min(Math.PI / 2, Math.max(dark, Math.sqrt(2 / n.rs)));
+    const { f, r, u } = basis(), to = mul3(n.rel, -1 / len3(n.rel));
+    const th = Math.acos(Math.max(-1, Math.min(1, dot3(to, f)))), focus = canvas.clientHeight / 2 / Math.tan(cam.fov / 2);
+    if (th - a >= Math.PI / 2 - 1e-3 || Math.tan(a) * focus < 0.5) return [];
+    const phi = Math.atan2(dot3(to, u), dot3(to, r)), big = 1e5;
+    // near and far edge along the line from the middle of the screen through the hole, and the width across it
+    const near = focus * Math.tan(th - a), far = th + a < Math.PI / 2 - 1e-3 ? Math.min(big, focus * Math.tan(th + a)) : big;
+    const c2 = Math.cos(th) ** 2 - Math.sin(a) ** 2, across = c2 > 1e-6 ? Math.min(big, focus * Math.sin(a) / Math.sqrt(c2)) : big;
+    const mid = (near + far) / 2;
+    return [{ x: canvas.clientWidth / 2 + mid * Math.cos(phi), y: canvas.clientHeight / 2 - mid * Math.sin(phi), rx: (far - near) / 2, ry: across,
+      ang: -phi * 180 / Math.PI, inner: Math.min(1, Math.tan(dark) / Math.tan(a)) }];
   }
 
   // the tag never covers its star: beside it, right or left, else below or above, whichever fits on screen whole.
@@ -1547,16 +1716,22 @@ async function main() {
   const tagName = () => tagEl.querySelector(".t1")?.textContent ?? "";
   function tagMoved(): boolean {
     if (!tagHeld || tagHeld.name !== tagName()) { tagHeld = null; return false; }
-    const x = Math.max(4, Math.min(tagHeld.x, canvas.clientWidth - tagEl.offsetWidth - 4)), y = Math.max(4, Math.min(tagHeld.y, canvas.clientHeight - tagEl.offsetHeight - 110));   // clear of the dock
+    const x = Math.max(4, Math.min(tagHeld.x, canvas.clientWidth - tagEl.offsetWidth - 4)), y = Math.max(4, Math.min(tagHeld.y, canvas.clientHeight - tagEl.offsetHeight - (document.getElementById("dock")?.offsetHeight ?? 100) - 10));   // clear of the dock
     tagEl.style.left = `${x}px`; tagEl.style.top = `${y}px`;
     return true;
   }
   // a picked black hole's small card: beside its bent light and its disc where there is room, else in the corner its
   // panel opens in. Every frame, since up close the overlay is not drawn
   function placeHoleTag() {
-    const h = tagEl.classList.contains("hidden") ? null : structs!.held(), q = h && screenAt(h.c);
+    const h = tagEl.classList.contains("hidden") ? null : structs!.held();
+    let q = h && screenAt(h.c);
+    // a constellation: by the star of its figure in view nearest the middle of the screen
+    if (h?.pts) {
+      const W = canvas.clientWidth, H = canvas.clientHeight; let best = Infinity;
+      for (const p of h.pts) { const s = screenAt(p); if (!s || s[0] < 0 || s[1] < 0 || s[0] > W || s[1] > H) continue; const e = Math.hypot(s[0] - W / 2, s[1] - H / 2); if (e < best) { best = e; q = s; } }
+    }
     if (!h || !q) return;
-    const s = bh!.shape(h.name);
+    const s = h.hole ? bh!.shape(h.name) : { wide: 14, tall: 14 };
     if (placeTag(q, s.wide, s.tall) || tagMoved()) return;
     tagEl.style.left = `${canvas.clientWidth - tagEl.offsetWidth - 14}px`; tagEl.style.top = canvas.clientWidth > 700 ? "14px" : "56px";
   }
@@ -1588,19 +1763,241 @@ async function main() {
   }
 
   // ---------- frame ----------
-  const fdata = new ArrayBuffer(208);
+  const fdata = new ArrayBuffer(FRAME_BYTES);
   const ff = new Float32Array(fdata), fu = new Uint32Array(fdata);
   let lastT = performance.now(), frameN = 0, gpuMs = 0, intervals: number[] = [];
+  // for headless checks (#100): the GPU time of recent frames, and the light the star pass added up in one frame
+  let mapNeutral = false;   // #100: the maps' light is drawn without colour (lightmap.ts)
+  let mapLook: boolean | MapGlow = false;   // and with a map on, in its colours
+  let mapsOn = params.get("maps") !== "0";   // ?maps=0: the stars alone, to compare
+  const gpuTimes: number[] = [], mapTimes: number[] = [];
+  // for the checks: each frame's CPU parts (frame number, start, the frame's ms; before the writes, the pool's update
+  // among it; the writes; the encoding and submit), and each timed frame's GPU ms by frame number (frame number, first to
+  // last timestamp, kept picture, maps, the stars' pass, the tone pass)
+  const cpuParts: number[][] = [], gpuLog: number[][] = [];
+  let lastSubmit = 0, submitted = 0;   // the frames' submits, for the netlog's heartbeat
+  let gpuSeen = 0;   // frames timed since the page opened   // mapTimes: the maps' pass of those frames (lightmap.ts)
+  let sumAsked: ((s: { light: number[]; lit: number; drawn: number }) => void) | null = null;
+  function sumLight(enc: GPUCommandEncoder) {
+    const done = sumAsked!, size = lightBuf!.size, read = device.createBuffer({ size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    const drawn = pool ? pool.drawn : Math.min(loaded, budget.limit);
+    sumAsked = null;
+    enc.copyBufferToBuffer(lightBuf!, 0, read, 0, size);
+    return () => read.mapAsync(GPUMapMode.READ).then(() => {
+      const v = new Uint32Array(read.getMappedRange()), light = [0, 0, 0];
+      let lit = 0;
+      for (let k = 0; k + 2 < v.length; k += 3) { light[0] += v[k]; light[1] += v[k + 1]; light[2] += v[k + 2]; if (v[k] || v[k + 1] || v[k + 2]) lit++; }
+      read.unmap(); read.destroy();
+      done({ light: light.map((x) => x / SCALE), lit, drawn });
+    });
+  }
+  // #100: where the camera is going, for the cut the pages are fetched for: a flight's end, the end of a move to a
+  // view, a selected star (a flight to it may follow), or where flying by hand takes it in 1.5 s
+  let lastPos: V3 = [...cam.pos], vel: V3 = [0, 0, 0];
+  function aheadOf(dt: number): V3 | null {
+    const v = mul3(sub3(cam.pos, lastPos), 1 / Math.max(dt, 1e-3));
+    vel = add3(mul3(vel, 0.8), mul3(v, 0.2)); lastPos = [...cam.pos];
+    if (flight?.move) return flight.toPos;
+    if (anim) return anim.to;
+    if (len3(vel) * 1.5 > 0.5) return add3(cam.pos, mul3(vel, 1.5));
+    return selected && selected.row !== SUN_ROW && Number.isFinite(selected.pos[0]) ? selected.pos : null;
+  }
+  // #100: the picture check. The light buffer read back: its sum, and the mean shown value (0 to 255, as the tone pass
+  // shows it) of each 16-pixel block and of each 4-pixel block
+  let pictureAsked: ((p: unknown) => void) | null = null;
+  let pictureCrops: number[][] = [], pictureOnly = false;   // [x, y, size]: those squares of the picture as shown, RGB, for the eye; only them
+  function picture(enc: GPUCommandEncoder) {
+    const done = pictureAsked!, size = lightBuf!.size, read = device.createBuffer({ size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    const w = W, h = H, tone = look.tone, bg = look.background, drawn = pool ? pool.drawn : Math.min(loaded, budget.limit);
+    pictureAsked = null;
+    enc.copyBufferToBuffer(lightBuf!, 0, read, 0, size);
+    return () => read.mapAsync(GPUMapMode.READ).then(() => {
+      const v = new Uint32Array(read.getMappedRange());
+      const bw = Math.floor(w / 16), bh = Math.floor(h / 16), blocks = new Float64Array(bw * bh), fine = new Float32Array(bw * 4 * bh * 4);
+      const srgb = (c: number) => c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+      let light = 0;
+      const o = [0, 0, 0];
+      for (let y = 0; y < (pictureOnly ? 0 : bh * 16); y++) for (let x = 0; x < bw * 16; x++) {
+        const k = (y * w + x) * 3, c = [v[k] / SCALE, v[k + 1] / SCALE, v[k + 2] / SCALE];
+        light += c[0] + c[1] + c[2];
+        const L = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+        o[0] = o[1] = o[2] = 0;
+        if (tone === 0) { if (L > 0) for (let j = 0; j < 3; j++) o[j] = c[j] / (1 + L); }
+        else if (tone === 1) for (let j = 0; j < 3; j++) { const e = c[j] * 1.4; o[j] = Math.pow(Math.max(0, (e * (2.51 * e + 0.03)) / (e * (2.43 * e + 0.59) + 0.14)), 0.85); }
+        else if (L > 0) { const Ld = Math.min(Math.log2(1 + 25 * L) / Math.log2(26), 1.4); for (let j = 0; j < 3; j++) o[j] = c[j] * Ld / L; }
+        const m = Math.max(o[0], o[1], o[2]);
+        let sum = 0;
+        for (let j = 0; j < 3; j++) {
+          let q = m > 1 ? o[j] / m + (1 - o[j] / m) * Math.min(1, Math.max(0, (m - 1) * 0.5)) : o[j];
+          q = Math.min(1, Math.max(0, q + bg[j] * (1 - Math.min(L * 4, 1))));
+          sum += 255 * srgb(q);
+        }
+        blocks[(y >> 4) * bw + (x >> 4)] += sum / 3 / 256;
+        fine[(y >> 2) * bw * 4 + (x >> 2)] += sum / 3 / 16;
+      }
+      const crops = pictureCrops.map(([cx, cy, cs]) => {
+        const rgb = new Array(cs * cs * 3).fill(0);
+        for (let y = 0; y < cs; y++) for (let x = 0; x < cs; x++) {
+          const k = ((cy + y) * w + cx + x) * 3, c = [v[k] / SCALE, v[k + 1] / SCALE, v[k + 2] / SCALE];
+          const L = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+          for (let j = 0; j < 3; j++) {
+            let o = 0;
+            if (tone === 0) o = L > 0 ? c[j] / (1 + L) : 0;
+            else if (tone === 1) { const e = c[j] * 1.4; o = Math.pow(Math.max(0, (e * (2.51 * e + 0.03)) / (e * (2.43 * e + 0.59) + 0.14)), 0.85); }
+            else if (L > 0) o = c[j] * Math.min(Math.log2(1 + 25 * L) / Math.log2(26), 1.4) / L;
+            rgb[(y * cs + x) * 3 + j] = Math.round(255 * srgb(Math.min(1, Math.max(0, o + bg[j] * (1 - Math.min(L * 4, 1))))));
+          }
+        }
+        return rgb;
+      });
+      const out = { light, blocks: Array.from(blocks), fine: Array.from(fine), bw, bh, drawn, mapCells: pool?.mapCells ?? 0, path: pool?.path ?? null, crops };
+      read.unmap(); read.destroy();
+      done(out);
+    });
+  }
   const t0 = performance.now();
   const perf = document.getElementById("perf")!, where = document.getElementById("where")!;
   const speedo = createSpeed(where);   // #60
   // #119: the stars in view, from the splat pass, read back four times a second without waiting on the GPU
-  const counter = createCount();
+  // The atlas switch under the counts (the owner, 2026-12-23): Light, Measured, Full (tiles.ts, ATLAS). The first visit
+  // opens on Light, so a phone on mobile data never streams by accident; later ones on the position last picked. Measured to Full stays
+  // in this page, the Estimated tree's pages coming in beside the Measured ones'. Every other change is a new page: Light
+  // draws stars.bin with none of the streaming engine, and going down from Full frees what the Estimated pages took,
+  // which a pool keeps (its slabs only grow). The camera, the star picked and its open sheet go along in the address
+  let fillBar: ReturnType<typeof switchBar> | null = null;   // Measured to Full: the bar, until the first stars are in
+  let snapping: (() => void) | null = null;                   // a new page for another position: after the next frame
+  let atlasNow: Atlas = !pool ? "light" : pool.treesOn.includes("e") ? "full" : "measured";
+  const hasE = !!pool?.trees.some((t) => t.name === "e");
+  // the counts: the build's when streaming; in Light, which reads no tiles, the build's from tiles.json alone, or
+  // 1.4's (layers-1.4/all-farstars) if that cannot be read in a moment
+  const light = tileBuild ? null : await Promise.race([atlasCounts(), new Promise<null>((r) => setTimeout(() => r(null), 2000))]);
+  const measuredStars = tileBuild ? tileBuild.trees[0].index.stars : light?.measured ?? 111_684_569;
+  const fullStars = tileBuild && hasE ? tileBuild.trees.reduce((n, t) => n + t.index.stars, 0) : light?.full ?? 111_684_569 + 1_000_759_836;
+  document.getElementById("info-measured")!.textContent = starsInWords(measuredStars);
+  document.getElementById("info-estimated")!.textContent = starsInWords(fullStars - measuredStars);
+  const lightMB = Math.round(N * 16 / 2 ** 20);   // as the landing page says it
+  const everything = (trees: string[]) => {
+    const n = bytesOf(tileBuild ? tileBuild.build : null, trees, "all");
+    return n === null ? "" : sizeOf(n);
+  };
+  const counter = createCount(pool ? TILES_TIP : undefined, {
+    at: () => atlasNow,
+    notes: { measured: `Measured ${NOTE.measured}`, full: `Full ${NOTE.full}` },
+    pick: pickAtlas,
+  });
+  // the Local Group view is Full's alone (the owner, 2026-12-26)
+  function showGroupView() { document.querySelector("#views button[data-view=group]")?.classList.toggle("hidden", atlasNow !== "full"); }
+  showGroupView();
+  // the Stars control: the three positions and the slider, the slider kept across a change of position
+  { const k = keptPos(atlasNow); if (k !== null) sliderPos = k; }
+  starsCtl = createCtl({
+    atlas: () => atlasNow, request: (a) => pickAtlas(a), pos: () => sliderPos,
+    setPos: (s) => { sliderPos = s; updateCertaintyCount(); },
+    tips: {
+      light: `Light includes ${(meta.count / 1e6).toFixed(1)} million stars, most placed by parallax. One download of ${lightMB} MB.`,
+      measured: `Measured streams ${(measuredStars / 1e6).toFixed(1)} million stars as you fly. Most distances come from parallax. ${DATA.measured}`,
+      full: `Full adds the Estimated layer for a total of ${(fullStars / 1e9).toFixed(1)} billion stars. Distances include estimates by Bailer-Jones et al. (2021) where parallax alone is too uncertain. ${DATA.full}`,
+    },
+    open: { light: `${pool ? 255 : lightMB} MB`, measured: "0.6 GB", full: "0.6 GB" },
+    flight: { light: "none", measured: "up to 0.2 GB", full: "up to 0.5 GB" },
+    // every file of the tree(s) plus the value maps, glow and shares beside them, as map-counts.json sums them on disk
+    // (pipeline/map_counts.py); for the tiles' own build only. Light has no more than its start
+    all: { light: `${pool ? 255 : lightMB} MB`, measured: everything(["v"]), full: everything(["v", "e"]) },
+  });
+  starsCtl.sync(); barOf(total(atlasNow, sliderPos));
+  function pickAtlas(a: Atlas) {
+    if (a === atlasNow) return;
+    // Full adds the Estimated stars, whose parallax is less sure than 10 %: below any it would draw what Measured does
+    if (a === "full" && sliderPos < 100) { sliderPos = 100; keep(100); starsCtl?.sync(); }
+    keepAtlas(a);   // the next visit opens on it
+    if (pool && atlasNow === "measured" && a === "full" && hasE) {
+      pool.setTree("e", true); atlasNow = "full"; updateCertaintyCount(); showGroupView(); maps?.render();   // its counts are Full's
+      const q = new URLSearchParams(location.search); q.delete("stars"); q.delete("trees"); q.set("atlas", "full");
+      history.replaceState(null, "", "?" + q.toString().replace(/=(&|$)/g, "$1"));
+      fillBar = switchBar(total("full", sliderPos));   // the Estimated pages come in under the same bar a new page shows
+      return;
+    }
+    leave(addressFor(a));
+  }
+  /** Another position in a new page (pickAtlas): a still of the view goes along in sessionStorage, and the new page
+   *  shows it behind the loading bar, not the landing page, until its own stars are in (index.html, loading.ts). */
+  function leave(to: string) {
+    fillBar?.cancel(); fillBar = null;
+    try { sessionStorage.removeItem("mw-switch-still"); } catch { /* none kept */ }
+    let gone = false;
+    const go = () => { if (!gone) { gone = true; location.replace(to); } };
+    snapping = () => {
+      try {
+        const w = canvas.clientWidth, h = canvas.clientHeight, c = document.createElement("canvas");
+        c.width = w; c.height = h;
+        c.getContext("2d")!.drawImage(canvas, 0, 0, w, h);
+        sessionStorage.setItem("mw-switch-still", c.toDataURL("image/jpeg", 0.85));
+      } catch { /* no still: the new page's bar shows on black */ }
+      go();
+    };
+    setTimeout(go, 500);   // no frame drawn by then: go without the still
+  }
+  /** The address of this view in another position: the camera, the star picked (by its row in stars.bin, or with the
+   *  tiles to the tiles its row in tile order, the same in Measured and Full) and whether its sheet is open. */
+  function addressFor(a: Atlas) {
+    const p = new URLSearchParams(location.search);
+    for (const k of ["stars", "trees", "atlas", "cam", "star", "trow", "sheet"]) p.delete(k);
+    if (a !== "light") p.set("atlas", a);
+    p.set("enter", "");
+    p.set("cam", [...cam.pos, cam.yaw, cam.pitch, cam.fov].map(String).join(","));
+    if (selected) {
+      const fileRow = (selected.rec as { file_row?: number } | null)?.file_row;
+      if (selected.row === SUN_ROW) p.set("star", "sun");
+      else if (!pool) p.set("star", String(selected.row));
+      else if (a !== "light" && pool.treeOf(selected.row) === "v") p.set("trow", String(selected.row));
+      else if (fileRow != null) p.set("star", String(fileRow));   // a star new in 1.4 has none: Light does not have it
+      if (more && (p.has("star") || p.has("trow"))) p.set("sheet", "");
+    }
+    return location.pathname + "?" + p.toString().replace(/=(&|$)/g, "$1");
+  }
+  // to Credits from the map: the address takes this view first, so Back comes to it, not the landing page, also when
+  // the page has to load again; back from the back/forward cache the address keeps the position alone again
+  for (const a of document.querySelectorAll<HTMLAnchorElement>('a[href="/credits.html"]'))
+    a.addEventListener("click", () => history.replaceState(null, "", addressFor(atlasNow)));
+  // leaving for another site: the view's address goes along, for a Back that loads the page again (index.html)
+  addEventListener("pagehide", () => {
+    try { sessionStorage.setItem("mw-resume", JSON.stringify({ at: location.pathname + location.search, to: addressFor(atlasNow) })); } catch { /* none */ }
+  });
+  addEventListener("pageshow", (e) => {
+    if (!e.persisted) return;
+    const p = new URLSearchParams(location.search);
+    for (const k of ["cam", "star", "trow", "sheet", "enter"]) p.delete(k);
+    const q = p.toString().replace(/=(&|$)/g, "$1");
+    history.replaceState(null, "", q ? "?" + q : location.pathname);
+  });
+  /** At the start: the camera, star and sheet a change of position carried over (addressFor); then the address keeps
+   *  the position alone. */
+  async function restoreFromAddress() {
+    const p = new URLSearchParams(location.search);
+    const c = p.get("cam")?.split(",").map(Number), star = p.get("star"), trow = p.get("trow"), sheet = p.has("sheet");
+    if (!c && !star && !trow) return;
+    for (const k of ["cam", "star", "trow", "sheet", "enter"]) p.delete(k);
+    const q = p.toString().replace(/=(&|$)/g, "$1");
+    history.replaceState(null, "", q ? "?" + q : location.pathname);
+    const place = () => { if (c?.length === 6 && c.every(Number.isFinite)) { anim = null; flight = null; cam.pos = [c[0], c[1], c[2]]; cam.yaw = c[3]; cam.pitch = c[4]; cam.fov = c[5]; } };
+    place();
+    // the Sun picked again too (smoke test 2026-12-27: it was left unpicked), the view as it was
+    if (star === "sun") { selectSun(false); place(); if (sheet) { more = true; renderCard(); } return; }
+    let row: number | null = null;
+    if (trow && pool) row = Number(trow);
+    else if (star && !pool) row = Number(star);
+    else if (star && pool) row = await fetch(`/api/card?row=${encodeURIComponent(star)}`).then((r) => r.json()).then((r) => r.tile_row ?? null).catch(() => null);
+    if (row === null || !Number.isInteger(row)) { closeCard(); return; }
+    await openRow(row);
+    place();   // openRow turns to the star: the view stays as it was
+    if (sheet && selected?.row === row) { more = true; renderCard(); }
+  }
   const countRead = device.createBuffer({ size: 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
   let countBusy = false, countAt = 0;
   let wasNear: ReturnType<NonNullable<typeof bh>["near"]> = null;
 
   function frame(now: number) {
+    const c0 = performance.now(), fid = frameN;
     resize();
     const dt = Math.min(0.1, (now - lastT) / 1000);
     intervals.push(now - lastT); if (intervals.length > 60) intervals.shift();
@@ -1627,7 +2024,8 @@ async function main() {
         if (ahead) nearer(P, ahead);
       } else moveCam(mv);
     }
-    // never farther than 200,000 light-years from the Sun (owner, 2026-12-20). Every way of moving (wheel, pinch, keys,
+    keepOut();
+    // never farther than MAX_FROM_SUN from the Sun (owner, 2026-12-20, then 200,000 light-years). Every way of moving (wheel, pinch, keys,
     // a drag round a star, a flight, a view) ends here before the frame is drawn, so the camera stops at the limit:
     // a step outward there comes back to the same place, and a step along it slides round the Sun
     { const d = len3(cam.pos); if (d > MAX_FROM_SUN) cam.pos = mul3(cam.pos, MAX_FROM_SUN / d); }
@@ -1644,17 +2042,34 @@ async function main() {
     if (look.exposureMode === "camera+slider") { exposure = overrideExposure ?? cameraExposureD() * bh!.lift(); syncExposureSlider(); }
     ff[19] = (params.get('exp') ? Number(params.get('exp')) : exposure) * Math.pow(2, look.ev);
     ff[20] = W; ff[21] = H;
-    // issue #28: the drawn run of the file, a selected star past it (so search can still fly to one), and the Sun
-    const shown = Math.min(loaded, budget.limit);
+    // issue #28: the drawn run of the file, a selected star past it (so search can still fly to one), and the Sun.
+    // #100: with the tiles, what is drawn is what is in the page lists: the cut for the budget from where the camera
+    // is, its pages fetched as it wants them (tiles.ts)
+    const shown = pool ? pool.drawn : Math.min(loaded, budget.limit);
+    let rest: Rest | null = null;
     const extra = selected && selected.row >= shown && selected.row < loaded ? selected.row : 0xffffffff;
-    if (budget.frame(now, intervals[intervals.length - 1], shown, loaded < N)) updateCertaintyCount();
+    const certainty = look.key === "D" ? (certaintyColour ? 2 : 3) : look.certainty;
+    if (pool) {
+      budget.frame(now, intervals[intervals.length - 1], shown, !pool.opened);
+      rest = { pos: [...cam.pos], r: [...r], u: [...u], f: [...f], tanY: Math.tan(cam.fov / 2), W, H, exposure: ff[19], dt, limit: Math.min(budget.limit, starCap), budgetMs: budget.budget,
+        sig: `${look.key} ${certainty} ${certaintyColour} ${maps!.state.on} ${maps!.state.box} ${pool.treesOn.join()} ${maxQAt(sliderPos)}`,   // the slider: the picture's stars and glow are of the stars it lets through
+        // no kept picture near a black hole (its own pictures of the sky sharpen at rest), with a star-type map on, or
+        // in a look whose stars move every frame
+        allowed: !bh!.near() && !maps!.state.on && maps!.state.box === null && certainty !== 1 };
+      const keep = still ? still.step(rest) : { fill: false, rebake: false, a: 0, allowance: 0, drop: false };
+      pool.gate = maxQAt(sliderPos);   // the glow follows the slider as the points do (smoke test round 7)
+      pool.update({ pos: cam.pos, f, r, u, tanY: Math.tan(cam.fov / 2), W, H, exposure: ff[19], tone: look.tone, dt, limit: Math.min(budget.limit, starCap),
+        ahead: aheadOf(dt), flying: !!(flight?.move || anim), smear: certainty === 0 || certainty === 1, sky: !!bh!.near(), keep });
+      loaded = pool.resident;
+      if (fillBar) { const c = pool.cutIn; fillBar.progress(c.inn, c.of); if (fillBar.over) fillBar = null; }
+    } else if (budget.frame(now, intervals[intervals.length - 1], shown, loaded < N)) updateCertaintyCount();
     const drawN = shown + 2;
     fu[22] = drawN; fu[48] = shown; fu[49] = extra; fu[50] = SUN_ROW;
     const groups = Math.ceil(drawN / 256);
     const gx = Math.min(groups, 65535), gy = Math.ceil(groups / gx);
     fu[23] = gx * 256;
-    fu[24] = qFromRel(relFromSlider(sliderPos));
-    fu[25] = look.key === "D" ? (certaintyColour ? 2 : 3) : look.certainty;
+    fu[24] = maxQAt(sliderPos);   // the slider works on the tiles too; their totals come from qhist.json (stars-control.ts)
+    fu[25] = certainty;
     // a star's point (STAR_LOOK): as wide in CSS pixels on every screen, and never so narrow in the screen's own pixels
     // that it flickers as it moves across them
     { const dpr = window.devicePixelRatio || 1; ff[26] = Math.max(POINT_R * dpr, POINT_FLOOR / 2 / Math.sqrt(1 - 0.5 ** (1 / POINT_POW))); ff[27] = dpr; }
@@ -1664,10 +2079,15 @@ async function main() {
     // several AU, which near a star is most of the distance to it
     { const B = basis(); ff.set([...B.r, cam.pos[0] - high[0], ...B.u, cam.pos[1] - high[1], ...B.f, cam.pos[2] - high[2]], 36); }
     star!.place(W, H); fu[51] = star!.row();
+    const c1 = performance.now();
     device.queue.writeBuffer(frameBuf, 0, fdata);
+    pool?.flush();
+    const c2 = performance.now();
 
-    star!.update(ff[28]); solar!.update();
+    star!.update(ff[28]); solar!.update(); galpics!.update();
     const enc = device.createCommandEncoder();
+    // #100: the frame's changes to the maps' cells (lightmap.ts), before anything draws them
+    if (lightMap) { lightMap.dt = dt; lightMap.apply(enc); }
     maps!.begin(enc, W, H, lightBuf!);
     enc.clearBuffer(lightBuf!);
     enc.clearBuffer(histBuf);
@@ -1675,30 +2095,67 @@ async function main() {
     enc.clearBuffer(spriteBuf, 12, 4);  // the stars in view (#119)
     // #76: near a black hole the frame's stars are the sky its light bends round, drawn aside first
     const aside = bh!.begin(enc, fdata, gx, gy, W, H);
-    const cp = enc.beginComputePass(tsQuery ? { timestampWrites: { querySet: tsQuery, beginningOfPassWriteIndex: 0 } } : {});
-    if (!maps!.splat(cp)) { cp.setPipeline(splatPipe); cp.setBindGroup(0, splatBG); }
-    cp.dispatchWorkgroups(gx, gy);
-    cp.setPipeline(meterPipe); cp.setBindGroup(0, meterBG); cp.dispatchWorkgroups(12, 8);
+    const cp = enc.beginComputePass(tsQuery ? { timestampWrites: { querySet: tsQuery, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 6 } } : {});
+    if (pool) { if (!maps!.splat(cp)) pool.dispatch(cp, splatPipeT!, splatGroupT); }   // a map's pass dispatches itself over the slabs
+    else {
+      if (!maps!.splat(cp)) { cp.setPipeline(splatPipe); cp.setBindGroup(0, splatBG); }
+      cp.dispatchWorkgroups(gx, gy);
+    }
+    // #100: the light maps' light goes into the light buffer before the meter reads it, so the exposure sees all the
+    // light, as with every star drawn. With the stars coloured by type the meter reads the atlas's buffer as before,
+    // which then holds the maps' light alone: it is read first
+    const typed = maps!.state.on && maps!.state.ready;
+    const mapping = !!lightMap && mapsOn;
+    const keeping = !!still && !!rest;
+    if ((!mapping && !keeping) || typed) { cp.setPipeline(meterPipe); cp.setBindGroup(0, meterBG); cp.dispatchWorkgroups(12, 8); }
     cp.end();
+    // #100: the kept picture: its staged pages, its baked ones, and the picture itself, into the frame's light
+    if (keeping) {
+      const bakeTo = (s: Slab, to: GPUBuffer) => {
+        let g = bakeGroups.get(to);
+        if (!g) bakeGroups.set(to, g = perSlab((sl) => device.createBindGroup({ layout: splatPipeT!.getBindGroupLayout(0), entries: [
+          { binding: 0, resource: { buffer: still!.bakeFrame } }, { binding: 1, resource: { buffer: sl.stars } },
+          { binding: 2, resource: { buffer: to } }, { binding: 3, resource: { buffer: colourBuf } },
+          { binding: 4, resource: { buffer: hueBuf } }, { binding: 5, resource: { buffer: spriteBuf } }, { binding: 8, resource: { buffer: sl.bake } }] })));
+        return g(s);
+      };
+      still!.encode(enc, lightBuf!, fdata, ff[19], 31, 19, { pipe: splatPipeT!, stage: stageGroupT, bake: bakeTo }, rest!,
+        tsQuery ? { querySet: tsQuery, beginningOfPassWriteIndex: 4, endOfPassWriteIndex: 5 } : undefined);
+    }
+    if (mapping) {
+      mapNeutral = certainty === 2 || ((maps!.state.on || maps!.state.box !== null) && maps!.state.ready);
+      mapLook = certainty === 2 ? true : mapNeutral && (maps!.glow() ?? true);   // a map on: the light maps in its colours
+      lightMap.encode(enc, { frame: frameBuf, light: lightBuf!, w: W, h: H, fpx: H / (2 * Math.tan(cam.fov / 2)) }, false, mapLook,
+        tsQuery ? { querySet: tsQuery, beginningOfPassWriteIndex: 2, endOfPassWriteIndex: 3 } : undefined, still?.view);
+    }
+    if ((mapping || keeping) && !typed) { const mp = enc.beginComputePass(); mp.setPipeline(meterPipe); mp.setBindGroup(0, meterBG); mp.dispatchWorkgroups(12, 8); mp.end(); }
     star!.encode(enc);
     const rp = enc.beginRenderPass({
       colorAttachments: [{ view: aside ?? ctx.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store", clearValue: { r: 0, g: 0, b: 0, a: 1 } }],
-      ...(tsQuery ? { timestampWrites: { querySet: tsQuery, endOfPassWriteIndex: 1 } } : {}),
+      ...(tsQuery ? { timestampWrites: { querySet: tsQuery, beginningOfPassWriteIndex: 7, endOfPassWriteIndex: 1 } } : {}),
     });
     if (!maps!.tone(rp)) { rp.setPipeline(tonePipe); rp.setBindGroup(0, toneBG); rp.draw(3); }
+    galpics!.draw(rp);
     if (closeMode) { rp.setPipeline(spritePipe); rp.setBindGroup(0, spriteBG); rp.draw(6, 64); }
     solar!.draw(rp, "far"); star!.draw(rp); solar!.draw(rp, "near");   // a planet behind the star, the star, one in front of it
     rp.end();
     if (aside) bh!.finish(enc, ctx.getCurrentTexture().createView());
+    const summing = sumAsked ? sumLight(enc) : null;
+    const viewing = pictureAsked ? picture(enc) : null;
     const picked = encodePick(enc, gx, gy);
     const hr = histRead.find((h) => !h.busy);
     if (hr) enc.copyBufferToBuffer(histBuf, 0, hr.buf, 0, 65 * 4);
     const doCount = !countBusy && now - countAt > 250;
     if (doCount) { enc.copyBufferToBuffer(spriteBuf, 12, countRead, 0, 4); countAt = now; }
     const doTs = tsQuery && !tsBusy;
-    if (doTs) { enc.resolveQuerySet(tsQuery!, 0, 2, tsResolve!, 0); enc.copyBufferToBuffer(tsResolve!, 0, tsRead!, 0, 16); }
+    if (doTs) { enc.resolveQuerySet(tsQuery!, 0, 8, tsResolve!, 0); enc.copyBufferToBuffer(tsResolve!, 0, tsRead!, 0, 64); }
     device.queue.submit([enc.finish()]);
+    lastSubmit = performance.now(); submitted++;
+    if (snapping) { const f = snapping; snapping = null; f(); }   // the atlas switch's still, of the frame just drawn
+    const c3 = performance.now();
     if (picked) readPick();
+    if (summing) summing();
+    if (viewing) viewing();
     if (aside) bh!.after();
     star!.after(dt);
 
@@ -1715,7 +2172,7 @@ async function main() {
       countRead.mapAsync(GPUMapMode.READ).then(() => {
         const n = new Uint32Array(countRead.getMappedRange())[0];
         countRead.unmap(); countBusy = false;
-        counter.show(n, drawnCount());
+        counter.show(n, total(atlasNow, sliderPos));   // the Stars control's number: every star of the position at the slider, drawn yet or not
       });
     }
     if (doTs) {
@@ -1724,7 +2181,30 @@ async function main() {
         const t = new BigUint64Array(tsRead!.getMappedRange().slice(0));
         tsRead!.unmap(); tsBusy = false;
         const ms = Number(t[1] - t[0]) / 1e6;
-        if (ms > 0 && ms < 1000) { gpuMs = gpuMs * 0.9 + ms * 0.1; budget.gpuSample(ms); }
+        // the kept picture's pass is timed apart: the budget sees the frame without it, as it would draw at no rest
+        const km = keeping && t[5] > t[4] && Number(t[5] - t[4]) < 1e9 ? Number(t[5] - t[4]) / 1e6 : 0;
+        // and only the time the frame's own passes ran: on a GPU other programs share, a frame's first and last
+        // timestamps can be tens of ms apart while its passes took a few (#100: lone frames of 10 to 76 ms, between the
+        // passes, with the frames still coming at the screen's pace). The passes' own times overlap a little, so their
+        // sum is the larger in a frame nothing came between
+        const d = (a: number, b: number) => { const x = t[b] > t[a] ? Number(t[b] - t[a]) / 1e6 : 0; return x < 1000 ? x : 0; };
+        const mm = Number(t[3] - t[2]) / 1e6;
+        const computed = d(0, 6) + km + (mapping && mm > 0 && mm < 1000 ? mm : 0), own = computed + d(7, 1);
+        // The frame's first and last timestamps are from different passes, the last from the render pass. Firefox's
+        // are not on one clock: its span reads negative on most frames and short of the passes in it on the rest, and
+        // its render pass reads nothing on most frames and a frame's worth on others. So the budget had no samples
+        // there and drew every star. A span is the frame's only where it holds the passes in it; else the compute
+        // passes' own sum is, without the render pass (a triangle over the screen and the selected star: little)
+        const wide = ms > 0 && ms < 1000 && ms >= 0.75 * own;
+        const gpuFrame = wide ? (own > 0 ? Math.min(ms, own) : ms) : computed;
+        if (gpuFrame > 0 && gpuFrame < 1000) {
+          const span = wide ? ms : computed;
+          // the stars' pass on its own too: the budget changes the stars by their share of the frame
+          gpuMs = gpuMs * 0.9 + span * 0.1; budget.gpuSample(gpuFrame - km, d(0, 6)); gpuTimes.push(span); gpuSeen++; if (gpuTimes.length > 1000) gpuTimes.shift();
+          if (keeping) { still!.timing(km, gpuFrame - km); keptTimes.push(km); if (keptTimes.length > 1000) keptTimes.shift(); }
+        }
+        if (mapping && mm > 0 && mm < 1000) { mapTimes.push(mm); if (mapTimes.length > 1000) mapTimes.shift(); }
+        gpuLog.push([fid, ms, km, mapping ? mm : 0, d(0, 6), d(7, 1)]); if (gpuLog.length > 2000) gpuLog.shift();
       });
     }
 
@@ -1737,6 +2217,8 @@ async function main() {
       speedo.setDistance(...(bh!.where() ?? whereText(len3(cam.pos))));
     }
     frameN++;
+    netlog?.motion(flight?.move ? "fly" : anim ? "view" : null, cam.pos);
+    cpuParts.push([fid, c0, performance.now() - c0, c1 - c0, c2 - c1, c3 - c2]); if (cpuParts.length > 2000) cpuParts.shift();
     requestAnimationFrame(frame);
   }
 
@@ -1869,8 +2351,8 @@ async function main() {
       row("BP − RP", r.bp_rp, undefined, "", 3);
       row("RUWE (fit quality)", r.ruwe, undefined, "", 2);
       row("Radial velocity", r.radial_velocity, r.radial_velocity_error, "km/s", 2);
-      row("Temperature, Gaia's own fit", r.teff, undefined, "K", 0);
-      row("Dust dimming in G, Gaia's estimate", r.ag, undefined, "mag (not used)", 2);
+      row("Temperature (Gaia fit)", r.teff, undefined, "K", 0);
+      row("Dust dimming in G (Gaia estimate)", r.ag, undefined, "mag (not used)", 2);
     }
     if (r.hip_plx !== undefined) {
       row("Hipparcos parallax", r.hip_plx, r.hip_e_plx, "mas", 2);
@@ -1888,28 +2370,41 @@ async function main() {
     const out: [string, string, string][] = [];
     if (f.gaia && r.bias !== undefined) {
       out.push(["Corrected parallax", `${num(f.plx, 4)} mas`,
-        `${num(r.parallax, 4)} − (${num(r.bias, 4)}) mas: Gaia's published parallax minus the bias Gaia DR4 publishes for it (${esc(r.bias_from)}${r.parallax_from && r.parallax_from !== "gaia_source" ? `; parallax from ${esc(r.parallax_from)}` : ""}).`]);
+        `${num(r.parallax, 4)} − (${num(r.bias, 4)}) mas: the published Gaia parallax minus the bias Gaia DR4 publishes for it (${esc(r.bias_from)}${r.parallax_from && r.parallax_from !== "gaia_source" ? `; parallax from ${esc(r.parallax_from)}` : ""}).`]);
     } else {
       out.push(["Parallax used", `${num(f.plx, 4)} mas`, `Hipparcos new reduction, as published${r.parallax_from ? ` (${esc(r.parallax_from)})` : ""}.`]);
     }
     out.push(["Allowed parallax error", `${num(f.allowed, 4)} mas`, f.gaia
       ? `Stated error ${num(r.parallax_error ?? r.gaia_parallax_error, 4)} mas × ${r.ruwe > 1.4 ? "2.6 (poor fit, RUWE above 1.4)" : "1.3"}, plus 0.007 mas for the uncertainty of the bias.`
       : `Twice the stated Hipparcos error.`]);
-    out.push(["Distance", `${lyOf(f.d)} ly (${sig(f.d, 4)} pc)`, `1000 ÷ ${num(f.plx, 4)} mas.`]);
-    out.push(["Distance range the atlas vouches for", `${lyOf(f.near)} to ${lyOf(f.far)} ly`, `1000 ÷ (parallax ± allowed error). Lopsided: the far end grows faster.`]);
-    if (r.distance_near_pc) out.push(["Range from the stated error alone", `${lyOf(r.distance_near_pc)} to ${lyOf(r.distance_far_pc)} ly`, `1000 ÷ (parallax ± stated error), one standard deviation.`]);
-    out.push(["How sure", `within ${pctStr(f.rel)}`, `Allowed error ÷ parallax. Drawn at the default slider when 10% or less.`]);
+    const g = rangeOf(r);
+    const kind = kindOf(r, g);
+    if (r.member) {
+      out.push(["Distance", `${lyOf(f.d)} ly (${sig(f.d, 4)} pc)`, `${MEMBER_TIP[r.member.kind] ?? MEMBER_TIP.galaxy} The parallax of the star alone would put it at ${lyOf(1000 / f.plx)} ly.`]);
+      if (g) out.push(["Distance range", `${lyOf(g.near)} to ${lyOf(g.far)} ly`, `${esc(r.member.name)}'s distance and depth.`]);
+    } else
+    out.push(["Distance", `${lyOf(f.d)} ly (${sig(f.d, 4)} pc)`, g?.estimated
+      ? `${r.estimate_from === "bailer_jones" ? "Bailer-Jones et al. 2021, photogeometric" : "The catalogue"} estimate: parallax alone is too uncertain.`
+      : kind === "Uncertain" ? `1000 ÷ ${num(f.plx, 4)} mas. The parallax is less than ten times the allowed error.`
+      : `1000 ÷ ${num(f.plx, 4)} mas.`]);
+    // GLOSSARY.md, Distance range: one meaning, two routes
+    const span = (a: number, b: number) => Number.isFinite(b) ? `${lyOf(a)} to ${lyOf(b)} ly` : `${lyOf(a)} ly, no far limit`;
+    if (g && !r.member) out.push([g.estimated || kind === "Uncertain" ? "Distance range" : "Distance range", span(g.near, g.far), g.estimated
+      ? `The bounds are the 16th and 84th percentiles. There is roughly a two-in-three chance the distance lies between them.`
+      : `1000 ÷ (parallax ± allowed error). There is roughly a two-in-three chance the distance lies in this range. The far end grows faster than the near end.${Number.isFinite(g.far) ? "" : " There is no upper limit when the allowed error equals or exceeds the parallax."}`]);
+    if (!g?.estimated && r.distance_near_pc) out.push(["Range from the stated error alone", span(r.distance_near_pc, r.distance_far_pc ?? Infinity), `1000 ÷ (parallax ± stated error), one standard deviation.`]);
+    out.push(["Distance error", `within ${pctStr(f.rel)}`, `Allowed error ÷ parallax. The default filter includes errors up to 10%.`]);
     if (r.colour_index !== undefined) out.push(["Colour index", `${num(r.colour_index, 3)}`, `From ${esc(r.colour_from)}${r.colour_from === "bp_rp" ? " (Gaia BP − RP)" : ""}.`]);
-    if (r.temperature_k !== undefined) out.push(["Temperature", r.colour_from === "none" ? "N/A" : tempStr(r), r.colour_from === "none" ? `No colour was measured, so there is nothing to work it out from. Drawn in the Sun's colour.` : `From the colour index, by a colour-temperature fit; drawn as a black body at this temperature.`]);
+    if (r.temperature_k !== undefined) out.push(["Temperature", r.colour_from === "none" ? "N/A" : tempStr(r), r.colour_from === "none" ? `No measured colour. The map uses the colour of the Sun and gives no temperature.` : `A colour–temperature fit converts the colour index to temperature. The map uses the black-body colour at that temperature.`]);
     if (r.v_mag !== undefined) out.push(["Brightness seen from the Sun", `V ${num(r.v_mag, 2)}`, `From ${esc(r.v_from)}${r.v_from === "g_and_colour" ? " (G converted with the colour)" : ""}. No dust correction.`]);
     if (r.abs_mag_v !== undefined) out.push(["Brightness at 10 pc", `V ${num(r.abs_mag_v, 2)}`, `V − 5 log₁₀(distance ÷ 10 pc).`]);
     const sz = starSize(r, T_of, f.rel);
-    if (sz.total) out.push(["Light it gives out", lumStr(sz.L), `All wavelengths: brightness at 10 pc plus the bolometric correction for its temperature (Torres 2010, from Flower 1996), against the Sun's 4.83.`]);
+    if (sz.total) out.push(["Luminosity", lumStr(sz.L), `Brightness at 10 pc plus the temperature-dependent bolometric correction (Torres 2010, from Flower 1996), relative to 4.83 for the Sun. This covers all wavelengths.`]);
     out.push(["Size", sz.R === null ? "N/A" : `${sig(sz.R, 2)} × Sun`, sz.R === null
       ? `${sz.why}. Sized only between ${SIZE_T[0].toLocaleString("en")} and ${SIZE_T[1].toLocaleString("en")} K, within 20% distance error and 1,000 light-years, or from a published size.`
       : sz.pub ? `${esc(sz.why)}, so the size is ${esc(sz.pub.note[0].toLowerCase() + sz.pub.note.slice(1))}. ${esc(sz.pub.ref)}`
-      : `√(light) ÷ (temperature ÷ 5,772 K)², the radius a ball that hot needs to give out that much light.`]);
-    out.push(["Placement", `x ${sig(r.x, 5)}, y ${sig(r.y, 5)}, z ${sig(r.z, 5)} pc`, `Sun-centred galactic: x toward the galaxy's centre, z toward its north pole. From position and distance.`]);
+      : `√(light) ÷ (temperature ÷ 5,772 K)², the radius for this luminosity and temperature.`]);
+    out.push(["Placement", `x ${sig(r.x, 5)}, y ${sig(r.y, 5)}, z ${sig(r.z, 5)} pc`, `Sun-centred galactic: x toward the galactic centre, z toward the galactic north pole. From position and distance.`]);
     return out;
   }
 
@@ -1936,8 +2431,8 @@ async function main() {
       <div class="head"><span class="dot" style="background:${swatch(r)}"></span><div><h2>${esc(f.title)}</h2>
       <div class="sub">${f.others.map(esc).join(", ")}</div></div></div>
       <div class="big">${lyOf(f.d)} light-years</div>
-      <div class="range">${lyOf(f.near)} to ${lyOf(f.far)} ly, sure within ${pctStr(f.rel)}</div>${certBar(f.rel)}
-      <h3>Derived, and how</h3>
+      <div class="range">${lyOf(f.near)} to ${lyOf(f.far)} ly, error within ${pctStr(f.rel)}</div>${certBar(f.rel)}
+      <h3>Calculated values</h3>
       ${sentences
         ? der.map(([l, v, how]) => `<p><b>${l}: ${v}.</b> <span class="how">${how}</span></p>`).join("")
         : `<table class="der">${der.map(([l, v, how]) => `<tr><td>${l}</td><td class="n">${v}</td></tr><tr class="how"><td colspan="2">${how}</td></tr>`).join("")}</table>`}
@@ -1952,7 +2447,7 @@ async function main() {
     return `<div class="t1"><span class="dot" style="background:${swatch(r)}"></span><b>${esc(f.title)}</b></div>
       <div class="t2">${lyOf(f.d)} ly, within ${pctStr(f.rel)}</div>
       <div class="t2">V ${num(r.v_mag, 1)}, ${tempStr(r)}</div>
-      <button class="more">More</button>`;
+      <button class="more">Details</button>`;
   }
   function story(r: Rec) {
     const f = facts(r);
@@ -1960,9 +2455,9 @@ async function main() {
     const name = f.iau ? `${esc(f.title)}${f.bayer[0] ? ` (${esc(f.bayer[0].label)})` : ""}` : esc(f.title);
     const t = Math.round(r.temperature_k ?? 0).toLocaleString("en");
     const vis = r.v_mag < 6.5 ? "bright enough to see without a telescope" : r.v_mag < 9 ? "visible in binoculars" : "visible only in a telescope";
-    const p1 = `<p class="lead">${name} is <b>${lyOf(f.d)} light-years</b> from the Sun. We're sure of that to within ${pctStr(f.rel)}: it lies between ${lyOf(f.near)} and ${lyOf(f.far)} light-years.</p>`;
-    const p2 = `<p>${who} measured its parallax, the tiny shift in its position as Earth goes round the Sun, as ${num(r.parallax ?? f.plx, 3)} milliarcseconds${f.gaia && r.bias !== undefined ? `, and Gaia's own correction makes that ${num(f.plx, 3)}` : ""}. A parallax of one milliarcsecond means 1,000 parsecs, 3,262 light-years.</p>`;
-    const p3 = `<p>Its colour says its surface is about ${t} kelvin, so it is drawn in the colour of a body that hot. From the Sun it shines at magnitude ${num(r.v_mag, 1)}, ${vis}; set 10 parsecs away it would be magnitude ${num(r.abs_mag_v, 1)}.</p>`;
+    const p1 = `<p class="lead">${name} is <b>${lyOf(f.d)} light-years</b> from the Sun. The estimated error is ${pctStr(f.rel)}. The likely range is between ${lyOf(f.near)} and ${lyOf(f.far)} light-years.</p>`;
+    const p2 = `<p>${who} measured the parallax, the tiny shift in position as Earth goes round the Sun, as ${num(r.parallax ?? f.plx, 3)} milliarcseconds${f.gaia && r.bias !== undefined ? `, and the Gaia correction makes that ${num(f.plx, 3)}` : ""}. A parallax of one milliarcsecond means 1,000 parsecs, 3,262 light-years.</p>`;
+    const p3 = `<p>The colour suggests a surface temperature of about ${t} kelvin. The map shows the corresponding colour. Seen from the Sun, it has magnitude ${num(r.v_mag, 1)} (${vis}). At 10 parsecs it would have magnitude ${num(r.abs_mag_v, 1)}.</p>`;
     return `<button class="x" title="Close (Esc)">×</button><div class="srow"><span class="dot" style="background:${swatch(r)}"></span><div>${p1}${p2}${p3}</div></div>
       <details><summary>The record: ${esc(f.id)}</summary>${table3(published(r))}
       <table class="der">${derived(r, f).map(([l, v, how]) => `<tr><td>${l}</td><td class="n">${v}</td></tr><tr class="how"><td colspan="2">${how}</td></tr>`).join("")}</table>
@@ -1970,41 +2465,23 @@ async function main() {
       <div class="links">${linksHtml(f)}</div>`;
   }
 
-  // ---------- card D, the owner's picks: B's tag with more, A's sheet as pictures, explanations on hover ----------
-  const tip = (text: string) => ` data-tip="${esc(text)}"`;
+  // ---------- card D, the owner's picks: the small card, A's sheet as pictures, explanations on hover ----------
   const T_of = (bprp: number) => { const c = Math.min(5, Math.max(-0.6, bprp)); return 5040 / (0.4929 + 0.5092 * c - 0.0353 * c * c); };
   const lumOf = (absV: number) => Math.pow(10, -0.4 * (absV - 4.83));
   const lumStr = (L: number) => L >= 100 ? `${sig(L, 2)} × Sun` : L >= 1 ? `${L.toFixed(1)} × Sun` : `${sig(L, 2)} × Sun`;
 
   // the fly-to button: one markup for the small card, the Sun's card and the star sheet (#84)
-  const FLY_BTN = `<button class="fly" title="Fly to it (or double-click the star)"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/><path d="M8 0v3M8 13v3M0 8h3M13 8h3"/></svg></button>`;
-  function tagD(r: Rec) {
-    const f = facts(r);
-    const L = starSize(r, T_of, f.rel).L;
-    const eye = r.v_mag < 6.5 ? "seen by eye" : r.v_mag < 9 ? "binoculars" : "telescope";
-    return `${'<button class="x" title="Close">×</button>'}<div class="t1"><span class="dot" style="background:${swatch(r)}"></span><b>${esc(f.title)}</b></div>
-      ${f.others.length ? `<div class="t2 dimmer">${esc(f.others.slice(0, 2).join(", "))}</div>` : ""}
-      <div class="t2">${lyOf(f.d)} ly <span class="dimmer">(${lyOf(f.near)} to ${lyOf(f.far)})</span></div>
-      <div class="t2">${certBar(f.rel).replace('class="cert"', 'class="cert mini"')}<span class="dimmer">within ${pctStr(f.rel)}</span></div>
-      <div class="t2">V ${num(r.v_mag, 1)}, ${eye}</div>
-      <div class="t2">${tempStr(r)}${r.hip_sptype ? `, ${esc(String(r.hip_sptype).replace(/\.+$/, ""))}` : ""}</div>
-      <div class="t2">${lumStr(L)}</div>
-      <div class="t2 dimmer">${esc(r.catalogue)}</div>
-      <div class="tagbtns"><button class="more">More</button>${FLY_BTN}</div>`;
-  }
-
+  const FLY_BTN = `<button class="fly" title="Fly to star (double-click)"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/><path d="M8 0v3M8 13v3M0 8h3M13 8h3"/></svg></button>`;
   let sheetRow = -1;
-  const starSheet = createSheet({ facts, published, provenance, derived, esc, num, sig, lyOf, pctStr, swatch, T_of, R0, fly: FLY_BTN });
+  const starSheet = createSheet({ facts, published, provenance, derived, esc, num, sig, lyOf, pctStr, swatch, T_of, R0, fly: FLY_BTN, record: (r: Rec) => recLink(r) });
   const SUN_REC = { sun: true };
   function sunTag() {
-    return `<button class="x" title="Close">×</button><div class="t1"><span class="dot" style="background:${swatch({ colour_index: 0.82 })}"></span><b>Sun</b></div>
-      <div class="t2">1 AU <span class="dimmer">(${num(sunLightMinutes(), 1)} light-minutes)</span></div>
-      <div class="t2">V ${num(SUN.V, 2)}, absolute ${num(SUN.MV, 2)}</div>
-      <div class="t2">${SUN.T.toLocaleString("en")} K, ${SUN.TYPE}</div>
-      <div class="t2">${num(SUN.AGE_MYR / 1000, 2)} billion years old</div>
-      <div class="t2 dimmer">${lyOf(Math.hypot(R0, ZSUN))} ly from the galaxy's centre</div>
-      <div class="tagbtns"><button class="more">More</button>${FLY_BTN}</div>`;
+    return smallCard({ title: "Sun", dot: swatch({ colour_index: 0.82 }), main: "Origin", mainTip: `Every distance on the map is from the Sun. ${num(sunLightMinutes(), 1)} light-minutes from the Earth`,
+      kind: SUN.TYPE, kindTip: `${lyOf(Math.hypot(R0, ZSUN))} ly from the galactic centre`,
+      facts: [["Brightness", `V ${num(SUN.V, 2)}`, `Absolute magnitude ${num(SUN.MV, 2)}`], ["Temperature", `${SUN.T.toLocaleString("en")} K`], ["Age", `${num(SUN.AGE_MYR / 1000, 2)} billion years`]],
+      buttons: `<button class="more">Details</button>${FLY_BTN}` });
   }
+
 
   // one tooltip for everything that carries data-tip, SVG parts included
   const tipEl = document.getElementById("tip")!;
@@ -2026,8 +2503,7 @@ async function main() {
     const step = (now: number) => {
       const t = Math.min(1, (now - t0) / 900), e = 1 - Math.pow(1 - t, 3);
       sliderPos = from + (to - from) * e;
-      const inp = document.querySelector<HTMLInputElement>("#certainty input"); if (inp) inp.value = String(sliderPos);
-      updateCertaintyCount();
+      updateCertaintyCount(); starsCtl?.sync();
       if (t < 1) requestAnimationFrame(step); else done?.();
     };
     requestAnimationFrame(step);
@@ -2041,7 +2517,7 @@ async function main() {
     const el = document.getElementById("sinfo")!, f: Rec = h.facts ?? {};
     const num = (v: number, d: number) => Number(v).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
     const rows: [string, string][] = [];
-    if (f.v_mag !== undefined) rows.push(["Brightness seen from here", `V ${num(f.v_mag, 2)}`]);
+    if (f.v_mag !== undefined) rows.push(["Apparent brightness", `V ${num(f.v_mag, 2)}`]);
     if (f.sptype) rows.push(["Spectral type", f.sptype]);
     if (f.parallax !== undefined) rows.push(["Parallax", `${num(f.parallax, 2)} mas` + (f.parallax_error !== undefined ? ` \u00b1 ${num(f.parallax_error, 2)}` : "")]);
     if (f.ra !== undefined && f.dec !== undefined) rows.push(["In the sky", `RA ${num(f.ra, 2)}\u00b0, Dec ${num(f.dec, 2)}\u00b0`]);
@@ -2064,16 +2540,22 @@ async function main() {
     if (!selected) return;
     solar?.release();
     const r = selected.rec;
-    if (!r) { tagEl.className = "ui"; tagEl.innerHTML = `<div class="t2">Reading the record…</div>`; return; }
+    if (!r) { tagEl.className = "ui"; tagEl.innerHTML = `<div class="t2">Loading star data…</div>`; return; }
     if (r.error) { tagEl.className = "ui"; tagEl.innerHTML = `<div class="t2">${esc(r.error)}</div>`; return; }
+    meterPick();
+    if (r.treeOnly) {
+      // a star new in 1.4 (#99): its small card, and with More its sheet, as every other star's
+      if (more) { cardEl.className = "ui sheet"; cardEl.innerHTML = treeSheet(r); if (sheetRow !== selected.row) { cardEl.scrollTop = 0; sheetRow = selected.row; } }
+      else { tagEl.className = "ui"; tagEl.innerHTML = treeTag(r); tagEl.querySelector<HTMLButtonElement>(".more")!.onclick = () => { more = true; renderCard(); if (selected && Number.isFinite(selected.pos[0])) nudgeIntoView(selected.pos); }; }
+    }
     // the Sun has the same card and sheet in every look (#88)
-    if (r.sun || cardLook.key === "D") {
+    else if (r.sun || cardLook.key === "D") {
       if (more) {
         cardEl.className = "ui sheet"; cardEl.innerHTML = r.sun ? starSheet.sunHtml(ZSUN) : starSheet.html(r);
         starSheet.wire(cardEl);
         if (sheetRow !== selected.row) { cardEl.scrollTop = 0; sheetRow = selected.row; }   // a new star opens at its top
       }
-      else { tagEl.className = "ui"; tagEl.innerHTML = r.sun ? sunTag() : tagD(r); tagEl.querySelector<HTMLButtonElement>(".more")!.onclick = () => { more = true; renderCard(); if (selected && Number.isFinite(selected.pos[0])) nudgeIntoView(selected.pos); }; }
+      else { tagEl.className = "ui"; tagEl.innerHTML = r.sun ? sunTag() : starTag(r); tagEl.querySelector<HTMLButtonElement>(".more")!.onclick = () => { more = true; renderCard(); if (selected && Number.isFinite(selected.pos[0])) nudgeIntoView(selected.pos); }; }
     } else if (cardLook.key === "A") { cardEl.className = "ui sheet"; cardEl.innerHTML = sheet(r, false); }
     else if (cardLook.key === "B") {
       if (more) { cardEl.className = "ui sheet"; cardEl.innerHTML = sheet(r, true); }
@@ -2085,6 +2567,50 @@ async function main() {
     tagEl.querySelector<HTMLButtonElement>(".x")?.addEventListener("click", closeCard);
     document.body.classList.toggle("sheet-open", cardEl.classList.contains("sheet"));
   }
+  // the dock's height, for what opens from it to end above it (index.html: --dock-h)
+  { const dock = document.getElementById("dock")!, set = () => document.documentElement.style.setProperty("--dock-h", `${Math.ceil(dock.getBoundingClientRect().height)}px`);
+    new ResizeObserver(set).observe(dock); set(); }
+  // the distance meter takes each star picked while it is on
+  const meter = createMeter({ dock: document.getElementById("dock")!, deselect: () => { closeCard(); structs?.escape(); solar?.release(); },
+    frame: (a, b) => framePair(a, b), current: () => objectPoint() ?? meterStar() });
+  // both stars of the meter side by side: the camera off the middle of the line between them, square to it, on the
+  // Sun's side, far enough back that the line takes about two thirds of the view
+  function framePair(a: V3, b: V3) {
+    anim = null;
+    const mid = mul3(add3(a, b), 0.5), ab = sub3(b, a), L = len3(ab);
+    if (!(L > 0)) return;
+    const u = mul3(ab, 1 / L), toSun = sub3([0, 0, 0], mid);
+    let n = sub3(toSun, mul3(u, toSun[0] * u[0] + toSun[1] * u[1] + toSun[2] * u[2]));
+    if (len3(n) < 1e-9 * Math.max(1, len3(mid))) n = [u[1], -u[0], 0];
+    if (len3(n) < 1e-12) n = [0, u[2], -u[1]];
+    n = mul3(n, 1 / len3(n));
+    const toPos = add3(mid, mul3(n, 1.3 * L));
+    const far = len3(sub3(mid, cam.pos));
+    const fromLook = add3(cam.pos, mul3(forward(), Math.max(1e-6, far)));
+    flight = { t0: performance.now(), dur: Math.max(1800, 1800 + Math.min(2200, 500 * Math.log10(1 + far))), target: mid, fromPos: [...cam.pos] as V3, toPos, fromLook, fov0: cam.fov, fov1: 60 * Math.PI / 180, move: true, lift: 0 };
+  }
+  function meterStar(): MeterStar | null {
+    const r = selected?.rec;
+    if (!selected || !r || r.error || !Number.isFinite(selected.pos[0])) return null;
+    let name: string, g: { near: number; d: number; far: number } | null;
+    if (r.sun) { name = "Sun"; g = null; }
+    else if (r.treeOnly) { name = r.source_id ? `Gaia DR4 ${r.source_id}` : r.hip ? `HIP ${r.hip}` : "A star"; g = r.range; }
+    else { name = facts(r).title; g = rangeOf(r); }
+    const d = Math.hypot(...selected.pos), k = g && g.d > 0 ? d / g.d : 1;
+    return { row: selected.row, name, pos: [...selected.pos] as [number, number, number], near: g ? g.near * k : d, d, far: g ? g.far * k : d };
+  }
+  // round 7: an object picked (a black hole, a planet, a cluster, a galaxy) is a point with no range, where the camera
+  // flies to it. A constellation or an arm's outline is none: picked while measuring, the meter still asks
+  function objectPoint(): MeterStar | null {
+    const st = structs?.point(), so = st ? null : solar?.picked();
+    const o = st ? st : so ? { ...so, key: `p:${so.name}` } : null;
+    if (!o) return null;
+    const d = len3(o.pos);
+    return { row: -1, name: o.name, pos: o.pos, near: d, d, far: d, key: o.key };
+  }
+  let meterArmed = false;
+  function meterPick() { if (!meterArmed || !meter.active()) return; const st = meterStar(); if (st) meter.picked(st); }
+  function meterObject() { if (!meterArmed || !meter.active()) return; const o = objectPoint(); if (o) meter.picked(o); }
   function selectSun(jump: boolean) {
     structs?.escape();
     selected = { row: SUN_ROW, pos: [0, 0, 0], rec: SUN_REC }; more = false; renderCard();
@@ -2112,21 +2638,25 @@ async function main() {
     // selecting turns the view to the star, which becomes the pivot for dragging
     if (selected) faceTo(selected.pos);
   }
-  function faceTo(target: V3) {
+  function faceTo(target: V3, lift = 0) {
     const d = len3(off(target));
     if (d < (bh?.is(target) ? 1e-14 : 1e-12)) return;
     // within 0.05 pc (a planet, a probe) the look point starts at the target's own distance, not a parsec ahead
     const fromLook = add3(cam.pos, mul3(forward(), d < 0.05 ? d : Math.max(1, d)));
-    flight = { t0: performance.now(), dur: 600, target, fromPos: [...cam.pos] as V3, toPos: [...cam.pos] as V3, fromLook, lookRel: add3(off(target), mul3(forward(), d < 0.05 ? d : Math.max(1, d))), fov0: cam.fov, fov1: cam.fov, move: false };
+    flight = { t0: performance.now(), dur: 600, target, fromPos: [...cam.pos] as V3, toPos: [...cam.pos] as V3, fromLook, lookRel: add3(off(target), mul3(forward(), d < 0.05 ? d : Math.max(1, d))), fov0: cam.fov, fov1: cam.fov, move: false, lift };
   }
   const RSUN_PC = 2.2546e-8;
+  // the size star.ts draws a star at. A star of a tree past v (#99) has no distance error to size it by: it is drawn at
+  // the size its brightness and colour suggest
+  function drawnOf(r: Rec) { return drawnSize(r, T_of, r.sun ? 0 : r.treeOnly ? Infinity : facts(r).rel); }
   function radiusPc(r: Rec): number {
-    // the size star.ts draws it at: every distance to a star goes by it
-    return r.sun ? RSUN_PC : r.distance_pc ? drawnSize(r, T_of, facts(r).rel).R * RSUN_PC : NaN;
+    // every distance to a star goes by it. A tree star's card has no distance_pc: it went without a size, so the wheel
+    // and the keys flew straight through it (owner's smoke test, 2026-12-26)
+    return r.sun ? RSUN_PC : !r.error && (r.distance_pc || r.treeOnly) ? drawnOf(r).R * RSUN_PC : NaN;
   }
   function approachSelected() {
     // G: fly in to 10 radii, where the disc fills about a tenth of the view
-    if (!selected || !Number.isFinite(selected.pos[0]) || !selected.rec) { toast("Select a star first, then G flies close to it"); return; }
+    if (!selected || !Number.isFinite(selected.pos[0]) || !selected.rec) { toast("Pick a star, then press G to fly closer"); return; }
     const Rpc = radiusPc(selected.rec);
     if (!Number.isFinite(Rpc)) { toast("No size for this star"); return; }
     jumpTo(selected.pos, 10 * Rpc);
@@ -2139,14 +2669,48 @@ async function main() {
     selected = { row, pos: [NaN, NaN, NaN], rec: null }; more = false;
     renderCard();
     let res: Response, rec: Rec;
-    try { res = await fetch(`/api/card?row=${row}`); rec = await res.json(); }
+    // a star of a tree past v (#99: the Estimated layer) has no row in the cards' file: its card is read from its record
+    const tree = pool?.treeOf(row) ?? "v";
+    if (tree !== "v") {
+      const got = await treeCard(row, tree);
+      if (selected?.row !== row) return;
+      selected.rec = got;
+      if (!got.error) selected.pos = [got.x, got.y, got.z];
+      renderCard();
+      if (!got.error && (then === "jump" || flyWhenReady)) flyToSelected(); else if (!got.error && !flight?.move) faceSelected();
+      return;
+    }
+    // Measured and Full name a star of Light a member as its tile's card does (memberOf, as pipeline/hf_export.py), not
+    // as Light's member column does: for 11 stars they differ (an object's cone, a range just past the match)
+    const tileMember = TILES && tileBuild ? starCard(tileBuild, row).then((c) => c ? memberOf(c.x, c.y, c.z, c.near, c.far) : undefined)
+      .catch(() => undefined) : undefined;
+    try {
+      res = await fetch(`/api/card?row=${row}${ROWS}`); rec = await res.json(); if (TILES && res.ok) rec.tree = TREE_NAMES.v;
+      // a Measured star new in 1.4 has no card on the server: its short card, as an Estimated star's (#99)
+      if (TILES && res.status === 404 && tileBuild?.todayStars) {
+        const got = await treeCard(row, "v");
+        if (selected?.row !== row) return;
+        selected.rec = got;
+        if (!got.error) selected.pos = [got.x, got.y, got.z];
+        renderCard();
+        if (!got.error && (then === "jump" || flyWhenReady)) flyToSelected(); else if (!got.error && !flight?.move) faceSelected();
+        return;
+      }
+    }
     catch (e) {
       // a record that cannot be read must say so, not hang on "Reading the record"
       if (selected?.row !== row) return;
       console.error(e);
-      selected.rec = { catalogue: "?", error: "This star's record could not be loaded." };
+      selected.rec = { catalogue: "?", error: "The record for this star could not be loaded." };
       renderCard(); return;
     }
+    const fromTile = res.ok ? await tileMember : undefined;
+    if (fromTile !== undefined) {
+      rec.member = fromTile;
+      // a member's range is its object's (range.ts reads it from these)
+      if (fromTile) { rec.member_near_pc = fromTile.near; rec.member_far_pc = fromTile.far; }
+    }
+    else if (res.ok && rec.member) rec.member = await clusterNamed(rec.member).catch(() => null);
     if (selected?.row !== row) return;
     selected.rec = res.ok ? rec : { catalogue: "?", error: rec.error };
     if (res.ok) selected.pos = [rec.x, rec.y, rec.z];
@@ -2154,6 +2718,68 @@ async function main() {
     if ((then === "jump" || flyWhenReady) && res.ok) flyToSelected();
     // a late record (the second click of a double-click asks again) must not swap a flight already under way for a turn
     else if (res.ok && !flight?.move) faceSelected();
+  }
+
+  /** The short card of a star new in 1.4 (#99), read from its tile's files: its layer, place, distance and its range,
+   *  absolute magnitude, and its Gaia id with a link to its record in the archive. */
+  async function treeCard(row: number, tree: string): Promise<Rec> {
+    const name = TREE_NAMES[tree] ?? tree;
+    const c = await starCard(tileBuild!, row).catch(() => null);
+    if (!c) return { catalogue: "?", tree: name, error: `The card for this ${name.toLowerCase()} star could not be read.` };
+    const dist = Math.hypot(c.x, c.y, c.z);
+    const member = await memberOf(c.x, c.y, c.z, c.near, c.far).catch(() => null);
+    // abs_mag_v and colour_index as the splat pass reads them from the same record: the size it is drawn at up close
+    const M = (c.p & 0xffff) / 1000 - 15, ci = (c.p >>> 16) & 255;
+    return { treeOnly: true, tree: name, member, x: c.x, y: c.y, z: c.z, dist, abs_mag: M, colour_byte: ci, abs_mag_v: M, colour_index: ci / 255 * 5.6 - 0.6,
+      // a member's range is its object's (a clipped bound is not), as pipeline/hf_export.py writes it
+      source_id: c.id, hip: c.hip, range: member ? { near: member.near, d: dist, far: member.far, estimated: tree !== "v" }
+        : c.near > 0 ? { near: c.near, d: dist, far: c.far, estimated: tree !== "v" } : null,
+      ...(c.values ? { mh: c.values.mh, mh_from: c.values.mhFrom, age: c.values.age, age_lo: c.values.ageLo, age_hi: c.values.ageHi } : {}) };
+  }
+  const treeLink = (r: Rec) => r.source_id ? `https://gea.esac.esa.int/tap-server/tap/sync?REQUEST=doQuery&LANG=ADQL&FORMAT=csv&QUERY=${encodeURIComponent(`SELECT * FROM gaiadr4.gaia_source WHERE source_id = ${r.source_id}`)}` : "";
+  /** The sheet of a star new in 1.4: what its small card says, with charts (sheet.ts). */
+  function treeSheet(r: Rec) {
+    const sub = r.member ? `In ${esc(r.member.name)}` : esc(r.tree);
+    const distTip = r.member ? MEMBER_TIP[r.member.kind] ?? MEMBER_TIP.galaxy : r.tree === TREE_NAMES.v ? CARD_TIP.m : CARD_TIP.e;
+    const distFrom = r.member ? `The distance of ${esc(r.member.name)}` : r.tree === TREE_NAMES.v ? "The Gaia DR4 parallax of the star" : "Bailer-Jones et al. 2021, from the parallax and a model of the galaxy";
+    return starSheet.treeHtml(r, { sub, distTip, distFrom, link: treeLink(r) });
+  }
+
+  // ---------- the small card, the same for today's stars and the tile stars ----------
+  const rangeRow = (g: { near: number; d: number; far: number }) => rangeHtml(g, lyOf);
+  function starTag(r: Rec) {
+    const f = facts(r), g = rangeOf(r), kind = kindOf(r, g);
+    const L = starSize(r, T_of, f.rel).L;
+    const eye = r.v_mag < 6.5 ? "seen by eye" : r.v_mag < 9 ? "seen in binoculars" : "seen only in a telescope";
+    // a member names its object, as a tree star's card does
+    return smallCard({ title: f.title, dot: swatch(r), also: f.others.slice(0, 2).join(", "), main: `${lyOf(f.d)} ly`,
+      kind: r.member ? `In ${r.member.name}` : kind, kindEst: !!r.member || kind !== "Measured",
+      kindTip: r.member ? MEMBER_TIP[r.member.kind] ?? MEMBER_TIP.galaxy
+        : KIND_TIP[kind] + (g?.estimated && r.estimate_from === "bailer_jones" ? " Distance from Bailer-Jones et al. (2021)." : ""),
+      range: g ? rangeRow(g) : "",
+      facts: [
+        ["Brightness", `V ${num(r.v_mag, 1)}`, `Magnitude seen from here, ${eye}`],
+        ["Temperature", r.colour_from === "none" ? "N/A" : `${Math.round(r.temperature_k ?? 0).toLocaleString("en")} K`, `Surface temperature, from the colour${r.hip_sptype ? `; type ${String(r.hip_sptype).replace(/\.+$/, "")}` : ""}`],
+        ["Light", lumStr(L), "Light given out, compared with the Sun"]],
+      buttons: `<button class="more">Details</button>${FLY_BTN}` });
+  }
+  // the star's record, in the head of its sheet: Gaia DR4 in the ESA archive, else Hipparcos (the new reduction) in VizieR, else none
+  function recLink(r: Rec) {
+    const gaia = treeLink(r), url = gaia || (r.hip ? `https://vizier.cfa.harvard.edu/viz-bin/VizieR-5?-source=I/311/hip2&HIP=${r.hip}` : "");
+    return url ? `<a class="rec" href="${url}" target="_blank" rel="noopener" title="${gaia ? "Gaia DR4 record in the ESA archive" : "Hipparcos record, new reduction (VizieR)"}">Record ↗</a>` : "";
+  }
+  function treeTag(r: Rec) {
+    const id = r.source_id ? `Gaia DR4 ${r.source_id}` : r.hip ? `HIP ${r.hip}` : "A star";
+    const gyr = (v: number) => num(v, v < 1 ? 2 : 1), dex = (v: number) => `${v > 0 ? "+" : v < 0 ? "\u2212" : ""}${num(Math.abs(v), 2)}`;
+    const fs: Fact[] = [["Abs. magnitude", num(r.abs_mag, 1), "How bright it would be 10 parsecs away"]];
+    if ("mh" in r) {
+      fs.push(["Age", r.age === null ? null : `${gyr(r.age)} Gyr`, `Gaia DR4, FLAME${r.age !== null && r.age_lo !== null && r.age_hi !== null ? `: ${gyr(r.age_lo)} to ${gyr(r.age_hi)} billion years, two chances in three` : ""}`]);
+      fs.push(["Metallicity", r.mh === null ? null : `${dex(r.mh)} dex`, `[M/H] compared with the Sun, Gaia DR4${r.mh_from ? `, ${r.mh_from}` : ""}`]);
+    }
+    return smallCard({ title: id, main: `${lyOf(r.dist)} ly`,
+      kind: r.member ? `In ${r.member.name}` : r.tree, kindEst: !!r.member || r.tree !== TREE_NAMES.v,
+      kindTip: r.member ? MEMBER_TIP[r.member.kind] ?? MEMBER_TIP.galaxy : r.tree === TREE_NAMES.v ? CARD_TIP.m : CARD_TIP.e,
+      range: r.range ? rangeRow(r.range) : "", facts: fs, buttons: `<button class="more">Details</button>${FLY_BTN}` });
   }
 
   function widenTarget(row: number): number | null {
@@ -2290,8 +2916,33 @@ async function main() {
   const pickBG = device.createBindGroup({ layout: pickBGL, entries: [
     { binding: 0, resource: { buffer: frameBuf } }, { binding: 1, resource: { buffer: starBuf } },
     { binding: 2, resource: { buffer: pickUni } }, { binding: 3, resource: { buffer: pickRes } }] });
+  // #100: the same two passes through the tiles' page lists, a bind group a slab
+  let pickT: null | { best: GPUComputePipeline; which: GPUComputePipeline; group: (s: Slab) => GPUBindGroup; stage: (s: Slab) => GPUBindGroup; kept: (s: Slab) => GPUBindGroup } = null;
+  if (pool) {
+    const bgl = device.createBindGroupLayout({ entries: [
+      { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: "uniform" } },
+      { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: "read-only-storage" } },
+      { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: "uniform" } },
+      { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: "storage" } },
+      { binding: 8, visibility: GPUShaderStage.COMPUTE, buffer: { type: "read-only-storage" } }] });
+    const layout = device.createPipelineLayout({ bindGroupLayouts: [bgl] }), module = device.createShaderModule({ code: PICK_T });
+    pickT = {
+      best: device.createComputePipeline({ layout, compute: { module, entryPoint: "best" } }),
+      which: device.createComputePipeline({ layout, compute: { module, entryPoint: "which" } }),
+      group: perSlab((s) => device.createBindGroup({ layout: bgl, entries: [
+        { binding: 0, resource: { buffer: frameBuf } }, { binding: 1, resource: { buffer: s.stars } },
+        { binding: 2, resource: { buffer: pickUni } }, { binding: 3, resource: { buffer: pickRes } }, { binding: 8, resource: { buffer: s.list } }] })),
+      // the kept picture's stars can be picked while their pages are here: those fading in, and those in it
+      stage: perSlab((s) => device.createBindGroup({ layout: bgl, entries: [
+        { binding: 0, resource: { buffer: frameBuf } }, { binding: 1, resource: { buffer: s.stars } },
+        { binding: 2, resource: { buffer: pickUni } }, { binding: 3, resource: { buffer: pickRes } }, { binding: 8, resource: { buffer: s.stage } }] })),
+      kept: perSlab((s) => device.createBindGroup({ layout: bgl, entries: [
+        { binding: 0, resource: { buffer: frameBuf } }, { binding: 1, resource: { buffer: s.stars } },
+        { binding: 2, resource: { buffer: pickUni } }, { binding: 3, resource: { buffer: pickRes } }, { binding: 8, resource: { buffer: s.kept } }] })),
+    };
+  }
   // 1.2 (#67): Star type and the colour-brightness chart
-  maps = createMaps({ device, format, common: COMMON, splat: SPLAT, pick: PICK, frame: frameBuf, stars: starBuf, sprites: spriteBuf,
+  maps = createMaps({ device, format, common: COMMON, splat: pool ? SPLAT_T : SPLAT, pick: pool ? PICK_T : PICK, pool, frame: frameBuf, stars: starBuf, sprites: spriteBuf,
     colours: colourBuf, hues: hueBuf, pickAt: pickUni, pickOut: pickRes, held: N, inFile: IN_FILE, temperature: meta.colours, toast,
     starsColoured: () => { if (certaintyColour) setErrorColours(false); }, errorColours: () => certaintyColour });
   type Figure = ReturnType<NonNullable<typeof structs>["onLine"]>;
@@ -2301,7 +2952,9 @@ async function main() {
   const FIGURE_MAG = 5.5;
   const pickStructure = (it?: Figure) => {   // a structure or a star is selected, never both
     if (!structs!.click(it ?? undefined)) return false;
-    solar?.release(); closeCard(); structs!.refreshInfo(); const c = structs!.pivot(); if (c) nudgeIntoView(c); return true;
+    // the view turns to it, as to a clicked star, so a drag circles it from the middle of the screen. Picked near the
+    // edge it stayed there, and a drag swung the whole sky round that far corner (owner's smoke test, 2026-12-26)
+    solar?.release(); closeCard(); structs!.refreshInfo(); const c = structs!.pivot(); if (c) faceTo(c, liftFor()); return true;
   };
   function encodePick(enc: GPUCommandEncoder, gx: number, gy: number) {
     if (!pendingPick || pickBusy) return false;
@@ -2309,7 +2962,14 @@ async function main() {
     device.queue.writeBuffer(pickUni, 0, new Float32Array([pendingPick.x * dpr, pendingPick.y * dpr, (pendingPick.r ?? 12) * dpr, 0]));
     device.queue.writeBuffer(pickRes, 0, new Uint32Array([0, 0xffffffff]));
     const cp = enc.beginComputePass();
-    if (!maps!.pick(cp, gx, gy)) {
+    if (pickT && pool) {
+      if (!maps!.pick(cp, gx, gy)) {
+        for (const p of [pickT.best, pickT.which]) {
+          pool.dispatch(cp, p, pickT.group); pool.dispatch(cp, p, pickT.stage, "stage"); pool.dispatch(cp, p, pickT.kept, "kept");
+        }
+      }
+    }
+    else if (!maps!.pick(cp, gx, gy)) {
       cp.setBindGroup(0, pickBG);
       cp.setPipeline(pickBest); cp.dispatchWorkgroups(gx, gy);
       cp.setPipeline(pickWhich); cp.dispatchWorkgroups(gx, gy);
@@ -2397,7 +3057,7 @@ async function main() {
     const q = sInput.value, seq = ++sSeq;
     sTimer = window.setTimeout(async () => {
       if (!q.trim()) { hits = []; renderHits(); return; }
-      const r = await (await fetch(`/api/search?q=${encodeURIComponent(q)}`)).json();
+      const r = await (await fetch(`/api/search?q=${encodeURIComponent(q)}${ROWS}`)).json();
       if (seq !== sSeq) return;
       // structures are searchable too, listed first
       // structures whose name starts with the query come first, then stars, then looser structure matches
@@ -2434,7 +3094,10 @@ async function main() {
     }
     sInput.value = ""; hits = []; renderHits(); sInput.blur();
     // #42: a star past the prefix this device holds: show its record and fly there, but it is not drawn
-    if (h.row >= N) { toast(`${h.label} is fainter than the ${(N / 1e6).toFixed(1)} million stars this device holds, so it is not drawn.`); openRow(h.row, "jump"); return; }
+    // #99: with the tiles, a star's row is in tile order and every star of the build is on hand, so a row past N is
+    // no star past what this device holds; an Estimated star searched for turns its layer on
+    if (pool) { if (pool.treeOf(h.row) === "e" && atlasNow !== "full") counter.request("full", () => openRow(h.row, "jump")); else openRow(h.row, "jump"); return; }
+    if (h.row >= N) { toast(`${h.label} is too faint to show. This device holds the brightest ${(N / 1e6).toFixed(1)} million stars.`); openRow(h.row, "jump"); return; }
     const to = widenTarget(h.row);
     if (to !== null) animateSlider(to);
     openRow(h.row, "jump");
@@ -2485,13 +3148,13 @@ async function main() {
     const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
     const k = (...ks: string[]) => ks.map((x) => `<kbd>${x}</kbd>`).join(" ");
     const rows: [string, string][] = touch
-      ? [["One finger", "Turn"], ["Pinch", "Move forward or back"], ["Two fingers", "Slide"], ["Tap", "Pick a star"], ["Double-tap", "Fly to it"]]
-      : [["Drag", "Look around, or circle the picked star"], ["Wheel", "Move toward the picked star"], [k("W", "A", "S", "D"), "Fly, with Shift for faster"],
-        [k("Q", "E"), "Down and up"], ["Click", "Pick a star"], ["Double-click", "Fly to it"], [k("1") + " to " + k("6"), "The six views"],
-        [k("/"), "Search"], [k("Esc"), "Let go"]];
+      ? [["One finger", "Turn"], ["Pinch", "Move forward or back"], ["Two fingers", "Slide"], ["Tap", "Pick a star"], ["Double-tap", "Fly to it"], ["Light, Measured, Full", "Choose stars below the count. The map remembers the choice"]]
+      : [["Drag", "Look around or orbit the selected star"], ["Wheel", "Move towards the selected star"], [k("W", "A", "S", "D"), "Fly (hold Shift to go faster)"],
+        [k("Q", "E"), "Down and up"], ["Click", "Pick a star"], ["Double-click", "Fly to it"], [k("1") + " to " + k("6"), "Switch views"], [k("7"), "Local Group view, in Full"],
+        [k("/"), "Search"], [k("Esc"), "Close panel or clear selection"], ["Light, Measured, Full", "Choose stars below the count. The map remembers the choice"]];
     ctlEl.innerHTML = `<button class="x" title="Close">×</button><h4>Controls</h4>` +
       `<dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>` +
-      `<p class="again">Open this again with <b>?</b> in the menu.</p>`;
+      `<p class="again">Find these controls under <b>?</b> in the menu.</p>`;
     closePanels(); ctlEl.classList.remove("hidden");
     // only the X closes it, and only the X counts it as seen: a first visit that never closes it sees it again
     ctlEl.querySelector<HTMLButtonElement>(".x")!.onclick = () => {
@@ -2514,33 +3177,43 @@ async function main() {
   // #65: grouped into regions, like the chapters of an atlas
   const REGIONS: [string, Place[]][] = [
     ["Near the Sun", [
-      { name: "Voyager 1", kind: "solar", line: "The farthest spacecraft, past the heliopause since 2012, about a light-day out" },
+      { name: "Voyager 1", kind: "solar", line: "The most distant spacecraft is about a light-day away. It crossed the heliopause in 2012" },
       { name: "Proxima Centauri", kind: "star", line: "The nearest star to the Sun, 4.2 light-years away" },
       { name: "Sirius", kind: "star", line: "The brightest star in the night sky, 8.6 light-years away" },
-      { name: "Hyades", kind: "open", line: "The nearest open cluster, the V of Taurus behind Aldebaran" },
+      { name: "Hyades", kind: "open", line: "The nearest open cluster forms the V in Taurus behind Aldebaran" },
       { name: "Pleiades", kind: "open", line: "The Seven Sisters, a cluster about 100 million years old" },
-      { name: "Praesepe", kind: "open", line: "The Beehive, a smudge to the eye in Cancer" },
+      { name: "Praesepe", kind: "open", line: "The Beehive looks like a faint patch in Cancer to the naked eye" },
     ]],
     ["Orion arm", [
-      { name: "Polaris", kind: "star", line: "The North Star, almost straight above Earth's north pole" },
-      { name: "Betelgeuse", kind: "star", line: "A red supergiant at Orion's shoulder, one of the largest stars known" },
-      { name: "Orion", kind: "cloud", line: "The nearest big star-forming region, home of the Orion Nebula" },
-      { name: "Helix Nebula", kind: "pn", line: "The shell a dying Sun-like star threw off, one of the nearest planetary nebulae" },
+      { name: "Polaris", kind: "star", line: "The North Star, almost straight above the north pole of Earth" },
+      { name: "Betelgeuse", kind: "star", line: "A red supergiant on the shoulder of Orion and one of the largest known stars" },
+      { name: "Orion", kind: "cloud", line: "The nearest large star-forming region contains the Orion Nebula" },
+      { name: "Helix Nebula", kind: "pn", line: "One of the nearest planetary nebulae. A dying Sun-like star shed this shell" },
       { name: "Radcliffe Wave", kind: "wave", line: "A wave of gas and young stars about 9,000 light-years long" },
     ]],
     ["Black holes", [
-      { name: "Gaia BH21", kind: "bh", line: "The nearest one in the atlas, 650 light-years away, found in Gaia's 2026 data" },
-      { name: "Gaia BH1", kind: "bh", line: "The first quiet black hole Gaia found, with a star like the Sun circling it every 185 days" },
-      { name: "Gaia BH3", kind: "bh", line: "About 31 times the Sun's mass, one of the heaviest known to have formed from a star in the Milky Way" },
-      { name: "Cygnus X-1", kind: "bh", line: "The first black hole astronomers agreed on, about 21 times the Sun's mass, pulling gas off a blue supergiant" },
-      { name: "V404 Cygni", kind: "bh", line: "Quiet for 26 years, then in 2015 one of the brightest things in the X-ray sky" },
-      { name: "GRS 1915+105", kind: "bh", line: "Throws out jets so fast they seem to outrun light" },
-      { name: "Galactic centre", kind: "bh", line: "Sagittarius A*, the black hole at the heart of the galaxy" },
+      { name: "Gaia BH21", kind: "bh", line: "The nearest black hole on the map is 650 light-years away. It was found in the Gaia 2026 data" },
+      { name: "Gaia BH1", kind: "bh", line: "The first quiet black hole Gaia found. A Sun-like star orbits it every 185 days" },
+      { name: "Gaia BH3", kind: "bh", line: "At about 31 times the mass of the Sun, it ranks among the heaviest black holes known to have formed from a star in the Milky Way" },
+      { name: "Cygnus X-1", kind: "bh", line: "The first black hole astronomers agreed on has about 21 times the mass of the Sun. It draws gas from a blue supergiant" },
+      { name: "V404 Cygni", kind: "bh", line: "After 26 quiet years it became one of the brightest X-ray sources in the sky in 2015" },
+      { name: "GRS 1915+105", kind: "bh", line: "The jets appear to move faster than light" },
+      { name: "Galactic centre", kind: "bh", line: "Sagittarius A*, the black hole at the centre of the Milky Way" },
     ]],
-    ["The halo", [
-      { name: "Omega Centauri", kind: "glob", line: "The most massive globular cluster in the Milky Way, about 3.6 million times the Sun's mass" },
-      { name: "47 Tucanae", kind: "glob", line: "A globular cluster bright to the eye beside the Small Magellanic Cloud" },
-      { name: "M13", kind: "glob", line: "The great globular cluster in Hercules; the 1974 Arecibo message was aimed at it" },
+    ["Halo", [
+      { name: "Omega Centauri", kind: "glob", line: "The most massive globular cluster in the Milky Way, about 3.6 million times the mass of the Sun" },
+      { name: "47 Tucanae", kind: "glob", line: "A bright globular cluster visible to the naked eye beside the Small Magellanic Cloud" },
+      { name: "M13", kind: "glob", line: "The 1974 Arecibo message was aimed at this great globular cluster in Hercules" },
+      { name: "M4", kind: "glob", line: "One of the nearest globular clusters, about 6,000 light-years away, just beside Antares in the sky" },
+    ]],
+    ["Nearby galaxies", [
+      { name: "Sagittarius Dwarf", kind: "gal", line: "The Milky Way is tearing this galaxy apart, 86,000 light-years away. The globular cluster M54 sits at the heart" },
+      { name: "Large Magellanic Cloud", kind: "gal", line: "The largest galaxy orbiting the Milky Way, 160,000 light-years away" },
+      { name: "Small Magellanic Cloud", kind: "gal", line: "The smaller partner of the Large Cloud, 200,000 light-years away. The pull between the two has stretched it along the line of sight" },
+      { name: "Fornax Dwarf", kind: "gal", line: "A dwarf galaxy 480,000 light-years away with six globular clusters" },
+      { name: "Leo I", kind: "gal", line: "One of the farthest companions of the Milky Way, 830,000 light-years away, just north of Regulus in the sky" },
+      { name: "NGC 6822", kind: "gal", line: "Barnard's Galaxy, a dwarf 1.5 million light-years away that orbits neither the Milky Way nor Andromeda" },
+      { name: "Andromeda Galaxy", kind: "gal", line: "The nearest large spiral, 2.6 million light-years away, with more than 30 dwarf galaxies around it" },
     ]],
   ];
   async function findPlace(p: Place): Promise<Rec | null> {
@@ -2550,7 +3223,7 @@ async function main() {
       return id === null || id === undefined ? null : { structure: id, label: p.name };
     }
     try {
-      const r = await (await fetch(`/api/search?q=${encodeURIComponent(p.name)}`)).json();
+      const r = await (await fetch(`/api/search?q=${encodeURIComponent(p.name)}${ROWS}`)).json();
       if (!Array.isArray(r)) return null;
       const ok = (h: Rec) => h.row !== null && h.row !== undefined;
       return r.find((h: Rec) => ok(h) && h.label.toLowerCase() === p.name.toLowerCase()) ?? r.find(ok) ?? null;
@@ -2576,7 +3249,64 @@ async function main() {
   // the structures arrive after the first frame: build the list once they can be searched
   setTimeout(buildPlaces, 1500);
 
-  (window as any).mw = { get flight() { return flight; }, forward, cam, selectSun, jumpTo, go, get selected() { return selected; }, get solar() { return solar; }, get maps() { return maps; }, get bh() { return bh; }, get star() { return star; }, off, placeCam, flyToHole, lookAlong, openRow, radius: () => selected?.rec ? radiusPc(selected.rec) / RSUN_PC : NaN }; // for headless checks
+  // &netlog: the star pass's heartbeat, once a second (netlog.ts)
+  // the GPU's answer: once a beat, how long the queue's last check (onSubmittedWorkDone) has gone unanswered
+  let workAsked = 0;
+  netlog?.beat(() => {
+    const k = pool?.keep, c = pool?.cells, st = still?.state, now = performance.now();
+    const gpuWaitMs = workAsked ? Math.round(now - workAsked) : 0;
+    if (!workAsked) { workAsked = now; void device.queue.onSubmittedWorkDone().then(() => { workAsked = 0; }); }
+    return { frames: frameN, submitted, sinceSubmitMs: Math.round(now - lastSubmit), gpuWaitMs, gpuSeen, gpuErrors, countBusy,
+      gpuMs: +(gpuTimes.at(-1) ?? 0).toFixed(1), hidden: document.hidden, gpuMB: Math.round(gpuMem.bytes / (1 << 20)),
+      ...(pool && k && c ? { resident: pool.resident, drawn: pool.drawn, inflight: pool.inflight, slots: pool.slots, cellsCap: c.cap, mapsHeld: c.maps, mapsLeft: c.left, mapsNoRoom: pool.stats.noRoom,
+        staged: k.staged, baked: k.baked, bakedStars: k.bakedStars, cells: c.used } : {}),
+      kept: st ? { shown: st.picture, a: +st.a.toFixed(3), fading: st.fading, turning: st.turning } : null };
+  });
+  (window as any).mw = { gpuMem, get exposure() { return ff[19]; }, get still() { return still; }, get keptTimes() { return keptTimes; }, get flight() { return flight; }, forward, cam, selectSun, jumpTo, go, get selected() { return selected; }, get solar() { return solar; }, get galpics() { return galpics; }, get maps() { return maps; }, get bh() { return bh; }, get star() { return star; }, get gpuTimes() { return gpuTimes; }, get mapTimes() { return mapTimes; }, set mapsOn(on: boolean) { mapsOn = on; }, get pool() { return pool; }, device, get loaded() { return loaded; },
+    lightSum: () => new Promise((r) => { sumAsked = r; }), picture: (crops?: number[][], cropsOnly = false) => new Promise((r) => { pictureCrops = crops ?? []; pictureOnly = cropsOnly; pictureAsked = r; }), get gpuSeen() { return gpuSeen; }, cpuParts, gpuLog, setTree: (name: string, yes: boolean) => pool?.setTree(name, yes), get opened() { return openedWith; }, get budget() { return budget; }, get anim() { return anim; }, set cap(n: number) { starCap = n; }, off, placeCam, flyToHole, lookAlong, openRow, radius: () => selected?.rec ? radiusPc(selected.rec) / RSUN_PC : NaN }; // for headless checks
+  // #100: ?flight=check, the scripted flight (with ?stars=tiles): open at the Sun and wait for its cut, then fly to a
+  // star about 1,000 pc off, to the Galaxy view, and back. Per leg: late (when the flight ends, how bright the
+  // brightest star of a page the cut wants and has not got should show, of 255), fading (the most a star of a page
+  // that is in but still fading in lacks), inside (the share of the maps' light in the cells the camera is in, left out
+  // until their stars are in), the bytes, requests and time until the cut is in, and pop (the largest change of one
+  // star's, or one map cell's, shown value in 1/60 s caused by the weights). pop above 8, over the whole run, fails;
+  // late is reported and fails nothing yet. The result is in mw.check and the console. ?line=5 paces the fetches at
+  // 5 MiB/s, ?cap= caps the star budget, ?timing=frames steers it by the time between frames
+  async function flightCheck() {
+    const p = pool!, wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const until = async (f: () => boolean, ms = 600000) => { const t = performance.now(); while (!f() && performance.now() - t < ms) await wait(50); return f(); };
+    await until(() => p.opened);
+    const out: Record<string, unknown> = { line: Number(params.get("line")) || null, cap: Number.isFinite(starCap) ? starCap : null,
+      clock: hasTs && params.get("timing") !== "frames" ? "GPU" : "frames", open: openedWith };
+    const s0 = { ...p.stats }, t0 = performance.now();
+    out.sun = { settled: await until(() => p.settled), ms: Math.round(performance.now() - t0), bytes: p.stats.bytes - s0.bytes, requests: p.stats.requests - s0.requests, stars: p.drawn };
+    const legs: unknown[] = [];
+    const leg = async (name: string, start: () => void) => {
+      const b0 = p.stats.bytes, r0 = p.stats.requests, t1 = performance.now();
+      p.resetPop(); start();
+      await until(() => !flight && !anim);
+      const ms = performance.now() - t1, L = p.late(cam.pos, ff[19]), budgetAt = Math.min(budget.limit, starCap);
+      const settled = await until(() => p.settled, 300000);
+      legs.push({ name, flightMs: Math.round(ms), late: +L.late.toFixed(1), lateAt: L.at, fading: +L.fading.toFixed(1), inside: +L.inside.toFixed(4), latePages: L.pages, lateMB: +(L.bytes / 1048576).toFixed(1), budget: budgetAt,
+        settled, fillMs: Math.round(performance.now() - t1), MB: +((p.stats.bytes - b0) / 1048576).toFixed(1), requests: p.stats.requests - r0,
+        pop: +p.pop.pop.toFixed(2), popAt: p.pop.at });
+    };
+    // the Sun's card closed first: with it open, the camera keeps 1.5 radii from the Sun however it moves, and a flight
+    // to a point on the Sun's far side stayed where it was
+    closeCard();
+    const star = p.starNear(1000);
+    if (star) await leg(`a star ${len3(star).toFixed(0)} pc off`, () => jumpTo(star));
+    await leg("the Galaxy view", () => go("out"));
+    await leg("back to the Sun", () => go("sun"));
+    out.legs = legs;
+    out.pop = +p.pop.ever.toFixed(2);   // from the opening on
+    out.ok = p.pop.ever <= 8;
+    out.late = Math.max(...legs.map((l) => (l as { late: number }).late));
+    out.cpuMs = +p.stats.cpuMs.toFixed(2);
+    (window as any).mw.check = out;
+    console.log("flight check " + JSON.stringify(out));
+  }
+  if (pool && params.get("flight") === "check") void flightCheck();
   setLook(look);
   setCardLook(cardLook);
   setClose(closeMode);
@@ -2604,6 +3334,9 @@ async function main() {
   }
   go("sun"); anim!.dur = 1; // start just behind the Sun looking at Orion, the Sun dead centre and selected
   selected = { row: SUN_ROW, pos: [0, 0, 0], rec: SUN_REC }; renderCard();
+  // the meter takes picks only once the page has put back what it had: the Sun selected at the start and the star a
+  // change of position carried over are not picks, and would end a measurement kept across it
+  void restoreFromAddress().finally(() => { meterArmed = true; });
   requestAnimationFrame(frame);
 }
 

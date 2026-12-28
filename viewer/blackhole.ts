@@ -18,6 +18,7 @@
 // a float64 position at 2,200 pc steps by 14 km, so near a hole the camera is held as an offset from it (off, place, move).
 import { objectsReady } from "./objects";
 import { KM_PC, AU_PC, icrsToGal } from "./ephem";
+import { perSlab, type Pool, type Slab } from "./tiles";
 import { PATHS, bakePaths, type Paths } from "./lightpaths";
 
 type V3 = [number, number, number];
@@ -34,7 +35,7 @@ const SGR_MASS = 4.1e6;            // Sagittarius A*, the mass its card gives (G
 const SGR_AT: V3 = [8122.0, 0, -20.8];
 // Where nothing is known the same default holds for every one: the gas lies level with the galaxy's plane, and the
 // companion star stands this far to the side of the line on from the Sun, at the distance its orbit gives
-const TILT_NOTE = "level with the galaxy's plane";
+const TILT_NOTE = "level with the galactic plane";
 const STAR_ASIDE = 27 * Math.PI / 180;
 const NEAR_RS = 3e6;               // the bent light starts to show about here, in Rs
 const CLOSEST = 2.2;               // never nearer than this: the light itself orbits at 1.5
@@ -96,7 +97,7 @@ const JETS: Record<string, Jet> = {
     top: { every: 25 * 86400, to: along(0.93 * 8600, 60) },
     // Rodríguez & Mirabel 1999: flux as frequency to the -0.8 ± 0.1
     slope: 0.8,
-    note: "The jets are drawn the way they point on the sky, as radio telescopes saw them from 1994 to 2025, at 81 % of light's speed; their light is radio and infrared, shown in visible colours.",
+    note: "Jet directions follow radio observations from 1994 to 2025. The map shows the jets at 81 % of the speed of light and represents radio and infrared emission in visible colours.",
   },
   "Cygnus X-1": {
     // The jet runs to the north-west, "oriented at −26° east of north ... and stable over time" (Miller-Jones et al.
@@ -123,7 +124,7 @@ const JETS: Record<string, Jet> = {
     rung: { every: 6 * 86400, to: along(0.070 * 2220, 27.5) },
     // Its spectrum is flat from 2 to 220 GHz (Stirling et al. 2001); ASSUMED the bursts' falls as GRS 1915+105's
     slope: 0.8,
-    note: "The jets are drawn the way they point on the sky, as radio telescopes see them, at 45 % of light's speed; their light is radio and infrared, shown in visible colours.",
+    note: "Jet directions follow radio observations. The map shows the jets at 45 % of the speed of light and represents radio and infrared emission in visible colours.",
   },
   "V404 Cygni": {
     // In the outburst of June 2015 the jets swung between −30.6 and +5.6 degrees east of north, through some 30 degrees
@@ -147,7 +148,7 @@ const JETS: Record<string, Jet> = {
     // The ejecta's spectra: ASSUMED to fall as GRS 1915+105's; the compact jet's falls as frequency to the -0.46
     // (Tetarenko et al. 2017)
     slope: 0.8,
-    note: "The jets are drawn the way they point on the sky, as radio telescopes saw them in its outburst of June 2015, at 35 % of light's speed. They swung through 36 degrees within hours, and are drawn in one direction. Their light is radio and infrared, shown in visible colours.",
+    note: "Radio telescopes saw the jets swing through 36 degrees in hours during the June 2015 outburst. The map shows one direction at 35 % of the speed of light. Visible colours represent radio and infrared emission.",
   },
   "MAXI J1820+070": {
     // A pair of ejecta thrown out in July 2018; the one coming toward us "was travelling to the south", at −156.37
@@ -167,7 +168,7 @@ const JETS: Record<string, Jet> = {
     rung: { every: along(10 * 2960, 63) / (0.89 * C_KM / AU_KM), to: along(10 * 2960, 63) },
     // Bright et al. 2020 take their spectrum to fall as frequency to the -0.7
     slope: 0.7,
-    note: "The jets are drawn the way they point on the sky, as radio and X-ray telescopes saw them after its outburst of 2018, at 89 % of light's speed; their light is radio, infrared and X-rays, shown in visible colours.",
+    note: "Jet directions follow radio and X-ray observations after the 2018 outburst. The map shows the jets at 89 % of the speed of light. Visible colours represent radio, infrared and X-ray emission.",
   },
 };
 // The way a jet points in the atlas, from its direction on the sky and its tilt to the line of sight from the Sun
@@ -187,13 +188,17 @@ function discAxes(n: V3): [V3, V3, V3] {
 
 type Ctx = {
   device: GPUDevice; format: GPUTextureFormat;
+  frameBytes: number;   // the size of the frame's uniforms, as main.ts writes them
   cam: { pos: V3; fov: number }; basis: () => { f: V3; r: V3; u: V3 };
   width: () => number; height: () => number;   // CSS pixels
-  loaded: () => number;                         // rows of stars.bin on the GPU
-  // what draws the sky: the same passes that draw the frame, run again for each of the six faces
+  starAt: (row: number) => [GPUBuffer, number] | null;   // where a star's record is on the GPU, if it is there
+  // what draws the sky: the same passes that draw the frame, run again for each of the six faces. With the tiles (#100)
+  // the splat reads through the pool's page lists, one dispatch a slab
   splat: GPUComputePipeline; tone: GPURenderPipeline; sprite: GPURenderPipeline;
-  stars: GPUBuffer; colours: GPUBuffer; hues: GPUBuffer;
+  stars: GPUBuffer; colours: GPUBuffer; hues: GPUBuffer; pool: Pool | null;
   timed: boolean;
+  // #100: the light maps' light (lightmap.ts), added to a face's light buffer after its stars, of every tile in
+  lightMap: null | ((enc: GPUCommandEncoder, to: { frame: GPUBuffer; light: GPUBuffer; N: number }) => void);
   // Star type or some stars singled out: what draws the sky then, and a word for what it shows
   map: () => null | { shows(): string; round(enc: GPUCommandEncoder, to: { N: number; frame: GPUBuffer; light: GPUBuffer; sprites: GPUBuffer }):
     null | { splat(cp: GPUComputePassEncoder): void; tone(rp: GPURenderPassEncoder): boolean } };
@@ -296,14 +301,17 @@ fn gather(d: vec3f, gx: vec3f, gy: vec3f) -> vec3f {
 }
 fn srgb(c: vec3f) -> vec3f { return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, 12.92 * c, c <= vec3f(0.0031308)); }
 // near: 1 for light from the hole's own side of the sky, 0 for light that has crossed over behind it. That second view of
-// the sky comes from the six pictures throughout, so where it runs off the screen's edge does not show
+// the sky comes from the six pictures throughout. The screen's own sky is read right to its edge, and the six pictures
+// take over just past it, where light from off the screen comes round. 1.3 faded from one to the other over the last
+// 7 % inside the edge, so every pixel there showed the six pictures, taken at another field of view and exposure or
+// not at all: a hard dark or bright frame round the screen near a hole (owner's smoke test, 2026-12-26)
 fn skyAt(d: vec3f, near: f32) -> vec3f {
   let z = dot(d, v.f.xyz);
   var on = 0.0; var p = vec2f(0.0);
   if (z > 1e-4) {
     p = vec2f(dot(d, v.r.xyz) / v.r.w, dot(d, v.u.xyz) / v.u.w) / z;
-    on = 1.0 - smoothstep(0.93, 1.0, max(abs(p.x), abs(p.y)));
-    if (v.tune.z > 0.5) { on *= near; }
+    on = 1.0;
+    if (v.tune.z > 0.5) { on = (1.0 - smoothstep(1.0, 1.06, max(abs(p.x), abs(p.y)))) * near; }
   }
   var c = vec3f(0.0);
   if (on > 0.0) { c = textureSampleLevel(sky, clampS, vec2f(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5), 0.0).rgb * on; }
@@ -1362,12 +1370,12 @@ export function createBlackHoles(ctx: Ctx) {
   // its radio parallax puts it: Gaia puts its star some 200 pc nearer, so the atlas does not draw the two together.
   let asking = false;
   async function refine() {
-    const todo = holes.filter((h) => !h.refined && h.row !== null && h.row < ctx.loaded());
+    const todo = holes.filter((h) => !h.refined && h.row !== null && ctx.starAt(h.row));
     if (!todo.length || asking) return;
     asking = true;
     const buf = device.createBuffer({ size: todo.length * 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
     const enc = device.createCommandEncoder();
-    todo.forEach((h, i) => enc.copyBufferToBuffer(ctx.stars, h.row! * 16, buf, i * 16, 16));
+    todo.forEach((h, i) => { const [from, at] = ctx.starAt(h.row!)!; enc.copyBufferToBuffer(from, at, buf, i * 16, 16); });
     device.queue.submit([enc.finish()]);
     await buf.mapAsync(GPUMapMode.READ);
     const p = new Float32Array(buf.getMappedRange().slice(0)); buf.destroy();
@@ -1431,7 +1439,9 @@ export function createBlackHoles(ctx: Ctx) {
     const one = (k: number, l: number, format: GPUTextureFormat) => around.createView({ format, dimension: "2d", baseArrayLayer: k, arrayLayerCount: 1, baseMipLevel: l, mipLevelCount: 1 });
     const faces = FACES.map((_, k) => one(k, 0, ctx.format)), lit = FACES.map((_, k) => Array.from({ length: levels }, (_, l) => one(k, l, LIT)));
     const light = device.createBuffer({ size: N * N * 12, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    const frame = device.createBuffer({ size: 208, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    // the frame's uniforms, the size main.ts makes them: a size of its own here (208) fell behind when they grew to 224 in
+    // 1.4 (#100), and the six pictures failed, which stopped the GPU drawing the stars beside any hole within 20,000 Rs
+    const frame = device.createBuffer({ size: ctx.frameBytes, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const sprites = device.createBuffer({ size: 16 + 64 * 48, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     const b = (binding: number, buffer: GPUBuffer) => ({ binding, resource: { buffer } });
     // the line of the table of light paths that belongs to the camera's present distance
@@ -1444,7 +1454,9 @@ export function createBlackHoles(ctx: Ctx) {
       clamp: device.createSampler({ magFilter: "linear", minFilter: "linear" }),
       wrap: device.createSampler({ magFilter: "linear", minFilter: "linear", mipmapFilter: "linear", addressModeU: "repeat", addressModeV: "repeat" }),
       fine: device.createSampler({ magFilter: "linear", minFilter: "linear", mipmapFilter: "linear", maxAnisotropy: 16 }),
-      splatBG: device.createBindGroup({ layout: ctx.splat.getBindGroupLayout(0), entries: [b(0, frame), b(1, ctx.stars), b(2, light), b(3, ctx.colours), b(4, ctx.hues), b(5, sprites)] }),
+      splatBG: ctx.pool ? null : device.createBindGroup({ layout: ctx.splat.getBindGroupLayout(0), entries: [b(0, frame), b(1, ctx.stars), b(2, light), b(3, ctx.colours), b(4, ctx.hues), b(5, sprites)] }),
+      splatGroups: perSlab((s: Slab) => device.createBindGroup({ layout: ctx.splat.getBindGroupLayout(0),
+        entries: [b(0, frame), b(1, s.stars), b(2, light), b(3, ctx.colours), b(4, ctx.hues), b(5, sprites), b(8, s.list)] })),
       toneBG: device.createBindGroup({ layout: ctx.tone.getBindGroupLayout(0), entries: [b(0, frame), b(1, light)] }),
       spriteBG: device.createBindGroup({ layout: ctx.sprite.getBindGroupLayout(0), entries: [b(0, frame), b(1, sprites)] }),
       query: ctx.timed ? device.createQuerySet({ type: "timestamp", count: 2 }) : null,
@@ -1490,10 +1502,24 @@ export function createBlackHoles(ctx: Ctx) {
   //   of a stop at a time, which does not show between the bent sky and the sky beside it in passing; once it holds
   //   still, a twelfth of a stop, as they always did.
   let face = 0, faceKey = "", faceAt: V3 = [0, 0, 0], faceLit = 0, have = false, taken = 0;
+  // what the six pictures depend on, and the exposure they are drawn at: the frame's, scaled for their coarser pixels
+  // by the field of view (lookRound). The field of view was left out, so after zooming in or out they were drawn tens
+  // of times too bright or too dark, and they show beside the screen's own sky
+  function faceState(frame: ArrayBuffer) {
+    const f = new Float32Array(frame), i = new Uint32Array(frame);
+    // [19] exposure, [21] height, [35] 1 / tan(fov / 2), [24] the slider, [25] what colour means, [48] how many stars
+    return { key: [near!.name, i[24], i[25], i[48] >> 18, ctx.map()?.shows()].join(), lit: Math.log2(f[19] * (gpu!.N / (f[21] * f[35])) ** 2) };
+  }
+  // the six pictures as they are fit to be read: all six taken, for this view as it is now. Out past 20,000 Rs they are
+  // not taken again, and those from nearer in no longer fit once the view has zoomed
+  function faceFit(frame: ArrayBuffer) {
+    if (!have) return false;
+    const s = faceState(frame);
+    return s.key === faceKey && Math.abs(s.lit - faceLit) <= 1 / 4;
+  }
   function lookRound(enc: GPUCommandEncoder, frame: ArrayBuffer, gx: number, gy: number) {
     const g = gpu!, f = new Float32Array(frame), i = new Uint32Array(frame);
-    // [19] exposure, [24] the slider, [25] what colour means, [48] how many stars
-    const key = [near!.name, i[24], i[25], i[48] >> 18, ctx.map()?.shows()].join(), lit = Math.log2(f[19]);
+    const { key, lit } = faceState(frame);
     if (key !== faceKey || Math.abs(lit - faceLit) > (quiet ? 1 / 12 : 1 / 4) || len3(sub3(rel, faceAt)) > Math.max(near!.rs * 2000, near!.alone ? 1e-4 : 0)) {
       if (!faceKey.startsWith(near!.name + ",")) have = false;
       faceKey = key; faceAt = [...rel] as V3; faceLit = lit; face = 0;
@@ -1514,7 +1540,15 @@ export function createBlackHoles(ctx: Ctx) {
     device.queue.writeBuffer(g.frame, 0, out);
     enc.clearBuffer(g.light); enc.clearBuffer(g.sprites);
     const map = ctx.map()?.round(enc, g) ?? null;
-    const cp = enc.beginComputePass(); if (map) map.splat(cp); else { cp.setPipeline(ctx.splat); cp.setBindGroup(0, g.splatBG); } cp.dispatchWorkgroups(gx, gy); cp.end();
+    const cp = enc.beginComputePass();
+    if (ctx.pool) {   // a map dispatches itself over the slabs; the sky all round wants every page, not those in view
+      ctx.pool.whole = true;
+      if (map) map.splat(cp); else ctx.pool.dispatch(cp, ctx.splat, g.splatGroups);
+      ctx.pool.whole = false;
+    }
+    else { if (map) map.splat(cp); else { cp.setPipeline(ctx.splat); cp.setBindGroup(0, g.splatBG!); } cp.dispatchWorkgroups(gx, gy); }
+    cp.end();
+    ctx.lightMap?.(enc, { frame: g.frame, light: g.light, N: g.N });
     const rp = enc.beginRenderPass({ colorAttachments: [{ view: g.faces[face], loadOp: "clear", storeOp: "store" }] });
     if (!map?.tone(rp)) { rp.setPipeline(ctx.tone); rp.setBindGroup(0, g.toneBG); rp.draw(3); }
     if (i[31]) { rp.setPipeline(ctx.sprite); rp.setBindGroup(0, g.spriteBG); rp.draw(6, 64); }
@@ -1633,7 +1667,8 @@ export function createBlackHoles(ctx: Ctx) {
     data.set([s.w, s.h, ((t - T0) / 1000) % 780, 2 * th / s.h], 16);
     data.set(region, 20);
     data.set(gas === 2 ? [GAS.thick, GAS.Ts, 1.3, 13] : [GAS.thin, GAS.T, 3, 15], 24);
-    data.set(phone ? [64, gas === 2 ? 0.13 : 0.16, have ? 1 : 0, GAS.spread] : [120, gas === 2 ? 0.08 : 0.09, have ? 1 : 0, GAS.spread], 28);
+    const fit = faceFit(frame) ? 1 : 0;
+    data.set(phone ? [64, gas === 2 ? 0.13 : 0.16, fit, GAS.spread] : [120, gas === 2 ? 0.08 : 0.09, fit, GAS.spread], 28);
     data.set(quiet ? [halton(quiet, 2) - 0.5, halton(quiet, 3) - 0.5, pace, (quiet % 1024) * 0.618] : [0, 0, pace, 0], 32);
     device.queue.writeBuffer(g.view, 0, data);
     // the first still frame stands alone; after that each counts as one among those so far, up to this many
@@ -1742,11 +1777,11 @@ export function createBlackHoles(ctx: Ctx) {
     // on the card: how it is drawn, in one line
     drawn(name: string): string {
       const h = holes.find((x) => x.name === name);
-      if (!h) return "Its mass is not measured, so it is marked and not drawn.";
-      const size = `It is ${width(h)} across, from its mass.`;
+      if (!h) return "No mass measurement. The map shows a marker only.";
+      const size = `The mass gives a width of ${width(h)}.`;
       if (h.gas === 0) return `${size} No gas is seen falling in, so none is drawn.`;
       // (#101) with jets the disc is no longer laid level for want of knowing: it faces the way they leave
-      if (h.jet) return `${size} The hot gas falling in is drawn square to its jets, slowed down, in visible colours. ${h.jet.note}`;
+      if (h.jet) return `${size} The map shows hot gas falling in at right angles to the jets, in slow motion and visible colours. ${h.jet.note}`;
       return `${size} ${h.gas === 1 ? "The hot gas falling in" : "The thin hot gas round it"} is drawn ${TILT_NOTE}, slowed down, in visible colours.`;
     },
     stats: () => ({ ms: +ms.toFixed(2), scale: sharp(), size: size ? [size.w, size.h] : null, have, still: quiet,

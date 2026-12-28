@@ -1,6 +1,7 @@
 """Checks for the parts of the server that need no data: uv run test_serve.py"""
 import datetime
 import json
+import math
 import pathlib
 import tempfile
 
@@ -82,6 +83,135 @@ def test_star_types_served():
             serve.OPTIONAL_FILES = kept
 
 
+def test_tiles():
+    """#100: the tiles' files (a build's for good, tiles.json revalidated, the row maps not at all), and rows in tile order
+    asked of the API, translated through the build's row maps."""
+    import http.client
+    import struct
+    import threading
+    import types
+    import cards
+    with tempfile.TemporaryDirectory() as d:
+        d = pathlib.Path(d)
+        b = d / "stars-0123456789abcdef"
+        (b / "v").mkdir(parents=True)
+        (b / "rows").mkdir()
+        (d / "tiles.json").write_text(json.dumps({"build": b.name}))
+        (b / "v" / "r05.bin").write_bytes(bytes(range(64)))
+        (b / "v" / "index.bin").write_bytes(b"MWTI")
+        (b / "e").mkdir()
+        (b / "e" / "r3.t").write_bytes(bytes(8))             # a second tree's files (#99)
+        (b / "e" / "r3.c").write_bytes(bytes(range(36)))     # its short cards, 12 bytes a star
+        (b / "e" / "r3.gt").write_bytes(bytes(4))            # the maps' glow (map_cells.py)
+        (b / "e" / "r3.gq").write_bytes(bytes(8))            # the glow's shares by certainty (map_shares.py)
+        to_file = [3, 0, 4, 1, 2]                           # tile order -> stars.bin
+        to_tile = [to_file.index(r) for r in range(5)]
+        (b / "rows" / "to-file.bin").write_bytes(struct.pack("<5I", *to_file))
+        (b / "rows" / "to-tile.bin").write_bytes(struct.pack("<5I", *to_tile))
+        m = cards.open_rows(d, 5)
+        assert list(m.to_file) == to_file and list(m.to_tile) == to_tile and m.build == b.name
+        assert cards.open_rows(d / "none", 5) is None
+        try:
+            cards.open_rows(d, 6)
+            raise AssertionError("row maps for other stars were taken")
+        except ValueError:
+            pass
+        # a build of the two layers (#99): today's 5 stars among 9 rows in tile order, the other 4 new, with no row of stars.bin
+        two = d / "two"
+        (two / b.name / "rows").mkdir(parents=True)
+        (two / "tiles.json").write_text(json.dumps({"build": b.name, "trees": ["v", "e"], "layers": {"v": {"stars": 6}, "e": {"stars": 3}}}))
+        tile_of = [0, 7, 2, 0xFFFFFFFF, 5]                  # stars.bin -> tile order; row 3 is not drawn
+        (two / b.name / "rows" / "to-tile.bin").write_bytes(struct.pack("<5I", *tile_of))
+        pairs = sorted((t, f) for f, t in enumerate(tile_of) if t != 0xFFFFFFFF)
+        (two / b.name / "rows" / "tile-file.bin").write_bytes(b"".join(struct.pack("<2I", *x) for x in pairs))
+        m2 = cards.open_rows(two, 5)
+        assert [m2.file_of(r) for r in range(9)] == [0, None, 2, None, None, 4, None, 1, None]
+        assert [m2.tile_of(r) for r in range(5)] == [0, 7, 2, None, 5]
+        for r in (-1, 9):
+            try:
+                m2.file_of(r)
+                raise AssertionError(f"row {r} was taken")
+            except ValueError:
+                pass
+
+        asked = []
+        def card(row, tiles=False):
+            asked.append((row, tiles))
+            if tiles and row == 4:
+                raise cards.NoTiles()
+            return {"row": row}
+        atlas = types.SimpleNamespace(card=card, search=lambda q, tiles=False: [{"row": 7 if tiles else 8}])
+        kept = serve.TILES
+        serve.TILES = d
+        srv = serve.Server(("127.0.0.1", 0), serve.make_handler(atlas, None, serve.AccessLog(None), serve.Visitors(), threading.Semaphore(1)))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            def get(path, **headers):
+                c = http.client.HTTPConnection(*srv.server_address)
+                c.request("GET", path, headers=headers)
+                r = c.getresponse()
+                return r, r.read()
+            r, body = get("/tiles.json")
+            assert (r.status, json.loads(body)["build"], r.headers["Cache-Control"]) == (200, b.name, "no-cache")
+            r, body = get(f"/tiles/{b.name}/v/r05.bin", Range="bytes=16-31")
+            assert (r.status, body, r.headers["Cache-Control"]) == (206, bytes(range(16, 32)), "public, max-age=31536000, immutable")
+            assert get(f"/tiles/{b.name}/v/index.bin")[0].status == 200
+            assert get(f"/tiles/{b.name}/e/r3.t")[0].status == 200
+            assert get(f"/tiles/{b.name}/e/r3.gt")[0].status == 200
+            assert get(f"/tiles/{b.name}/e/r3.gq")[0].status == 200
+            r, body = get(f"/tiles/{b.name}/e/r3.c", Range="bytes=12-23")             # one star's short card
+            assert (r.status, body) == (206, bytes(range(12, 24))), (r.status, body)
+            for bad in (f"/tiles/{b.name}/rows/to-file.bin", f"/tiles/{b.name}/v/../rows/to-file.bin", f"/tiles/{b.name}/build.json",
+                        "/tiles/stars-x/v/r.bin", f"/tiles/{b.name}/v/r8.bin", f"/tiles/{b.name}/v/r9.bin"):
+                assert get(bad)[0].status == 404, bad
+            assert json.loads(get("/api/card?row=2&rows=tiles")[1]) == {"row": 2} and asked[-1] == (2, True)
+            assert json.loads(get("/api/card?row=2")[1]) == {"row": 2} and asked[-1] == (2, False)
+            assert get("/api/card?row=4&rows=tiles")[0].status == 404
+            assert json.loads(get("/api/search?q=x&rows=tiles")[1]) == [{"row": 7}]
+            assert json.loads(get("/api/search?q=x")[1]) == [{"row": 8}]
+        finally:
+            srv.shutdown()
+            serve.TILES = kept
+
+
+def test_gaia_id_in_tiles():
+    """#99: a star new in 1.4 is found by its Gaia DR4 id in the build's short cards, along the line its id points to;
+    a tile off that line is not read."""
+    import struct
+    import cards
+    # the direction of an id is the centre of its HEALPix pixel: pixel 0 of level 12 is at RA 45, Dec 0.0093 degrees
+    ra, dec = 45, 0.0093
+    e = (math.cos(math.radians(dec)) * math.cos(math.radians(ra)), math.cos(math.radians(dec)) * math.sin(math.radians(ra)), math.sin(math.radians(dec)))
+    want = tuple(sum(r[k] * e[k] for k in range(3)) for r in cards._GAL)
+    assert math.dist(cards.gaia_direction(17), want) < 1e-3   # pixel 0: ids below 2^35
+    with tempfile.TemporaryDirectory() as d:
+        b = pathlib.Path(d)
+        (b / "e").mkdir()
+        # one tree, the root (side 8,192 pc round the Sun) and two children: octant 0 (x, y, z below the centre) and 7
+        head, tb, pb = 80, 92, 48
+        idx = bytearray(head + 3 * tb)
+        idx[:4] = b"MWTI"
+        struct.pack_into("<7I", idx, 4, 3, head, tb, pb, 3, 0, 8192)
+        struct.pack_into("<QQ", idx, 32, 5, 100)          # 5 stars, the tree's first row 100
+        struct.pack_into("<4f", idx, 48, -4096, -4096, -4096, 8192)
+        for i, (parent, octant, count) in enumerate(((0xFFFFFFFF, 0, 2), (0, 0, 2), (0, 7, 1))):
+            struct.pack_into("<IB", idx, head + i * tb, parent, octant)
+            struct.pack_into("<I", idx, head + i * tb + 8, count)
+        (b / "e" / "index.bin").write_bytes(bytes(idx))
+        sid = 17                                            # toward galactic -x, -y: in the root and octant 0, not 7
+        card = lambda i: struct.pack("<QHH", i, 1, 1)
+        (b / "e" / "r.c").write_bytes(card(5) + card(6))
+        (b / "e" / "r0.c").write_bytes(card(9) + card(sid))
+        (b / "e" / "r7.c").write_bytes(card(sid))           # off the line: never read, so never found
+        trees = [("e", cards.read_tree_index(b / "e" / "index.bin"))]
+        assert [t[:3] for t in trees[0][1]] == [("r", 100, 2), ("r0", 102, 2), ("r7", 104, 1)]
+        assert cards.find_in_tiles(b, trees, sid) == ("e", 103)
+        assert cards.find_in_tiles(b, trees, 6) == ("e", 101)
+        assert cards.find_in_tiles(b, trees, 4) is None
+        (b / "e" / "r.c").write_bytes(b"\0\0\0\0" + struct.pack("<Q", 6) + b"\0" * 12)   # the id's bytes off a card's start
+        assert cards.find_in_tiles(b, trees, 6) is None
+
+
 def test_static_paths():
     with tempfile.TemporaryDirectory() as d:
         www = pathlib.Path(d, "www")
@@ -117,3 +247,15 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             fn()
             print("ok", name)
+
+
+def test_access_log_prune(tmp_path):
+    for day in ("2026-01-01", "2026-03-31", "2026-04-01", "2026-06-29"):
+        (tmp_path / f"access-{day}.log").write_text("")
+    (tmp_path / "error.log").write_text("")
+    log = serve.AccessLog(tmp_path)
+    log.write({"t": 1}, "2026-06-30")
+    log.f.close()
+    left = sorted(p.name for p in tmp_path.iterdir())
+    assert left == ["access-2026-04-01.log", "access-2026-06-29.log", "access-2026-06-30.log", "error.log"]
+

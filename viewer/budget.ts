@@ -14,23 +14,34 @@
 
 export const FLOOR = 10_000;   // more than every star the eye can see (about 9,000 brighter than magnitude 6.5)
 
-export function createDrawBudget(total: number, gpu: boolean, budgetMs?: number) {
+// #100, with the tiles (opts.screen): without a GPU clock, frames that come at the screen's own pace are not late. A
+// screen, or a phone saving power, that shows 30 a second gives 33 ms between frames however few stars are drawn, so
+// late is a median slower than 50 a second and a quarter slower than the quickest median seen since the page opened,
+// as the black holes' governor tells it (blackhole.ts, #87)
+export function createDrawBudget(total: number, gpu: boolean, budgetMs?: number, opts: { screen?: boolean } = {}) {
   const budget = budgetMs ?? (gpu ? 12 : 1000 / 60);   // GPU: room left in a 60 fps frame for the rest; frames: 60 fps
   const over = gpu ? 1 : 1.2;   // frame intervals come in display steps, so allow a little before calling it slow
-  let limit = total, samples: number[] = [], skip = 0, last = -1e9, raiseWait = gpu ? 1000 : 3000, rose = 0, calm = 0;
+  let limit = total, samples: number[] = [], starSamples: number[] = [], skip = 0, last = -1e9, raiseWait = gpu ? 1000 : 3000, rose = 0, calm = 0, quickest = Infinity;
 
   function set(n: number, now: number) {
     limit = Math.max(FLOOR, Math.min(total, Math.round(n)));
-    samples = []; skip = 6; last = now;   // timings already in flight belong to the old count
+    samples = []; starSamples = []; skip = 6; last = now;   // timings already in flight belong to the old count
   }
-  function push(ms: number) {
+  function push(ms: number, stars?: number) {
     if (skip > 0) { skip--; return; }
     samples.push(ms);
+    if (stars !== undefined) starSamples.push(stars);
   }
+  const median = (a: number[]) => { const s = a.sort((x, y) => x - y); return s[s.length >> 1]; };
   return {
     get limit() { return limit; },
     get budget() { return budget; },
-    gpuSample(ms: number) { if (gpu) push(ms); },
+    // a sample that cannot be a frame's (none, below nothing, a second or more) says nothing about the count. stars:
+    // the time of the stars' pass in it, when known
+    gpuSample(ms: number, stars?: number) {
+      if (!gpu || !Number.isFinite(ms) || !(ms > 0) || !(ms < 1000)) return;
+      push(ms, stars !== undefined && Number.isFinite(stars) && stars >= 0 ? Math.min(stars, ms) : undefined);
+    },
     // once a frame: dt the time since the last frame, shown the stars from the file drawn this frame
     frame(now: number, dt: number, shown: number, loading: boolean): boolean {
       if (!gpu) {
@@ -38,19 +49,27 @@ export function createDrawBudget(total: number, gpu: boolean, budgetMs?: number)
         push(dt);
       }
       if (samples.length < 24 || now - last < 500) return false;
-      const s = samples.sort((a, b) => a - b), m = s[s.length >> 1];
-      samples = [];
+      const m = median(samples);
+      // the stars' share of the frame: only it changes with the count. The rest (the maps, the kept picture's
+      // remainder, the tone pass) stays, so a cut aims the stars at what the rest leaves of the budget, and where
+      // the rest alone is over it the count holds: fewer stars would not make the frame quicker (Firefox's Galaxy
+      // view, 2026-12-26: 25 million stars cut to 2 million, the frames no quicker). Without the stars' time, the
+      // whole frame is the stars'
+      const st = starSamples.length === samples.length ? Math.min(median(starSamples), m) : m, rest = m - st;
+      samples = []; starSamples = [];
       const before = limit;
-      if (m > budget * over) {
+      quickest = Math.min(quickest, m);
+      if (m > budget * over && !(opts.screen && !gpu && m <= quickest * 1.25)) {
         calm = 0;
         if (rose && m < budget * 1.5) set(rose, now);   // the last rise was one too many: undo it
-        else if (shown > FLOOR) set(shown * Math.max(0.5, Math.min(0.9, 0.85 * budget / m)), now);
+        else if (shown > FLOOR && st > 0 && rest < 0.85 * budget) set(shown * Math.max(0.5, Math.min(0.9, (0.85 * budget - rest) / st)), now);
         if (rose) raiseWait = Math.min(raiseWait * 2, 60000);
         rose = 0;
       } else {
         if (rose) raiseWait = Math.max(gpu ? 1000 : 3000, raiseWait / 2);
         rose = 0;
-        calm = m < budget * 0.6 || !gpu ? calm + 1 : 0;
+        // a rise of a quarter lands at 75 % of the budget at most
+        calm = rest + 1.25 * st < budget * 0.75 || !gpu ? calm + 1 : 0;
         if (limit < total && shown >= limit && now - last > raiseWait && calm >= 2) {
           rose = limit; calm = 0; set(limit * 1.25, now);
         }

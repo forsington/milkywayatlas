@@ -41,7 +41,8 @@ import duckdb
 import numpy as np
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-OUT = pathlib.Path(os.environ.get("ATLAS_LOOK") or ROOT / "data" / "look").resolve()
+DATA = pathlib.Path(os.environ.get("ATLAS_DATA") or ROOT / "data").resolve()   # another data folder, as for cards.py
+OUT = pathlib.Path(os.environ.get("ATLAS_LOOK") or DATA / "look").resolve()
 
 REDDEST = 4.6         # the most reddening the byte holds, in BP-RP
 DIM_PER_RED = 2.32    # magnitudes of V per magnitude of reddening: the median of (ag / 0.86) / ebpminrp here
@@ -70,22 +71,17 @@ def star_type(m, c):
     return t
 
 
-def main():
-    con = duckdb.connect()
-    con.execute("SET memory_limit='8GB'")
-    src = str(ROOT / "data" / "stars" / "stars.parquet")
-    t = con.sql(f"""select coalesce(ag, 0) as ag, coalesce(ebpminrp, 0) as red, abs_mag_v as m, colour_index as c
-                    from '{src}'""").fetchnumpy()
-    # colour and brightness exactly as the viewer unpacks them (export.py)
-    packed = np.fromfile(OUT / "stars.bin", "<u4").reshape(-1, 4)[:, 3]
-    n = len(packed)
-    if n != len(t["ag"]):
-        raise SystemExit(f"stars.bin has {n:,} stars, stars.parquet {len(t['ag']):,}: run export.py first")
+def type_bytes(packed, ag, red, seen_m, seen_c):
+    """The star-types.bin byte of each star, from its record's packed word (export.py), Gaia's dust estimate (ag and
+    ebpminrp, 0 where there is none) and its unrounded absolute V and colour. Returns the bytes, the types, which stars'
+    dust was not used, and the dust-corrected brightness and colour the chart is drawn from. pipeline/build_layers.py
+    types the stars new in 1.4 with it."""
+    packed = np.asarray(packed, np.uint32)
     m = (packed & 0xFFFF) / 1000.0 - 15.0
     c = ((packed >> 16) & 0xFF) / 255.0 * 5.6 - 0.6
-    dim = np.maximum(t["ag"].astype(np.float64), 0) / 0.86
-    red = np.maximum(t["red"].astype(np.float64), 0)
-    seen_m, seen_c = t["m"].astype(np.float64), t["c"].astype(np.float64)
+    dim = np.maximum(np.asarray(ag, np.float64), 0) / 0.86
+    red = np.maximum(np.asarray(red, np.float64), 0)
+    seen_m, seen_c = np.asarray(seen_m, np.float64), np.asarray(seen_c, np.float64)
 
     wrong = (m - dim > line(c - red) + 1.0) & (m <= line(c) + 1.0)
     k = np.round(np.sqrt(np.clip(red / REDDEST, 0, 1)) * 63).astype(np.uint8)
@@ -95,7 +91,22 @@ def main():
     red = REDDEST * (k / 63.0) ** 2
     m0, c0 = m - DIM_PER_RED * red, c - red
     ty = star_type(m0, c0)
-    (ty | (k << 2)).astype(np.uint8).tofile(OUT / "star-types.bin")
+    return (ty | (k << 2)).astype(np.uint8), ty, wrong, chart_m, chart_c
+
+
+def main():
+    con = duckdb.connect()
+    con.execute("SET memory_limit='8GB'")
+    src = str(DATA / "stars" / "stars.parquet")
+    t = con.sql(f"""select coalesce(ag, 0) as ag, coalesce(ebpminrp, 0) as red, abs_mag_v as m, colour_index as c
+                    from '{src}'""").fetchnumpy()
+    # colour and brightness exactly as the viewer unpacks them (export.py)
+    packed = np.fromfile(OUT / "stars.bin", "<u4").reshape(-1, 4)[:, 3]
+    n = len(packed)
+    if n != len(t["ag"]):
+        raise SystemExit(f"stars.bin has {n:,} stars, stars.parquet {len(t['ag']):,}: run export.py first")
+    out, ty, wrong, chart_m, chart_c = type_bytes(packed, t["ag"], t["red"], t["m"], t["c"])
+    out.tofile(OUT / "star-types.bin")
 
     h = np.histogram2d(chart_m, chart_c, bins=[NY, NX], range=[[M0, M1], [C0, C1]])[0]
     d = np.ceil(np.log1p(h) / np.log1p(h.max()) * 255).astype(np.uint8)

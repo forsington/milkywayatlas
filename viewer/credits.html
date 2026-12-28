@@ -4,14 +4,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Credits | Milky Way Atlas</title>
-<meta name="description" content="The catalogues and datasets behind the Milky Way Atlas, an atlas of real stars, with their authors and licences.">
+<title>Credits | StarDB</title>
+<meta name="description" content="Data sources, authors and licences for StarDB.">
 <link rel="icon" href="./favicon.ico" sizes="16x16 24x24 32x32 48x48 64x64 128x128 256x256">
 <link rel="icon" type="image/svg+xml" sizes="any" href="./favicon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+<link rel="stylesheet" href="./font.css">
 <style>
   html { background: #000; }
-  body { margin: 0; color: #d8dce4; font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+  body { margin: 0; color: #d8dce4; font: 14px/1.55 Oxanium, -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
   main { max-width: 720px; margin: 0 auto; padding: 40px 24px 72px; }
   nav { margin-bottom: 36px; font-size: 13px; }
   h1 { font-size: 22px; font-weight: 600; margin: 0 0 10px; color: #e6e9ef; }
@@ -31,20 +32,34 @@
 </head>
 <body>
 <main>
-<nav><a href="/">Back to the atlas</a></nav>
+<nav><a href="/" id="back">Back to map</a></nav>
+<script>
+  // come from the map: back to it as it was (the back/forward cache, or the view the map put in its address), never
+  // the landing page; come straight here: the landing page
+  try {
+    const from = document.referrer ? new URL(document.referrer) : null;
+    if (from && from.origin === location.origin && from.pathname === "/" && history.length > 1)
+      document.getElementById("back").addEventListener("click", (e) => { e.preventDefault(); history.back(); });
+  } catch { /* the plain link */ }
+</script>
 
 <h1>Credits</h1>
-<p class="lead">These are the catalogues and datasets the atlas draws on,
-  who made them, and the terms they come under. The code of the Milky Way Atlas is under the MIT licence. That licence covers the code only:
-  each dataset below keeps its own.</p>
-<p>The Milky Way Atlas is free and non-commercial. Values are selected and transformed as described in the
-  <a href="https://github.com/forsington/milkywayatlas/blob/main/pipeline/README.md">pipeline</a>, so errors in the atlas are ours, not the authors'.</p>
+<p><b>Source code:</b> <a href="https://github.com/forsington/stardb">github.com/forsington/stardb</a>, MIT licence.</p>
+<!-- back once the Hugging Face dataset is public:
+<p><b>Star data:</b> <a href="__DATASET_URL__">Download the data</a>, every star on the map as a table.
+  Non-commercial use only, under CC BY-NC 4.0.</p>
+-->
+<p class="lead">The list covers the catalogues and datasets,
+  the authors and the terms. The MIT licence for StarDB covers only the code.
+  Each dataset keeps a separate licence.</p>
+<p>StarDB is free and non-commercial. We select and process values as described in the
+  <a href="https://github.com/forsington/stardb/blob/main/pipeline/README.md">pipeline</a>. We take responsibility for errors in the map.</p>
 
 <h2>Stars</h2>
 
 <h3>Gaia Data Release 4</h3>
 <p>European Space Agency, Gaia mission, processed by the Gaia Data Processing and Analysis Consortium (ESA/Gaia/DPAC), 2026.
-  Almost every star in the atlas, with its position, parallax, colour and brightness.</p>
+  Position, parallax, colour and brightness for almost every star on the map.</p>
 <blockquote>This work has made use of data from the European Space Agency (ESA) mission Gaia
   (<a href="https://www.cosmos.esa.int/gaia">https://www.cosmos.esa.int/gaia</a>), processed by the Gaia Data Processing and
   Analysis Consortium (DPAC, <a href="https://www.cosmos.esa.int/web/gaia/dpac/consortium">https://www.cosmos.esa.int/web/gaia/dpac/consortium</a>).
@@ -53,27 +68,40 @@
   Gaia Collaboration et al. 2026, Gaia Data Release 4: content and properties.
   <a href="https://gea.esac.esa.int/archive/documentation/GDR4/Miscellaneous/sec_credit_and_citation_instructions/">Credit and citation instructions</a>.</p>
 <p class="lic"><b>Licence:</b> <a href="https://www.cosmos.esa.int/web/gaia-users/license">CC BY-NC 3.0 IGO</a>. Credit: ESA/Gaia/DPAC.</p>
+<p>Astrophysical parameters from the Apsis pipeline: the metallicity in the Metallicity map and on star sheets
+  (mh in gaia_source, from GSP-Phot, GSP-Spec or the RR Lyrae light curves), and the age with bounds in the Age map
+  and on star sheets (age_flame in ap_xp, from FLAME).</p>
+<p class="ref">Gaia DR4 documentation, Chapter 16, Astrophysical parameters: sections 16.3.3 GSP-Phot, 16.3.4 GSP-Spec
+  and 16.3.5 FLAME. <a href="https://gea.esac.esa.int/archive/documentation/GDR4/Data_analysis/chap_cu8par/">gea.esac.esa.int</a>.</p>
 
 <h3>Hipparcos, the new reduction</h3>
 <p>F. van Leeuwen, 2007, Validation of the new Hipparcos reduction, A&amp;A 474, 653.
   Position, parallax and proper motion for the brightest stars, which Gaia cannot measure well.
-  Fetched from <a href="https://gea.esac.esa.int/archive/">ESA's Gaia archive</a>.</p>
-<p class="lic"><b>Licence:</b> no licence stated for the new reduction itself. The atlas uses it on the same terms as
+  Fetched from <a href="https://gea.esac.esa.int/archive/">the ESA Gaia archive</a>.</p>
+<p class="lic"><b>Licence:</b> no licence stated for the new reduction itself. The map uses it on the same terms as
   the ESA Hipparcos catalogue below: CC BY-NC 3.0 IGO, credit ESA.</p>
+
+<h3>Distances to stars in Gaia EDR3</h3>
+<p>C. A. L. Bailer-Jones, J. Rybizki, M. Fouesneau, M. Demleitner and R. Andrae, 2021, Estimating distances from parallaxes.
+  V. Geometric and photogeometric distances to 1.47 billion stars in Gaia Early Data Release 3, AJ 161, 147.
+  The photogeometric distance and bounds, for stars that parallax alone cannot place, matched to Gaia DR4
+  through the DR4 table of DR3 neighbours.
+  Fetched from <a href="https://dc.g-vo.org/tableinfo/gedr3dist.main">the GAVO data centre</a>, table gedr3dist.main.</p>
+<p class="lic"><b>Licence:</b> <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Credit: Bailer-Jones et al. 2021.</p>
 
 <h3>The Hipparcos and Tycho Catalogues</h3>
 <p>European Space Agency, 1997, ESA SP-1200.
   Johnson V magnitudes, spectral types and double-star flags, the astrometry of 263 stars missing from the new reduction,
-  and the catalogue's identification tables (below).</p>
+  and the identification tables of the catalogue (below).</p>
 <p class="lic"><b>Licence:</b> <a href="https://www.cosmos.esa.int/web/hipparcos/catalogues">CC BY-NC 3.0 IGO</a>. Credit: ESA.</p>
 
 <h2>Star names</h2>
 
 <h3>IAU Catalog of Star Names</h3>
-<p>IAU Working Group on Star Names (WGSN), kept up to date by the working group. The proper names of 675 stars.
+<p>The IAU Working Group on Star Names (WGSN) maintains the list of proper names for 675 stars.
   <a href="https://exopla.net/star-names/modern-iau-star-names/">The catalogue</a>.</p>
 <p class="lic"><b>Terms:</b> the names are "free to use and not subject to copyright or intellectual property licensing".
-  The atlas carries the names only, none of the etymology texts or images, which are under CC BY.</p>
+  The map uses only the names. The excluded etymologies and images are under CC BY.</p>
 
 <h3>Hipparcos identification tables</h3>
 <p>European Space Agency, 1997, ESA SP-1200, volume 1, section 2.10.
@@ -86,23 +114,23 @@
 <h2>Constellations</h2>
 
 <h3>Stellarium, modern IAU sky culture</h3>
-<p>Stellarium's team. The 88 constellation figures, produced in collaboration with Sky and Telescope magazine
+<p>The Stellarium team. The 88 constellation figures, produced in collaboration with Sky and Telescope magazine
   (Roger Sinnott and Rick Fienberg) and published by the IAU, with patterns by Alan MacRobert.
   <a href="https://github.com/Stellarium/stellarium/tree/master/skycultures/modern_iau">The sky culture</a>.</p>
 <p class="lic"><b>Licence:</b> <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>
-<p>The atlas joins each figure's Hipparcos numbers to its own stars, and serves the result as the constellation part of
+<p>The map matches each figure to stars by Hipparcos number and serves the results in the constellation section of
   <a href="/structures.json">structures.json</a>. That derived figure data is offered under the same licence, CC BY-SA 4.0.
-  You may copy and adapt it, also commercially, if you credit Stellarium and the Milky Way Atlas, link the licence, say what you changed,
+  You may copy and adapt it, also commercially, if you credit Stellarium and StarDB, link the licence, say what you changed,
   and share what you make from it under CC BY-SA 4.0 too.</p>
 
 <h2>Star types</h2>
-<p>The Star type map sorts stars by colour and absolute brightness, corrected with Gaia’s own estimate of the dust in front of each star.</p>
+<p>The Star type map sorts stars by colour and absolute brightness, corrected for dust using the Gaia estimate for each star.</p>
 <p>The main-sequence line: M. J. Pecaut and E. E. Mamajek, 2013, Intrinsic Colors, Temperatures, and Bolometric Corrections
   of Pre-main-sequence Stars, ApJS 208, 9, in the
   <a href="https://www.pas.rochester.edu/~emamajek/EEM_dwarf_UBVIJHK_colors_Teff.txt">table kept up to date by E. Mamajek</a>.</p>
 <p>The white dwarf limit: Gaia Collaboration, C. Babusiaux et al., 2018, Gaia Data Release 2. Observational Hertzsprung-Russell
   diagrams, A&amp;A 616, A10.</p>
-<p>The limits between main sequence, subgiants and giants are the atlas’s own.</p>
+<p>We set the boundaries between the main sequence, subgiants and giants.</p>
 
 <h2>Structures</h2>
 
@@ -113,18 +141,18 @@
   <a href="https://people.smp.uq.edu.au/HolgerBaumgardt/globular/">The database</a>.</p>
 <p class="ref">Distances: H. Baumgardt and E. Vasiliev 2021, MNRAS 505, 5957.
   Structural parameters: H. Baumgardt and M. Hilker 2018, MNRAS 478, 1520, and the later papers the database lists.</p>
-<p class="lic"><b>Licence:</b> no licence stated. The database is copyright its authors, March 2023.</p>
+<p class="lic"><b>Licence:</b> no licence stated. The database is copyright the authors, March 2023.</p>
 
 <h3>Open clusters</h3>
 <p>E. L. Hunt and S. Reffert, 2024, Improving the open cluster census. III. Using cluster masses, radii, and dynamics
   to create a cleaned open cluster catalogue, A&amp;A 686, A42. The 429 open clusters with a Messier, NGC, IC or Melotte name.
   <a href="https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=J/A+A/686/A42">VizieR J/A+A/686/A42</a>.</p>
-<p class="lic"><b>Licence:</b> no licence stated for the table. VizieR's terms allow free use in a scientific context, with the authors cited.</p>
+<p class="lic"><b>Licence:</b> no licence stated for the table. VizieR terms allow free use in a scientific context, with the authors cited.</p>
 
 <h3>Young associations</h3>
 <p>J. Gagné, E. E. Mamajek, L. Malo, A. Riedel, D. Rodriguez, D. Lafrenière et al., 2018,
   BANYAN. XI. The BANYAN Σ multivariate Bayesian algorithm to identify members of young associations within 150 pc, ApJ 856, 23.
-  The 29 associations of the paper's model, drawn as ellipsoids.
+  The 29 associations of the model in the paper, drawn as ellipsoids.
   <a href="https://github.com/jgagneastro/banyan_sigma">BANYAN Σ</a>.</p>
 <p class="lic"><b>Licence:</b> <a href="https://github.com/jgagneastro/banyan_sigma/blob/master/LICENSE">MIT</a>, Copyright (c) 2017 Jonathan Gagné.</p>
 
@@ -139,7 +167,7 @@
 
 <h3>Local Bubble</h3>
 <p>V. Pelgrims, K. Ferrière, F. Boulanger, R. Lallement and L. Montier, 2020, Modeling the magnetized Local Bubble from dust data,
-  A&amp;A 636, A17. The inner edge of the bubble's shell, smoothed.
+  A&amp;A 636, A17. The inner edge of the shell of the bubble, smoothed.
   <a href="https://doi.org/10.7910/DVN/RHPVNC">Harvard Dataverse, doi:10.7910/DVN/RHPVNC</a>.</p>
 <p class="lic"><b>Licence:</b> <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>.</p>
 
@@ -148,53 +176,53 @@
   A compendium of distances to molecular clouds in the Star Formation Handbook, A&amp;A 633, A51.
   The names and distances of 94 clouds, drawn as labels.
   <a href="https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=J/A+A/633/A51">VizieR J/A+A/633/A51</a>.</p>
-<p class="lic"><b>Licence:</b> no licence stated for the table. VizieR's terms allow free use in a scientific context, with the authors cited.</p>
+<p class="lic"><b>Licence:</b> no licence stated for the table. VizieR terms allow free use in a scientific context, with the authors cited.</p>
 
 <h3>Spiral arms</h3>
 <p>M. J. Reid, K. M. Menten, A. Brunthaler, X. W. Zheng, T. M. Dame, Y. Xu et al., 2019,
   Trigonometric parallaxes of high-mass star-forming regions: our view of the Milky Way, ApJ 885, 131.
   The seven arm segments of Table 2, drawn as a model.
   <a href="https://arxiv.org/abs/1910.03357">arXiv:1910.03357</a>.</p>
-<p class="lic"><b>Licence:</b> no licence stated. The atlas uses a few published numbers, cited here.</p>
+<p class="lic"><b>Licence:</b> no licence stated. The map uses a few figures from the cited papers.</p>
 
 <h3>Bar</h3>
 <p>C. Wegg, O. Gerhard and M. Portail, 2015, The structure of the Milky Way's bar outside the bulge, MNRAS 450, 4050.
-  The bar's half-length and angle, drawn as a model.
+  The half-length and angle of the bar, drawn as a model.
   <a href="https://arxiv.org/abs/1504.01401">arXiv:1504.01401</a>.</p>
-<p class="lic"><b>Licence:</b> no licence stated. The atlas uses a few published numbers, cited here.</p>
+<p class="lic"><b>Licence:</b> no licence stated. The map uses a few figures from the cited papers.</p>
 
 <h2>Objects</h2>
 
 <h3>Stars with planets</h3>
 <p>This research has made use of the NASA Exoplanet Archive, which is operated by the California Institute of Technology,
   under contract with the National Aeronautics and Space Administration under the Exoplanet Exploration Program.
-  The Planetary Systems Composite Parameters table: each planet's orbital period, radius, mass and year of discovery,
-  and its star's Gaia DR3 and Hipparcos numbers, by which the atlas finds the star. Radii and masses the archive works
-  out from a mass-radius relation are left out.
+  The Planetary Systems Composite Parameters table: the orbital period, radius, mass and year of discovery of each planet,
+  and the Gaia DR3 and Hipparcos numbers used to identify the host star. We exclude radii and masses the archive derives
+  from a mass-radius relation.
   <a href="https://exoplanetarchive.ipac.caltech.edu/">NASA Exoplanet Archive</a>, <a href="https://doi.org/10.26133/NEA45">doi:10.26133/NEA45</a>.</p>
 <p class="lic"><b>Licence:</b> free to use, with the acknowledgement above.</p>
 
 <h3>White dwarfs</h3>
 <p>N. P. Gentile Fusillo, P.-E. Tremblay, E. Cukanovaite, A. Vorontseva, R. Lallement, M. Hollands et al., 2021,
   A catalogue of white dwarfs in Gaia EDR3, MNRAS 508, 3877. The white dwarfs with a probability above 0.75,
-  marked where the atlas has the star.
+  marked if the star is on the map.
   <a href="https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=J/MNRAS/508/3877">VizieR J/MNRAS/508/3877</a>.</p>
-<p class="lic"><b>Licence:</b> no licence stated for the table. VizieR's terms allow free use in a scientific context, with the authors cited.</p>
+<p class="lic"><b>Licence:</b> no licence stated for the table. VizieR terms allow free use in a scientific context, with the authors cited.</p>
 
 <h3>Black holes</h3>
 <p>Gaia Collaboration, 2026, Gaia Data Release 4: dormant black holes discovered in binaries,
   <a href="https://arxiv.org/abs/2612.04279">arXiv:2612.04279</a>. The confirmed black holes of the table
   gaiadr4.bh_two_body_orbit whose parallax is known to better than 10%.
   <a href="https://gea.esac.esa.int/archive/">Gaia archive</a>.</p>
-<p class="lic"><b>Licence:</b> <a href="https://creativecommons.org/licenses/by-sa/3.0/igo/">CC BY-SA 3.0 IGO</a>, as all Gaia data.</p>
+<p class="lic"><b>Licence:</b> <a href="https://www.cosmos.esa.int/web/gaia-users/license">CC BY-NC 3.0 IGO</a>, as all Gaia data.</p>
 <p>X-ray binaries with a radio parallax: J. C. A. Miller-Jones et al. 2021, Science 371, 1046 (Cygnus X-1);
-  J. C. A. Miller-Jones et al. 2009, ApJ 706, L230 (V404 Cygni, its mass from J. Khargharia et al. 2010, ApJ 716, 1105); P. Atri et al. 2020, MNRAS 493, L81 (MAXI J1820+070);
+  J. C. A. Miller-Jones et al. 2009, ApJ 706, L230 (V404 Cygni, mass from J. Khargharia et al. 2010, ApJ 716, 1105); P. Atri et al. 2020, MNRAS 493, L81 (MAXI J1820+070);
   M. J. Reid et al. 2014, ApJ 796, 2 (GRS 1915+105). Sagittarius A*: GRAVITY Collaboration 2018, A&amp;A 615, L15.</p>
-<p class="lic"><b>Licence:</b> no licence stated. The atlas uses a few published numbers, cited here.</p>
+<p class="lic"><b>Licence:</b> no licence stated. The map uses a few figures from the cited papers.</p>
 
 <h3>Jets</h3>
-<p>Where each hole's jets point on the sky, how far they lean toward us, how fast they move, how long they are, and how
-  often their knots are thrown out. GRS 1915+105: I. F. Mirabel and L. F. Rodríguez, 1994, Nature 371, 46;
+Jet direction on the sky, inclination towards us, speed, length and how
+  often knots are ejected. GRS 1915+105: I. F. Mirabel and L. F. Rodríguez, 1994, Nature 371, 46;
   L. F. Rodríguez and I. F. Mirabel, 1999, ApJ 511, 398; I. F. Mirabel et al., 1998, A&amp;A 330, L9;
   R. P. Fender et al., 1999, MNRAS 304, 865; V. Dhawan, I. F. Mirabel and L. F. Rodríguez, 2000, ApJ 543, 373;
   M. J. Reid et al., 2014, ApJ 796, 2. Cygnus X-1: A. M. Stirling et al., 2001, MNRAS 327, 1273;
@@ -209,13 +237,13 @@
   E. H. Morgan, R. A. Remillard and J. Greiner, 1997, ApJ 482, 993. The spine, brighter edges and wound threads inside
   a jet are borrowed from jets that have been resolved: Y. Y. Kovalev et al., 2007, ApJ 668, L27 (M87) and
   A. P. Lobanov and J. A. Zensus, 2001, Science 294, 128 (3C 273). No jets for Sagittarius A* (Event Horizon Telescope
-  Collaboration, 2022, ApJL 930, L12) or Gaia's holes (A. C. Rodriguez et al., 2024, PASP 136, 024203;
+  Collaboration, 2022, ApJL 930, L12) or the Gaia holes (A. C. Rodriguez et al., 2024, PASP 136, 024203;
   N. Cappelluti et al., 2024, ApJ 973, 75).
-  Assumed: the knots' shape and how often they come, and Cygnus X-1's speed, picked from 0.42 to 0.92 c.</p>
-<p class="lic"><b>Licence:</b> no licence stated. The atlas uses a few published numbers, cited here.</p>
+  The model assumes a knot shape and ejection rate. For Cygnus X-1 it uses a speed chosen from 0.42 to 0.92 c.</p>
+<p class="lic"><b>Licence:</b> no licence stated. The map uses a few figures from the cited papers.</p>
 
 <h3>Black holes up close</h3>
-<p>Methods: the light paths round a hole and the fine rings at the edge of its shadow follow J.-P. Luminet, 1979,
+<p>Methods: the light paths round a hole and the fine rings at the edge of the shadow follow J.-P. Luminet, 1979,
   Image of a spherical black hole with thin accretion disk, A&amp;A 75, 228; S. E. Gralla, D. E. Holz and R. M. Wald,
   2019, Black hole shadows, photon rings, and lensing rings, Phys. Rev. D 100, 024018; and M. D. Johnson et al., 2020,
   Universal interferometric signatures of a black hole's photon ring, Science Advances 6, eaaz1310.</p>
@@ -223,16 +251,16 @@
 <h3>Planetary nebulae</h3>
 <p>I. González-Santamaría, M. Manteiga, A. Manchado, A. Ulla, C. Dafonte and P. López Varela, 2021,
   Planetary nebulae in Gaia EDR3: central star identification, properties and binarity, A&amp;A 656, A51.
-  The 405 nebulae whose central star's parallax is known to better than 30% (their table A.2), with each nebula's
-  angular radius.
+  The 403 nebulae in table A.2 of the paper with a central star parallax known to better than 30%, with the angular
+  radius of each nebula.
   <a href="https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=J/A+A/656/A51">VizieR J/A+A/656/A51</a>.</p>
-<p class="lic"><b>Licence:</b> no licence stated for the table. VizieR's terms allow free use in a scientific context, with the authors cited.</p>
+<p class="lic"><b>Licence:</b> no licence stated for the table. VizieR terms allow free use in a scientific context, with the authors cited.</p>
 
 <h2>Colour</h2>
 
 <h3>CIE 1931 colour-matching functions</h3>
 <p>International Commission on Illumination (CIE), 2019, Colour-matching functions of CIE 1931 standard colorimetric observer.
-  Used to turn each star's temperature into a colour on screen.
+  Used to turn the temperature of each star into a colour on screen.
   <a href="https://doi.org/10.25039/CIE.DS.xvudnb9b">doi:10.25039/CIE.DS.xvudnb9b</a>.</p>
 <p class="lic"><b>Licence:</b> no licence stated.</p>
 
@@ -241,80 +269,98 @@
 <h3>Bolometric corrections</h3>
 <p>G. Torres, 2010, On the use of empirical bolometric corrections for stars, The Astronomical Journal 140, 1158,
   with the polynomials fitted to P. J. Flower, 1996, The Astrophysical Journal 469, 355.
-  Used to turn a star's visible brightness into the light it gives out at all wavelengths, and from that and its
-  temperature, its size next to the Sun. Sizes are shown only between 3,300 and 15,000 K, within 20% distance error
+  The correction converts visible brightness to luminosity across all wavelengths. Combined with
+  temperature, this gives the size relative to the Sun. This method applies only between 3,300 and 15,000 K, within 20% distance error
   and 1,000 light-years.
   <a href="https://doi.org/10.1088/0004-6256/140/5/1158">doi:10.1088/0004-6256/140/5/1158</a>.</p>
-<p class="lic"><b>Licence:</b> no licence stated. The atlas uses published coefficients, cited here.</p>
+<p class="lic"><b>Licence:</b> no licence stated. The map uses the cited coefficients.</p>
 
 <h3>Measured star discs</h3>
 <p>G. Duvert, 2016, JMDC: JMMC Measured stellar Diameters Catalogue, VizieR II/345 (first in A. Chelli et al., 2016,
   Astronomy &amp; Astrophysics 589, A112), from the live copy at <a href="https://jmdc.jmmc.fr">jmdc.jmmc.fr</a>.
-  Angular diameters measured by interferometry and lunar occultations. Where the atlas cannot size a star from its
-  light and colour, it uses the star's measured disc and the atlas's own distance, when that distance is known within
-  20%. Each disc's own paper is named on the star's sheet. Star names are matched to Hipparcos numbers through the
+  Angular diameters measured by interferometry and lunar occultations. If the map cannot estimate the size of a star from
+  light and colour, it uses the measured disc and the map distance if that distance is known within
+  20%. Each star sheet cites the disc measurement. Star names are matched to Hipparcos numbers through the
   Hipparcos cross-identifications and, for some red dwarfs, the
   <a href="https://exoplanetarchive.ipac.caltech.edu">NASA Exoplanet Archive</a>'s list of planet hosts.</p>
-<p class="lic"><b>Licence:</b> no licence stated. The atlas uses the published measurements, cited here and on each sheet.
+<p class="lic"><b>Licence:</b> no licence stated. The map uses published measurements cited here and on each sheet.
   This research has made use of the Jean-Marie Mariotti Center JMDC catalogue, available at
   <a href="https://jmdc.jmmc.fr">jmdc.jmmc.fr</a>, and of the NASA Exoplanet Archive, which is operated by the California
   Institute of Technology, under contract with NASA under the Exoplanet Exploration Program.</p>
 
 <h3>Published radii</h3>
-<p>For a few famous stars with no size of their own: Betelgeuse, M. Joyce et al., 2020, The Astrophysical Journal 902, 63;
+<p>For stars without calculated sizes, we use published radii. For Betelgeuse we use M. Joyce et al., 2020, The Astrophysical Journal 902, 63;
   Antares, K. Ohnaka et al., 2013, Astronomy &amp; Astrophysics 555, A24; Deneb, F. Schiller and N. Przybilla, 2008,
   Astronomy &amp; Astrophysics 479, 849; Mira, H. C. Woodruff et al., 2004, Astronomy &amp; Astrophysics 421, 703;
   R Doradus, K. Ohnaka, G. Weigelt and K.-H. Hofmann, 2019, The Astrophysical Journal 883, 89;
   π¹ Gruis, C. Paladini et al., 2018, Nature 553, 310.</p>
 
+<h2>Pictures of galaxies</h2>
+<p>Sixteen galaxies whose stars the map does not draw show a sky-survey photograph: Andromeda, Triangulum, M32, M110,
+  NGC 147, NGC 185, IC 10, NGC 6822, IC 1613, WLM, Leo A, the Pegasus Dwarf Irregular, UGC 4879, NGC 3109 and Sextans A
+  and B. The other dwarf galaxies are too faint in the survey and keep their glow. Each image comes from the Digitized
+  Sky Survey (DSS2, red and blue plates) in the colour version made by CDS, cut out with CDS's hips2fits service. The
+  Milky Way's stars in front of each galaxy and the sky around it are removed, and the edge fades to black. NGC 6822,
+  in a crowded field, is lightly blurred. In Andromeda's image, M32 and the edge of M110 are smoothed over, because
+  they have their own images. The images of Andromeda, Triangulum and NGC 3109 lie on their discs, as seen from Earth.
+  The other images face the camera, stretched to the galaxy's shape.
+  <a href="https://alasky.cds.unistra.fr/hips-image-services/hips2fits">alasky.cds.unistra.fr/hips-image-services/hips2fits</a>.</p>
+<p class="lic"><b>Licence:</b> copyright: the northern plates (POSS-II) by the California Institute of Technology, the
+  southern plates by the UK SERC/PPARC and the Anglo-Australian Observatory Board, distributed by STScI. Free for research,
+  teaching and other non-profit use with the source credited; no commercial use without the holders' permission
+  (<a href="https://archive.stsci.edu/publishing/data-use">MAST data use</a>). The colour HiPS: CNRS/Unistra, ODbL 1.0.
+  Credit: Digitized Sky Survey - STScI/NASA, Colored &amp; Healpixed by CDS. The Digitized Sky Surveys were produced at the
+  Space Telescope Science Institute under U.S. Government grant NAG W-2166. This research made use of hips2fits, a service
+  provided by CDS.</p>
+
 <h2>The Sun</h2>
 
 <h3>Published values</h3>
-<p>The values on the Sun's sheet, each with its source in its tooltip. Radius, temperature, light, mass parameter and the
-  light at Earth: the nominal solar values of IAU 2015 Resolution B3 (A. Prša et al., 2016, AJ 152, 41), and its
+<p>The values on the sheet of the Sun, each with the source in a tooltip. Radius, temperature, light, mass parameter and the
+  light at Earth: the nominal solar values of IAU 2015 Resolution B3 (A. Prša et al., 2016, AJ 152, 41), and the
   absolute bolometric magnitude from IAU 2015 Resolution B2; the astronomical unit from IAU 2012 Resolution B2.
   The gravitational constant: CODATA 2018. The light at Earth as measured: G. Kopp and J. L. Lean, 2011, Geophysical
-  Research Letters 38, L01706. Brightness seen from Earth, spectral type and rotation: NASA's Sun Fact Sheet
+  Research Letters 38, L01706. Brightness seen from Earth, spectral type and rotation: NASA Sun Fact Sheet
   (D. R. Williams, NSSDCA). Age, from the oldest solids in meteorites: J. N. Connelly et al., 2012, Science 338, 651.
   What it is made of: M. Asplund, A. M. Amarsi and N. Grevesse, 2021, A&amp;A 653, A141. The sunspot cycle:
-  D. H. Hathaway, 2015, Living Reviews in Solar Physics 12, 4. Distance to the galaxy's centre: GRAVITY Collaboration,
+  D. H. Hathaway, 2015, Living Reviews in Solar Physics 12, 4. Distance to the galactic centre: GRAVITY Collaboration,
   2018, A&amp;A 615, L15. Height above the plane: M. Bennett and J. Bovy, 2019, MNRAS 482, 1417. Speed round the
-  galaxy: M. J. Reid and A. Brunthaler, 2020, ApJ 892, 39, and the Sun's own motion, R. Schönrich, J. Binney and
-  W. Dehnen, 2010, MNRAS 403, 1829. The thin disc's thickness: J. Bland-Hawthorn and O. Gerhard, 2016, ARA&amp;A 54, 529.
-  The universe's age: Planck Collaboration, 2020, A&amp;A 641, A6.</p>
-<p class="lic"><b>Licence:</b> no licence stated. The atlas uses a few published numbers, cited here.</p>
+  galaxy: M. J. Reid and A. Brunthaler, 2020, ApJ 892, 39, and the motion of the Sun, R. Schönrich, J. Binney and
+  W. Dehnen, 2010, MNRAS 403, 1829. Thickness of the thin disc: J. Bland-Hawthorn and O. Gerhard, 2016, ARA&amp;A 54, 529.
+  Age of the universe: Planck Collaboration, 2020, A&amp;A 641, A6.</p>
+<p class="lic"><b>Licence:</b> no licence stated. The map uses a few figures from the cited papers.</p>
 
 <h2>Pictures of stars</h2>
-<p>The star sheet can show a real picture in place of the drawn star for the Sun, which has five, and for four stars
-  whose discs have been imaged in detail. Each comes from its publisher's own page, cut square round the star, without the labels in the
-  frame, and made smaller; nothing else is changed.</p>
+<p>Switch from a drawing to a telescope image on the star sheet. Five images show the Sun. Four other stars
+  have detailed images of the disc. We crop each image from the publisher to a square around the star, exclude labels from the
+  frame and reduce the image size. We make no other changes.</p>
 
 <h3>The Sun</h3>
-<p>NASA's Solar Dynamics Observatory, 9 May 2024, between 12:00 and 12:09 UT, from the mission's own browse archive:
-  five pictures of the same Sun, each in its own light. Extreme ultraviolet at 304, 171 and 211 Å and ultraviolet at
-  1600 Å, from the AIA instrument; visible light, from the HMI instrument. Each is in the colours the mission gives
-  that light.
+<p>NASA Solar Dynamics Observatory, 9 May 2024, between 12:00 and 12:09 UT, from the browse archive of the mission:
+  five images at different wavelengths. Extreme ultraviolet at 304, 171 and 211 Å and ultraviolet at
+  1600 Å come from AIA. HMI provides the visible image. Each uses the mission colours for
+  that wavelength.
   <a href="https://sdo.gsfc.nasa.gov/data/">sdo.gsfc.nasa.gov/data</a>.</p>
 <p class="lic"><b>Licence:</b> not copyrighted
   (<a href="https://sdo.gsfc.nasa.gov/data/rules.php">SDO data rules</a>). Credit: Courtesy of NASA/SDO and the AIA, EVE, and HMI science teams.</p>
 
 <h3>R Doradus</h3>
-<p>ALMA's film of the star at 338 GHz, 5 July to 2 August 2023: W. Vlemmings et al., 2024, One month convection
+<p>ALMA film of the star at 338 GHz, 5 July to 2 August 2023: W. Vlemmings et al., 2024, One month convection
   timescale on the surface of a giant evolved star, Nature 633, 323
   (<a href="https://arxiv.org/abs/2409.06785">arXiv:2409.06785</a>). ESO release eso2412, video eso2412a.
   <a href="https://www.eso.org/public/videos/eso2412a/">eso.org/public/videos/eso2412a</a>.
   It plays without sound.</p>
 <p class="lic"><b>Licence:</b> <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
-  (<a href="https://www.eso.org/public/outreach/copyright/">ESO's terms of use</a>). Credit: ALMA (ESO/NAOJ/NRAO)/W. Vlemmings et al.</p>
+  (<a href="https://www.eso.org/public/outreach/copyright/">ESO terms of use</a>). Credit: ALMA (ESO/NAOJ/NRAO)/W. Vlemmings et al.</p>
 
 <h3>Betelgeuse</h3>
 <p>ALMA at 338 GHz, 9 November 2015: E. O'Gorman et al., 2017, The inhomogeneous sub-millimeter atmosphere of
   Betelgeuse, Astronomy &amp; Astrophysics 602, L10 (<a href="https://arxiv.org/abs/1706.06021">arXiv:1706.06021</a>).
-  At this wavelength the picture shows the star's lower atmosphere, a little outside the surface seen in visible light.
+  At this wavelength the picture shows the lower atmosphere of the star, a little outside the surface seen in visible light.
   ESO picture of the week potw1726a.
   <a href="https://www.eso.org/public/images/potw1726a/">eso.org/public/images/potw1726a</a>.</p>
 <p class="lic"><b>Licence:</b> <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
-  (<a href="https://www.eso.org/public/outreach/copyright/">ESO's terms of use</a>). Credit: ALMA (ESO/NAOJ/NRAO)/E. O’Gorman/P. Kervella.</p>
+  (<a href="https://www.eso.org/public/outreach/copyright/">ESO terms of use</a>). Credit: ALMA (ESO/NAOJ/NRAO)/E. O’Gorman/P. Kervella.</p>
 
 <h3>Antares</h3>
 <p>The Very Large Telescope Interferometer with AMBER, near 2.3 micrometres, April 2014: K. Ohnaka, G. Weigelt and
@@ -322,7 +368,7 @@
   ESO release eso1726, image eso1726a.
   <a href="https://www.eso.org/public/images/eso1726a/">eso.org/public/images/eso1726a</a>.</p>
 <p class="lic"><b>Licence:</b> <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
-  (<a href="https://www.eso.org/public/outreach/copyright/">ESO's terms of use</a>). Credit: ESO/K. Ohnaka.</p>
+  (<a href="https://www.eso.org/public/outreach/copyright/">ESO terms of use</a>). Credit: ESO/K. Ohnaka.</p>
 
 <h3>π¹ Gruis</h3>
 <p>The Very Large Telescope Interferometer with PIONIER, near 1.6 micrometres, September 2014: C. Paladini et al.,
@@ -330,14 +376,14 @@
   ESO release eso1741, image eso1741a.
   <a href="https://www.eso.org/public/images/eso1741a/">eso.org/public/images/eso1741a</a>.</p>
 <p class="lic"><b>Licence:</b> <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
-  (<a href="https://www.eso.org/public/outreach/copyright/">ESO's terms of use</a>). Credit: ESO.</p>
+  (<a href="https://www.eso.org/public/outreach/copyright/">ESO terms of use</a>). Credit: ESO.</p>
 
 <h2>Solar system</h2>
 
 <h3>Planet positions</h3>
-<p>E. M. Standish, Approximate Positions of the Planets, JPL Solar System Dynamics, Table 1: the planets' orbit
-  elements and how they change, for 1800 to 2050. The atlas places each planet for the day the page is opened and
-  draws its orbit from the same elements. Checked against JPL Horizons for 20 December 2026: within 0.2 arcminutes for
+<p>E. M. Standish, Approximate Positions of the Planets, JPL Solar System Dynamics, Table 1: the orbit
+  elements of the planets and how they change, for 1800 to 2050. The map calculates the position of each planet for the day the page opens and
+  draws the orbit from the same elements. Checked against JPL Horizons for 20 December 2026: within 0.2 arcminutes for
   Mercury to Mars and Uranus, 0.5 for Neptune, 1.6 for Jupiter and 4.4 for Saturn, as seen from the Sun.
   <a href="https://ssd.jpl.nasa.gov/planets/approx_pos.html">ssd.jpl.nasa.gov/planets/approx_pos.html</a>.
   Planet radii, poles and rotation: B. A. Archinal et al., 2018, Report of the IAU Working Group on Cartographic
@@ -348,7 +394,7 @@
 <h3>The Moon</h3>
 <p>J. Meeus, 1998, Astronomical Algorithms, 2nd edition, chapter 47: the largest terms of the lunar theory ELP-2000/82
   (M. Chapront-Touzé and J. Chapront, 1983, Astronomy &amp; Astrophysics 124, 50). Checked against JPL Horizons every week
-  for a year from 21 December 2026: within 14 kilometres. Its radius, and which side faces the Earth, from the same IAU
+  for a year from 21 December 2026: within 14 kilometres. The radius, and which side faces the Earth, from the same IAU
   report as the planets.</p>
 
 <h3>Spacecraft</h3>
@@ -360,33 +406,33 @@
 <p class="lic"><b>Licence:</b> NASA/JPL data, public domain in the United States.</p>
 
 <h3>Maps of the planets and the Moon</h3>
-<p>Mercury: MESSENGER's global mosaic, PIA16298, NASA/Johns Hopkins University Applied Physics Laboratory/Carnegie
+<p>Mercury: MESSENGER global mosaic, PIA16298, NASA/Johns Hopkins University Applied Physics Laboratory/Carnegie
   Institution of Washington. <a href="https://photojournal.jpl.nasa.gov/catalog/PIA16298">photojournal.jpl.nasa.gov/catalog/PIA16298</a>.
   Earth: Blue Marble Next Generation, December, NASA Earth Observatory (R. Stöckli).
   <a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/">science.nasa.gov/earth/earth-observatory/blue-marble-next-generation</a>.
   The Moon: CGI Moon Kit, NASA's Scientific Visualization Studio (E. Wright, N. Petro), from the wide angle camera of
   the Lunar Reconnaissance Orbiter (NASA/GSFC/Arizona State University).
   <a href="https://svs.gsfc.nasa.gov/4720/">svs.gsfc.nasa.gov/4720</a>.
-  Jupiter: Cassini's map of Jupiter, PIA07782, NASA/JPL/Space Science Institute.
+  Jupiter: Cassini map of Jupiter, PIA07782, NASA/JPL/Space Science Institute.
   <a href="https://photojournal.jpl.nasa.gov/catalog/PIA07782">photojournal.jpl.nasa.gov/catalog/PIA07782</a>.
   Mars, Saturn and Neptune: NASA 3D Resources. <a href="https://github.com/nasa/NASA-3D-Resources">github.com/nasa/NASA-3D-Resources</a>.
-  Saturn's colour is toned down toward Cassini's natural-colour views. Venus and Uranus are their plain colour: in
-  visible light Venus's clouds and Uranus's haze show almost no markings. Each map is cut to 1024 by 512 pixels.</p>
+  The colour of Saturn is toned down toward the Cassini natural-colour views. Venus and Uranus are plain colours: in
+  visible light the clouds of Venus and the haze of Uranus show almost no markings. Each map is cut to 1024 by 512 pixels.</p>
 <p class="lic"><b>Licence:</b> NASA images, not copyrighted in the United States
   (<a href="https://www.nasa.gov/nasa-brand-center/images-and-media/">NASA media guidelines</a>).</p>
 
 <h2>Typeface</h2>
 
 <h3>Oxanium</h3>
-<p>Severin Meyer, Oxanium. The typeface of the atlas's screen, served from the atlas itself.
+<p>Severin Meyer, Oxanium. The site hosts this font locally.
   <a href="https://github.com/sevmeyer/oxanium">github.com/sevmeyer/oxanium</a>.</p>
 <p class="lic"><b>Licence:</b> <a href="https://openfontlicense.org/open-font-license-official-text/">SIL Open Font License 1.1</a>.</p>
 
 <h2>Code</h2>
 <p>WebGPU in the browser, DuckDB and astropy on the data side. The code is on GitHub:
-  <a href="https://github.com/forsington/milkywayatlas">github.com/forsington/milkywayatlas</a>, under the MIT licence.</p>
+  <a href="https://github.com/forsington/stardb">github.com/forsington/stardb</a>, under the MIT licence.</p>
 
-<footer><a href="/">Back to the atlas</a></footer>
+<footer><a href="/">Back to map</a></footer>
 </main>
 </body>
 </html>

@@ -25,8 +25,10 @@ const el = (tag: string, cls?: string, text?: string) => {
   return e;
 };
 const millions = (n: number) => (n / 1e6).toFixed(1);
+// the stars in all: 1.11 billion, not 1112.4 million
+const inAll = (n: number) => n >= 1e9 ? `${+(n / 1e9).toFixed(2)} billion` : `${millions(n)} million`;
 
-type Bar = { progress(bytes: number, total: number): void; done(): void };
+type Bar = { progress(bytes: number, total: number): void; done(): void; of(stars: number): void };
 let bar: Bar | null = null;
 
 function landingGone(landing: HTMLElement) {
@@ -34,10 +36,18 @@ function landingGone(landing: HTMLElement) {
   landing.addEventListener("transitionend", () => landing.remove(), { once: true });
 }
 
-function counter(landing: HTMLElement): Bar {
-  document.documentElement.classList.add("filling");
-  landingGone(landing);
-  const box = el("div"), count = el("div", "n", `0 of ${millions(FIRST_VIEW_STARS)} million stars`), line = el("div", "line"), fill = el("i");
+/** The view this page opened on stays in sight while a change of position fills in (the owner, 2026-12-26): a page
+ *  opened by the atlas switch (html.switching, index.html) never shows the landing page, and the controls stay. A
+ *  still of the view it left (#still) is drawn behind the bar until the stars are in. */
+const switching = () => document.documentElement.classList.contains("switching");
+
+function counter(landing: HTMLElement | null, stay = switching()): Bar {
+  if (!stay) document.documentElement.classList.add("filling");
+  if (landing) { if (stay) landing.remove(); else landingGone(landing); }
+  const box = el("div"), count = el("div", "n", "0 stars"), line = el("div", "line"), fill = el("i");
+  let all: number | null = null, inNow = 0;
+  // the line says the stars in of all the stars: the counter's total (stars-control.ts), never more in than in all
+  const say = () => { count.textContent = all === null ? `${millions(inNow)} million stars` : `${millions(Math.min(inNow, all))} million of ${inAll(all)} stars`; };
   box.id = "fill";
   line.append(fill);
   box.append(count, line);
@@ -45,15 +55,41 @@ function counter(landing: HTMLElement): Bar {
   return {
     progress(b, total) {
       fill.style.width = `${(100 * b / total).toFixed(2)}%`;
-      count.textContent = `${millions(b / 16)} million of ${millions(total / 16)} million stars`;
+      inNow = b / 16; say();
     },
+    // #100: with the tiles the line says of how many stars in all (the counter's in all, #119); it fills toward the
+    // stars the atlas opens on
+    of(stars) { all = stars; say(); },
     done() {
       document.documentElement.classList.remove("filling");
       box.classList.add("gone");
       box.addEventListener("transitionend", () => box.remove(), { once: true });
+      const still = document.getElementById("still");
+      if (still) { still.classList.add("gone"); setTimeout(() => still.remove(), 600); }   // after its fade, if it showed
     },
   };
 }
+
+/** The same bar for a change of position within this page (Measured to Full): counts toward the stars the atlas opens
+ *  on, of all the stars now shown, and gives way once they are in. */
+export function switchBar(all: number) {
+  const b = counter(null, true);
+  b.of(all);
+  let over = false;
+  return {
+    progress(stars: number, of: number) {
+      if (over || of <= 0) return;
+      b.progress(stars * 16, of * 16);
+      if (stars >= of) { over = true; requestAnimationFrame(() => requestAnimationFrame(() => b.done())); }
+    },
+    /** Gone at once: the page is leaving, or another change came first. */
+    cancel() { if (!over) { over = true; b.done(); } },
+    get over() { return over; },
+  };
+}
+
+/** The bar's stars in all: the counter's total for the position at the slider, so the two say the same. */
+export function barOf(stars: number) { bar?.of(stars); }
 
 /** Swap the Enter button for the chosen bar, at 0. Called on Enter, before the atlas has started. */
 export function beginLoading() {
@@ -65,7 +101,7 @@ export function beginLoading() {
 function failed(): Promise<void> {
   const box = el("div"), btn = el("button", "", "Try again");
   box.id = "failed";
-  box.append(el("p", "", "The stars stopped downloading. Check your connection and try again."), btn);
+  box.append(el("p", "", "Download stopped. Check the connection."), btn);
   document.body.append(box);
   return new Promise((r) => btn.addEventListener("click", () => { box.remove(); r(); }, { once: true }));
 }
@@ -82,6 +118,12 @@ function beacon() {
  *  streams in behind, drawn as it arrives. */
 export const FIRST_VIEW_STARS = 8388607;
 
+// the page is going (another position, a reload): a stream the browser stops then has not failed. pagehide only, never
+// unload or beforeunload, which would keep the page out of the back/forward cache; and back from that cache (pageshow)
+// the stream starts again from where it was
+let leaving = false;
+addEventListener("pagehide", () => { leaving = true; });
+addEventListener("pageshow", () => { leaving = false; });
 /** Stream stars.bin into onData in whole 16-byte records, in order, showing progress; retries on failure.
  *  total is what this device holds; whole the file's size. A device that holds only a prefix asks for just that
  *  prefix (HTTP Range) and skips Cache Storage, which cannot keep a partial response. The loading bar counts up to
@@ -131,6 +173,8 @@ export async function loadStars(name: string, url: string, total: number, onData
       if (off < total) throw new Error(`${url}: ended at ${off} of ${total} bytes`);
       break;
     } catch (e) {
+      // the page is going: the browser stopped the stream, nothing failed. Back from the cache, it goes on
+      if (leaving) { await new Promise((r) => addEventListener("pageshow", r, { once: true })); continue; }
       console.error(e);
       if (url !== local(name)) { url = local(name); continue; } // the CDN failed: this site's copy, from where it was
       // the atlas is open: try again behind it a few times before asking
@@ -140,4 +184,23 @@ export async function loadStars(name: string, url: string, total: number, onData
     }
   }
   open();
+}
+
+/** #100: the same bar for the tiles (?stars=tiles), counted in stars: progress(stars in, of) toward the stars the atlas
+ *  opens on (the first of the cut, tiles.ts); open() once they are in; ask() shows the retry button and waits for it. */
+export function tilesBar(all: number) {
+  let opened = false;
+  beginLoading();
+  bar!.of(all);
+  requestAnimationFrame(() => requestAnimationFrame(beacon));
+  return {
+    progress(stars: number, of: number) { if (!opened && of > 0) bar!.progress(stars * 16, of * 16); },
+    open() {
+      if (opened) return;
+      opened = true;
+      document.getElementById("loading")?.classList.add("hidden");
+      requestAnimationFrame(() => requestAnimationFrame(() => bar!.done()));
+    },
+    ask: failed,
+  };
 }

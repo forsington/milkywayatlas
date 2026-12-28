@@ -3,10 +3,15 @@
 Run from pipeline/:  uv run ../viewer/cards.py      (port 5178; Vite proxies /api to it)
                      uv run ../viewer/cards.py --build   (build the files, then exit)
 ATLAS_DATA sets the data folder (default data/), ATLAS_LOOK the look folder (default <data>/look),
-ATLAS_CARDS_PORT the port. server/serve.py, the production server, imports open_atlas() from here.
+ATLAS_CARDS_PORT the port, ATLAS_TILES the tiles (default <data>/tiles). server/serve.py, the production server,
+imports open_atlas() from here.
 
   /api/card?row=N     every published and derived value of the star at row N of data/look/stars.bin
   /api/search?q=...   up to 10 suggestions: names, Bayer and Flamsteed, HIP, HD, Gaia DR4 ids
+  &rows=tiles         #100: the rows are in tile order, as the viewer knows them with ?stars=tiles: the cards are still
+                      kept by row of stars.bin, and the row maps of the tiles' current build translate both ways. A Gaia
+                      DR4 id of a star new in 1.4 (no card here) is found in the build's short cards (#99)
+                      A card says the star's row in the other order too, file_row or tile_row, for the atlas switch
 
 First run builds data/look/cards/ (the stars with a row column, small row groups, so one row
 reads fast) and data/look/names.json from the lists in data/look/sources (fetched if missing):
@@ -20,9 +25,11 @@ import gzip
 import html.parser
 import json
 import math
+import mmap
 import os
 import pathlib
 import re
+import struct
 import sys
 import threading
 import types
@@ -45,6 +52,9 @@ CANDIDATES = 3000  # names ranked for one search: more than any one letter match
 CARDS = LOOK / "cards"  # a folder of parquet files
 NAMES = LOOK / "names.json"
 PORT = int(os.environ.get("ATLAS_CARDS_PORT") or 5178)
+TILES = pathlib.Path(os.environ.get("ATLAS_TILES") or DATA / "tiles").resolve()
+# #99: 1.4's metallicity and age for the sheet, by row (pipeline/value_maps.py today); without the file cards have neither
+CARD_VALUES = pathlib.Path(os.environ.get("ATLAS_VALUES") or DATA / "maps-1.4" / "today").resolve() / "card-values.parquet"
 
 URLS = {
     "iau-csn.html": "https://exopla.net/star-names/modern-iau-star-names/",
@@ -116,7 +126,7 @@ def fetch_sources():
     for f, url in URLS.items():
         if not (SRC / f).exists():
             print("fetching", url)
-            req = urllib.request.Request(url, headers={"User-Agent": "milkywayatlas"})
+            req = urllib.request.Request(url, headers={"User-Agent": "stardb"})
             (SRC / f).write_bytes(urllib.request.urlopen(req, timeout=60).read())
 
 
@@ -228,6 +238,174 @@ def build_names():
     print(f"{len(entries):,} names, {bad} designations not read")
 
 
+# ---------- #100: rows in tile order ----------
+class RowMap:
+    """The row maps of the tiles' current build, uint32 a star, read from the files as they are, not into memory.
+    to-tile.bin takes a row of stars.bin to tile order (0xffffffff: not drawn). The other way, a build of today's
+    stars alone (pipeline/build_tiles.py) has to-file.bin, a row for each; a build of 1.4's two layers
+    (pipeline/build_layers.py) has tile-file.bin, sorted pairs (row in tile order, row of stars.bin) for today's stars
+    only, and every other star in it is new, with a short card and no row here (#99)."""
+
+    def __init__(self, folder: pathlib.Path, count: int):
+        pointer = json.loads((folder / "tiles.json").read_text())
+        self.build = pointer["build"]
+        if not re.fullmatch(r"stars-[0-9a-f]{16}", self.build):
+            raise ValueError("tiles.json names no build")
+        rows = folder / self.build / "rows"
+        self._folder, self._trees = folder, None
+        self.tree_names = pointer.get("trees") or ["v"]
+        self.layers = {k: v.get("layer", k) for k, v in pointer.get("layers", {}).items()}
+        self._files = []
+        self.to_tile = self._map(rows / "to-tile.bin")
+        if len(self.to_tile) != count:
+            raise ValueError(f"to-tile.bin of {self.build} is for {len(self.to_tile):,} stars, the cards for {count:,}")
+        if (rows / "tile-file.bin").exists():
+            self._pairs = self._map(rows / "tile-file.bin")
+            self.to_file = None
+            self.rows = sum(t["stars"] for t in pointer.get("layers", {}).values()) or pointer["stars"]
+        else:
+            self.to_file = self._map(rows / "to-file.bin")
+            if len(self.to_file) != count:
+                raise ValueError(f"to-file.bin of {self.build} is for {len(self.to_file):,} stars, the cards for {count:,}")
+            self.rows = count
+
+    def _map(self, path):
+        f = open(path, "rb")
+        self._files.append(f)
+        return memoryview(mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)).cast("I")
+
+    def file_of(self, row: int):
+        """The row of stars.bin of a row in tile order; None for a star that has none (new in 1.4)."""
+        if not 0 <= row < self.rows:
+            raise ValueError("row outside the atlas")
+        if self.to_file is not None:
+            return self.to_file[row]
+        lo, hi = 0, len(self._pairs) // 2
+        while lo < hi:
+            m = (lo + hi) // 2
+            if self._pairs[2 * m] < row:
+                lo = m + 1
+            else:
+                hi = m
+        return self._pairs[2 * lo + 1] if lo < len(self._pairs) // 2 and self._pairs[2 * lo] == row else None
+
+    def find_id(self, sid: int):
+        """(tree, row in tile order) of a Gaia DR4 id in this build's short cards; None when it is not there, or the
+        build has no short cards (#99)."""
+        if self._trees is None:
+            build = self._folder / self.build
+            names = [n for n in self.tree_names if (build / n / "index.bin").exists()]
+            self._trees = [(n, read_tree_index(build / n / "index.bin")) for n in names]
+            if not any((build / n / "r.c").exists() for n in names):
+                self._trees = []
+        return find_in_tiles(self._folder / self.build, self._trees, sid) if self._trees else None
+
+    def tile_of(self, row: int):
+        """The row in tile order of a row of stars.bin; None when it is not drawn."""
+        t = self.to_tile[row]
+        return None if t == 0xFFFFFFFF else t
+
+
+# ---------- #99: a star new in 1.4 found by its Gaia DR4 id in the tiles ----------
+# A Gaia DR4 id carries the star's HEALPix pixel (level 12, nested, ICRS) in its top bits, so its direction on the sky
+# is known to about an arcminute. Only the tiles whose cubes the line from the Sun in that direction passes through
+# are read: their short cards (<tree>/<tile>.c, 12 bytes a star in the tile's order, the id first) are searched for it.
+_JRLL = (2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4)
+_JPLL = (1, 3, 5, 7, 0, 2, 4, 6, 1, 3, 5, 7)
+# ICRS to galactic (the Hipparcos matrix): x toward the galactic centre, z toward the north galactic pole
+_GAL = ((-0.0548755604, -0.8734370902, -0.4838350155), (0.4941094279, -0.4448296300, 0.7469822445),
+        (-0.8676661490, -0.1980763734, 0.4559837762))
+
+
+def gaia_direction(sid: int):
+    """The unit vector, galactic, of the HEALPix level-12 pixel a Gaia DR4 id names."""
+    nside = 4096
+    ipix = sid >> 35
+    npface = nside * nside
+    face, ip = divmod(ipix, npface)
+    ix = iy = 0
+    for i in range(12):
+        ix |= ((ip >> (2 * i)) & 1) << i
+        iy |= ((ip >> (2 * i + 1)) & 1) << i
+    jr = _JRLL[face] * nside - ix - iy - 1
+    if jr < nside:
+        nr, z, kshift = jr, 1 - jr * jr / (3 * npface), 0
+    elif jr > 3 * nside:
+        nr = 4 * nside - jr
+        z, kshift = nr * nr / (3 * npface) - 1, 0
+    else:
+        nr, z, kshift = nside, (2 * nside - jr) * 2 / (3 * nside), (jr - nside) & 1
+    jp = (_JPLL[face] * nr + ix - iy + 1 + kshift) / 2
+    if jp > 4 * nside:
+        jp -= 4 * nside
+    if jp < 1:
+        jp += 4 * nside
+    phi = (jp - (kshift + 1) * 0.5) * (math.pi / 2 / nr)
+    s = math.sqrt(max(0.0, 1 - z * z))
+    e = (s * math.cos(phi), s * math.sin(phi), z)
+    return tuple(r[0] * e[0] + r[1] * e[1] + r[2] * e[2] for r in _GAL)
+
+
+def read_tree_index(path: pathlib.Path):
+    """A tree's tiles from its index.bin (pipeline/build_tiles.py): (path, first row, stars, centre, half) each."""
+    b = path.read_bytes()
+    if b[:4] != b"MWTI":
+        raise ValueError(f"{path} is not a tile index")
+    head, tb, _pb, nt = struct.unpack_from("<4I", b, 8)
+    first_row, = struct.unpack_from("<Q", b, 40)
+    lo, side = struct.unpack_from("<3f", b, 48), struct.unpack_from("<f", b, 60)[0]
+    tiles, row = [], first_row
+    for i in range(nt):
+        o = head + i * tb
+        parent, octant = struct.unpack_from("<IB", b, o)
+        count, = struct.unpack_from("<I", b, o + 8)
+        if parent == 0xFFFFFFFF:
+            half = side / 2
+            centre, name = tuple(v + half for v in lo), "r"
+        else:
+            p = tiles[parent]
+            half = p[4] / 2
+            centre = tuple(p[3][k] + (half if octant >> k & 1 else -half) for k in range(3))
+            name = p[0] + str(octant)
+        tiles.append((name, row, count, centre, half))
+        row += count
+    return tiles
+
+
+def find_in_tiles(build: pathlib.Path, trees, sid: int):
+    """(tree, row in tile order) of the star with this Gaia DR4 id in a build's short cards, or None.
+    trees: (name, tiles) as read_tree_index gives them."""
+    u = gaia_direction(sid)
+    key = struct.pack("<Q", sid)
+    for name, tiles in trees:
+        for path, row, count, c, half in tiles:
+            if not count:
+                continue
+            d = c[0] * u[0] + c[1] * u[1] + c[2] * u[2]
+            s = max(0.0, d)
+            off = math.dist(c, (s * u[0], s * u[1], s * u[2]))
+            if off > half * 1.7321 + 0.001 * abs(d) + 1:  # the line misses the cube, with an arcminute to spare
+                continue
+            data = (build / name / f"{path}.c").read_bytes()
+            at = data.find(key)
+            while at >= 0:
+                if at % 12 == 0:
+                    return name, row + at // 12
+                at = data.find(key, at + 1)
+    return None
+
+
+class NoTiles(Exception):
+    """Rows in tile order were asked for, and there are no tiles."""
+
+
+def open_rows(folder: pathlib.Path, count: int):
+    """The row maps, or None when there are no tiles."""
+    if not (folder / "tiles.json").exists():
+        return None
+    return RowMap(folder, count)
+
+
 # ---------- the stars, one row fast ----------
 CARD_PART = 4_000_000  # rows a file: written in parts, no global sort
 
@@ -264,6 +442,9 @@ def open_atlas(memory_limit="6GB", threads=None):
     if not CARDS.exists():
         build_cards(con)
     con.execute(f"create view cards as select * from read_parquet('{CARDS}/*.parquet', union_by_name = true)")
+    values = CARD_VALUES.exists()
+    if values:
+        con.execute(f"create view card_values as select * from read_parquet('{CARD_VALUES}')")
     names = json.loads(NAMES.read_text())
 
     # which row each Hipparcos number lands on, and why the others are not drawn
@@ -273,7 +454,7 @@ def open_atlas(memory_limit="6GB", threads=None):
     for hip, x, plx, v, hv, sp, ra, dec, hplx, hplx_e in con.sql(
             f"select hip, x, parallax_used, v_mag, hip_vmag, hip_sptype, coalesce(hip_ra, ra), coalesce(hip_dec, dec), hip_plx, hip_e_plx from '{EXTRA}'").fetchall():
         if hip not in hip_row:
-            hip_why[hip] = "No measured distance" if not plx or plx <= 0 else "Distance too unsure to place" if x is None else "Not matched to a star in the atlas"
+            hip_why[hip] = "No measured distance" if not plx or plx <= 0 else "Distance too uncertain to plot" if x is None else "No matching star on the map"
             hip_facts[hip] = {k: val for k, val in (("v_mag", v if v is not None else hv), ("sptype", sp), ("ra", ra), ("dec", dec),
                                                     ("parallax", hplx), ("parallax_error", hplx_e)) if val is not None}
     hd_hip = {int(a): int(b) for a, b in read_ident("ident2.doc.gz") if a.isdigit() and b.isdigit()}
@@ -291,6 +472,11 @@ def open_atlas(memory_limit="6GB", threads=None):
     key_index.sort(key=lambda t: t[0])
     summary = json.loads(SUMMARY.read_text())
     count = json.loads((LOOK / "meta.json").read_text())["count"]
+    try:
+        rowmap = open_rows(TILES, count)
+    except (OSError, ValueError) as e:  # tiles of other stars, or half there: the atlas runs without them
+        print(f"tiles in {TILES} not used: {e}", file=sys.stderr)
+        rowmap = None
     lock = threading.Lock()
 
     def q(sql, *args):
@@ -298,16 +484,36 @@ def open_atlas(memory_limit="6GB", threads=None):
             cur = con.cursor()
         return cur.execute(sql, list(args)).fetchall(), [d[0] for d in cur.description]
 
-    def card(row):
+    def tiled():
+        if rowmap is None:
+            raise NoTiles("no tiles here")
+        return rowmap
+
+    def card(row, tiles=False):
+        """The card of a row of stars.bin, or with tiles of a row in tile order (it says so in its row)."""
         row = int(row)
+        if tiles:
+            f = tiled().file_of(row)
+            rec = card(f) if f is not None else None
+            if rec:
+                rec["row"], rec["file_row"] = row, f
+            return rec
         if not 0 <= row < count:
             raise ValueError("row outside the atlas")
         rows, cols = q("select * from cards where row = ?", row)
         if not rows:
             return None
         rec = {c: v for c, v in zip(cols, rows[0]) if v is not None}
+        if values:  # mh, mh_from, age, age_lo, age_hi, where Gaia DR4 has them
+            vr, vc = q("select * exclude (row) from card_values where row = ?", row)
+            if vr:
+                rec.update({c: v for c, v in zip(vc, vr[0]) if v is not None})
         if "source_id" in rec:
             rec["source_id"] = str(rec["source_id"])  # beyond 2^53: a JSON number would round it
+        if rowmap is not None and "tile_row" not in rec:  # the atlas switch carries a star between stars.bin and the tiles
+            t = rowmap.tile_of(row)
+            if t is not None:
+                rec["tile_row"] = t
         hip = rec.get("hip")
         rec["names"] = [{k: e[k] for k in ("label", "long", "source", "id", "informal") if e.get(k)} for e in by_hip.get(hip, [])] if hip else []
         return rec
@@ -322,7 +528,7 @@ def open_atlas(memory_limit="6GB", threads=None):
         others = first + list(dict.fromkeys(x["label"] for x in by_hip.get(hip, []) if x["label"] not in (label, e["label"])))[:3] if hip else first
         out["also"] = others
         if row is None:
-            out["why"] = hip_why.get(hip) or ("Not matched to a star in the atlas" if not hip else "No reliable distance")
+            out["why"] = hip_why.get(hip) or ("No matching star on the map" if not hip else "No reliable distance")
             out["unplaced"] = True
             if hip in hip_facts:
                 out["facts"] = hip_facts[hip]
@@ -331,7 +537,28 @@ def open_atlas(memory_limit="6GB", threads=None):
         out["mag"] = vmag.get(row) if row is not None else None
         return out
 
-    def search(text):
+    def search(text, tiles=False):
+        """Up to 10 suggestions; with tiles their rows are in tile order."""
+        if not tiles:
+            return find(text)
+        m = tiled()
+        out = []
+        for h in find(text):
+            if h.get("row") is not None:
+                t = m.tile_of(h["row"])
+                h = {**h, "row": t} if t is not None else {**h, "row": None, "unplaced": True, "why": "Missing from this version of the map"}
+            out.append(h)
+        # #99: a Gaia DR4 id with no row here may be a star new in 1.4, which only the tiles' short cards know
+        g = re.fullmatch(r"(?i)\s*(gaia\s*dr4\s*)?(\d{6,19})\s*", text)
+        if g and not any(h.get("row") is not None for h in out) and int(g.group(2)) < 2**63:
+            got = m.find_id(int(g.group(2)))
+            if got:
+                tree, row = got
+                return [{"label": f"Gaia DR4 {int(g.group(2))}", "source": "Gaia DR4 source id", "row": row,
+                         "long": m.layers.get(tree, tree), "also": []}]
+        return out
+
+    def find(text):
         if len(text) > QUERY_MAX:
             raise ValueError("search too long")
         t = text.strip()
@@ -339,7 +566,7 @@ def open_atlas(memory_limit="6GB", threads=None):
             return []
         out = []
         if norm(t) in ("sun", "sol", "thesun"):
-            out.append({"label": "Sun", "sun": True, "why": "The atlas's origin"})
+            out.append({"label": "Sun", "sun": True, "why": "Map origin"})
         m = re.fullmatch(r"(?i)\s*hip\s*(\d+)\s*", t)
         if m:
             h = int(m.group(1))
@@ -358,13 +585,13 @@ def open_atlas(memory_limit="6GB", threads=None):
         if m:
             rel, sid = (m.group(2) or "dr4").lower(), int(m.group(3))
             if sid >= 2**63:  # no Gaia id is this long, and DuckDB's BIGINT would refuse it
-                return [{"label": t, "why": "No star in the atlas has this Gaia DR4 id"}]
+                return [{"label": t, "why": "No match for this Gaia DR4 ID on the map"}]
             if rel != "dr4":
-                return [{"label": t, "why": f"A Gaia {rel.upper()} id: the atlas keeps only DR4 ids"}]
+                return [{"label": t, "why": f"This is a Gaia {rel.upper()} ID. Use a DR4 ID."}]
             rows, _ = q("select row, v_mag from cards where source_id = ?", sid)
             if rows:
                 return [{"label": f"Gaia DR4 {sid}", "source": "Gaia DR4 source id", "row": rows[0][0], "mag": rows[0][1], "also": []}]
-            return [{"label": f"Gaia DR4 {sid}", "why": "No star in the atlas has this Gaia DR4 id"}]
+            return [{"label": f"Gaia DR4 {sid}", "why": "No match for this Gaia DR4 ID on the map"}]
         k = norm(t)
         if not k:
             return out
@@ -412,7 +639,7 @@ def open_atlas(memory_limit="6GB", threads=None):
         "naked_eye_neither": summary.get("naked_eye_neither"),
     }
 
-    return types.SimpleNamespace(card=card, search=search, count=count, names=len(names), hips=len(hip_row),
+    return types.SimpleNamespace(card=card, search=search, count=count, names=len(names), hips=len(hip_row), rowmap=rowmap,
                                  summary=lambda: {"left_out": left_out, "stars": summary.get("stars")})
 
 
@@ -446,21 +673,25 @@ def main():
         def do_GET(self):
             u = urllib.parse.urlparse(self.path)
             p = urllib.parse.parse_qs(u.query)
+            tiles = p.get("rows", [""])[0] == "tiles"
             try:
                 if u.path == "/api/card":
-                    c = atlas.card(int(p["row"][0]))
-                    return self.send(c if c else {"error": "no such row"}, 200 if c else 404)
+                    c = atlas.card(int(p["row"][0]), tiles)
+                    return self.send(c if c else {"error": "Star record not found"}, 200 if c else 404)
                 if u.path == "/api/search":
-                    return self.send(atlas.search(p.get("q", [""])[0]))
+                    return self.send(atlas.search(p.get("q", [""])[0], tiles))
                 if u.path == "/api/summary":
                     return self.send(atlas.summary())
                 self.send({"error": "not found"}, 404)
+            except NoTiles as ex:
+                self.send({"error": str(ex)}, 404)
             except (KeyError, ValueError) as ex:
                 self.send({"error": str(ex)}, 400)
             except Exception as ex:  # dev server: show the error
                 self.send({"error": repr(ex)}, 500)
 
-    print(f"cards on http://127.0.0.1:{PORT}  ({atlas.names:,} names, {atlas.hips:,} Hipparcos stars placed)")
+    print(f"cards on http://127.0.0.1:{PORT}  ({atlas.names:,} names, {atlas.hips:,} Hipparcos stars placed"
+          + (f", rows of the tiles {atlas.rowmap.build})" if atlas.rowmap else ")"))
     ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()
 
 

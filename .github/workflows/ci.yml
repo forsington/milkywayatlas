@@ -31,6 +31,36 @@ jobs:
       - name: Recipe tests
         run: uv run test_recipe.py
         working-directory: pipeline
+      - name: Star build tests
+        run: uv run test_stars.py
+        working-directory: pipeline
+      - name: Cluster and galaxy member tests
+        run: uv run test_clusters.py
+        working-directory: pipeline
+      - name: Fetch tests
+        run: uv run test_fetch_bulk.py
+        working-directory: pipeline
+      - name: Sample tests
+        run: uv run test_sample.py
+        working-directory: pipeline
+      - name: Tile tests
+        run: uv run test_tiles.py
+        working-directory: pipeline
+      - name: Glow cell tests
+        run: uv run test_map_cells.py
+        working-directory: pipeline
+      - name: Glow share tests
+        run: uv run test_map_shares.py
+        working-directory: pipeline
+      - name: Bailer-Jones fetch tests
+        run: uv run test_fetch_bailer_jones_all.py
+        working-directory: pipeline
+      - name: Layer build tests
+        run: uv run test_layers.py
+        working-directory: pipeline
+      - name: Dataset export tests
+        run: uv run test_hf_export.py
+        working-directory: pipeline
       - name: Server tests
         run: uv run test_serve.py
         working-directory: server

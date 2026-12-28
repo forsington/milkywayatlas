@@ -13,7 +13,7 @@ Every position is measured, never modelled:
     X-ray binaries with a radio parallax, all seen feeding (which is what gives one its disc of gas up close).
     Sagittarius A* is the atlas's galactic centre, drawn by structures.ts.
   - Planetary nebulae: Gonzalez-Santamaria et al. 2021 (2021A&A...656A..51G, VizieR J/A+A/656/A51), their table A.2:
-    the 405 whose central star's Gaia EDR3 parallax is known to better than 30%, placed at 1 / parallax (not the
+    the 403 of its 405 rows whose central star's Gaia EDR3 parallax is known to better than 30%, placed at 1 / parallax (not the
     paper's prior-weighted distance), or on the central star where it is a star of the atlas. Radius = the nebula's
     mean angular radius times the distance.
 
@@ -23,6 +23,7 @@ Rerun after export.py: stars are referred to by row of stars.bin.
 import csv
 import io
 import json
+import os
 import pathlib
 import urllib.parse
 import urllib.request
@@ -35,8 +36,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "pipeline"))
 import recipe  # noqa: E402
 
-SRC = ROOT / "data" / "look" / "sources"
-CARDS = ROOT / "data" / "look" / "cards"
+# ATLAS_DATA or ATLAS_LOOK: another look folder, as for export.py and cards.py (a rebuilt today's atlas, #99 far stars)
+LOOK = pathlib.Path(os.environ.get("ATLAS_LOOK") or pathlib.Path(os.environ.get("ATLAS_DATA") or ROOT / "data") / "look").resolve()
+SRC = LOOK / "sources"
+CARDS = LOOK / "cards"
 HAND_BH = ROOT / "viewer" / "black_holes.csv"
 OUT = ROOT / "viewer" / "objects.json"
 # CDS's own VizieR is sometimes down; its mirror at the CfA serves the same tables
@@ -176,7 +179,7 @@ def main():
     # ---------- white dwarfs ----------
     wd = tsv(source("white_dwarfs.tsv"))
     wrows = rows_by("source_id", [int(w["GaiaEDR3"]) for w in wd])
-    white_dwarfs = [[r[0], round(r[1], 4), round(r[2], 4), round(r[3], 4)] for r in wrows.values()]
+    white_dwarfs = [[r[0], round(r[1], 4), round(r[2], 4), round(r[3], 4)] for r in sorted(wrows.values())]   # by row: the same file every run
     print(f"white dwarfs: {len(wd)} with P(WD) > 0.75 and G < 14.6; in the atlas {len(white_dwarfs)}")
 
     # ---------- black holes ----------
@@ -199,7 +202,7 @@ def main():
         d = (c[0] ** 2 + c[1] ** 2 + c[2] ** 2) ** 0.5
         black_holes.append({"name": name, "c": c, "d": round(d, 1), "rel": round(e / plx, 4),
                             "mass": num(b["m2"]), "mass_lo": num(b["m2_lower"]), "mass_hi": num(b["m2_upper"]),
-                            "period": num(b["period"]), "how": "the companion star's Gaia parallax",
+                            "period": num(b["period"]), "how": "the Gaia parallax of the companion star",
                             "ref": "Gaia Collaboration 2026, arXiv:2612.04279", "row": r[0] if r else None})
     for b in csv.DictReader(HAND_BH.open()):
         d = float(b["dist_pc"])

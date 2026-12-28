@@ -30,6 +30,9 @@ export type Op =
   | { t: "text"; x: number; y: number; text: string; size: number; anchor: "start" | "middle"; italic?: boolean; caps?: boolean;
       fill: string; halo: string; front?: boolean };
 
+// an ellipse the overlay is wiped out in, softly toward its edge (ang in degrees; inner: the share of it wiped whole)
+export type Shade = { x: number; y: number; rx: number; ry: number; ang: number; inner: number };
+
 // the labels' face, as the SVG overlay had it
 export const OVERLAY_FONT = `-apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif`;
 // constellation names and other capitals are spaced out by this share of the size
@@ -127,9 +130,19 @@ export function createOverlay(canvas: HTMLCanvasElement) {
     g.clip("evenodd");
   }
 
+  // wipe out what was painted inside an ellipse: all of it inside `inner` of its size, then less and less to its edge
+  function wipe(e: Shade) {
+    g.save();
+    g.globalCompositeOperation = "destination-out";
+    g.translate(e.x, e.y); g.rotate(e.ang * Math.PI / 180); g.translate(-e.rx, -e.ry); g.scale(2 * e.rx, 2 * e.ry);
+    fillRadial({ radial: [[0, "#000"], [e.inner, "#000"], [1, "rgba(0,0,0,0)"]] }, () => g.arc(0.5, 0.5, 0.5, 0, 2 * Math.PI));
+    g.restore();
+  }
+
   return {
-    // paint the ops in order over a cleared canvas; nothing is painted inside a hole (a planet's disc, #58)
-    draw(ops: Op[], holes: { poly: [number, number][]; d: number }[] = []) {
+    // paint the ops in order over a cleared canvas; nothing is painted inside a hole (a planet's disc, #58), nor inside
+    // a shade (a black hole's shadow: everything the overlay marks is far behind it)
+    draw(ops: Op[], holes: { poly: [number, number][]; d: number }[] = [], shades: Shade[] = []) {
       size();
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.clearRect(0, 0, canvas.width, canvas.height);
@@ -145,6 +158,7 @@ export function createOverlay(canvas: HTMLCanvasElement) {
         const nearer = typeof op.front === "number" ? holes.filter((h) => h.d < (op.front as number)) : [];
         g.save(); for (const h of nearer) cut(h.poly); one(op); g.restore();
       } }
+      for (const e of shades) wipe(e);
       if (hasSpacing) (g as any).letterSpacing = "0px";
     },
   };

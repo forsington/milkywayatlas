@@ -4,13 +4,41 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Milky Way Atlas</title>
+<title>StarDB</title>
 <link rel="icon" href="./favicon.ico" sizes="16x16 24x24 32x32 48x48 64x64 128x128 256x256">
 <link rel="icon" type="image/svg+xml" sizes="any" href="./favicon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="A map of 16.7 million measured stars, each placed by its own parallax.">
+<meta name="description" content="1.11 billion real stars mapped in 3D from the Gaia catalogue.">
+<link rel="stylesheet" href="./font.css">
 <link rel="stylesheet" href="./landing.css">
+<script>
+  // Back to the map from another site (smoke test 2026-12-27): Firefox keeps a WebGPU page out of the back/forward
+  // cache, so Back loads it again, and its address, which keeps the position alone, opened the landing page. The map
+  // leaves its view's address in sessionStorage as it goes (main.ts, pagehide); loaded again by Back or Forward at the
+  // address it left, the page takes that view's address, so it opens as a change of position does, where it was. A
+  // page left before the map was opened leaves none: this listener comes first and clears it.
+  (function () {
+    try {
+      var kept = JSON.parse(sessionStorage.getItem("mw-resume") || "null");
+      var nav = performance.getEntriesByType("navigation")[0];
+      if (kept && nav && nav.type === "back_forward" && kept.at === location.pathname + location.search) history.replaceState(null, "", kept.to);
+      addEventListener("pagehide", function () { try { sessionStorage.removeItem("mw-resume"); } catch (e) { /* none */ } });
+    } catch (e) { /* no storage: Back opens the landing page */ }
+  })();
+  // A page the atlas switch opened (main.ts, leave: the address carries the camera) shows the view it left, a still of
+  // it, behind the loading bar, never the landing page (loading.ts)
+  (function () {
+    var q = new URLSearchParams(location.search);
+    if (!q.has("cam") || !q.has("enter")) return;
+    document.documentElement.classList.add("switching");
+    try {
+      var still = sessionStorage.getItem("mw-switch-still");
+      sessionStorage.removeItem("mw-switch-still");
+      if (still) document.documentElement.style.setProperty("--still", 'url("' + still + '")');
+    } catch (e) { /* no still: black behind the bar */ }
+  })();
+</script>
 <style>
   /* 1.1 design (#38, take S3): black and white; colour only on what is drawn in space, each layer in its own colour.
      Oxanium (landing.css), rounded panels, no blur. The dock at the bottom holds search, the views, Places and the menu. */
@@ -73,35 +101,66 @@
     text-shadow: 0 0 2px #000, 0 0 6px rgba(0,0,0,0.9); cursor: default; }
   #count span { display: block; }
   #count .ct-all { color: #b4b4b4; }
-  body.sheet-open #count { right: 400px; }
+  /* said once, before a first pick of Measured or Full: what it streams, Continue or Cancel */
+  #count .ct-note { margin: 8px 0 0 auto; width: 250px; padding: 10px 12px; white-space: normal; text-align: left; font-size: 13px;
+    line-height: 18px; text-shadow: none; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  #count .ct-note p { margin: 0 0 9px; }
+  #count .ct-acts { display: flex; gap: 8px; justify-content: flex-end; }
+  #count .ct-acts button { font: inherit; padding: 4px 13px 5px; color: #fff; background: rgba(6,6,6,0.55); border: 1px solid rgba(255,255,255,0.32);
+    border-radius: 999px; cursor: pointer; }
+  #count .ct-acts button:hover { border-color: rgba(255,255,255,0.6); }
+  #count .ct-acts .go { border-color: #fff; background: rgba(255,255,255,0.13); }
+  #count .hidden { display: none; }
+  #tag a { color: #fff; text-decoration: underline; text-decoration-color: rgba(255,255,255,0.35); }
+  /* beside a star's sheet (421 px with its padding and border) and a structure's panel (#sinfo, 334 px), 14 px clear
+     of them: the counts and the switch never sit over either */
+  body.sheet-open #count { right: 435px; }
+  body:has(#sinfo:not(.hidden)) #count { right: 360px; }
+  body.sheet-open:has(#sinfo:not(.hidden)) #count { right: 781px; }
   #dials { right: 14px; top: 50px; width: 240px; background: var(--panel); border: 1px solid var(--line);
     border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
   #dials .row { display: grid; grid-template-columns: 92px 1fr 38px; align-items: center; gap: 6px; font-size: 12px; }
   #dials .val { text-align: right; font-variant-numeric: tabular-nums; color: #8b94a3; }
 
-  /* ---------- the dock: no box, on a fade at the bottom of the screen ---------- */
-  #fade { position: fixed; left: 0; right: 0; bottom: 0; height: 190px; z-index: 1; pointer-events: none;
-    background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,0.78) 55%, rgba(0,0,0,0.95)); }
-  #dock { left: 50%; bottom: 38px; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; white-space: nowrap; }
-  #dock .sep { width: 1px; align-self: stretch; margin: 8px 6px; background: var(--line); }
+  /* ---------- the dock: a box on the bottom edge, the only background along the bottom (owner, 2026-12-26). Two rows of
+     one width: the views below, spread across it; the search and the buttons above, the search taking what the
+     buttons leave. Its height is kept in --dock-h (main.ts), and what opens from it ends above it ---------- */
+  #dock { left: 50%; bottom: 0; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; gap: 4px; row-gap: 4px;
+    width: min(640px, calc(100vw - 32px)); white-space: nowrap; box-sizing: border-box; padding: 6px 10px max(6px, env(safe-area-inset-bottom));
+    background: var(--panel); border: 1px solid var(--line); border-bottom: 0; border-radius: 14px 14px 0 0; }
   .ico { width: 20px; height: 20px; display: block; }
-  #views { display: flex; }
+  #views { order: 10; flex: 1 0 100%; display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 6px; }
   #views button, #dock .dbtn { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px;
     padding: 7px 13px 4px; font-size: 12px; color: var(--dim); background: none; border: none; border-radius: 8px; }
+  #views button { flex: 1 1 auto; padding-left: 4px; padding-right: 4px; }
+  #dock .dbtn { flex-direction: row; gap: 6px; padding: 6px 9px; }
   #views button:hover, #dock .dbtn:hover { color: var(--ink); background: none; }
   #views button.on, #dock .dbtn.on { color: #fff; background: none; }
   #views button.on .ico, #dock .dbtn.on .ico { filter: drop-shadow(0 0 5px rgba(255,255,255,0.7)); }
   #views button.on::before { content: ""; position: absolute; left: 32%; right: 32%; top: -3px; height: 2px; border-radius: 1px;
     background: #fff; box-shadow: 0 0 8px rgba(255,255,255,0.8); }
   #views .vtiny { display: none; }
-  #search { position: relative; width: 210px; }
+  /* Galaxy, Top and Side, the three views of the whole Galaxy, sit closer together than the rest (owner, 2026-12-27) */
+  #views .vgal { display: flex; flex: 1 1 auto; justify-content: center; margin: 0 -5px; }   /* its buttons pad 5 px more: the gaps either side match the rest */
+  #views .vgal button { flex: 0 1 auto; padding-left: 9px; padding-right: 9px; }
+  #search { position: relative; order: 1; flex: 1 1 0; min-width: 120px; margin-right: 4px; }
+  #placesbtn { order: 2; } #mapsbtn { order: 3; } #meterbtn { order: 4; } #menubtn { order: 5; }
   #search .sico { position: absolute; left: 9px; top: 9px; color: var(--dim); pointer-events: none; }
   #search .sico .ico { width: 16px; height: 16px; }
+  /* the search sits between the dock's top edge and the line over the views: their borders are its top and bottom */
   #search input { width: 100%; box-sizing: border-box; height: 34px; padding: 0 10px 0 32px; font: inherit; font-size: 14px; color: var(--ink);
     background: none; border: 1px solid rgba(255,255,255,0.22); border-radius: 10px; outline: none; }
   #search input::placeholder { color: var(--dim); }
   #search input:focus { border-color: rgba(255,255,255,0.6); }
-  #search .list { position: absolute; bottom: 100%; left: 0; width: 280px; margin-bottom: 10px; padding: 4px; overflow: hidden;
+  @media (min-width: 701px) {
+    #dock { padding-top: 0; row-gap: 0; }
+    /* and the dock's left edge its left one: the box starts at the dock's border, its own line only on the right */
+    #search { margin-left: -10px; }
+    #search input { height: 44px; padding-left: 42px; border-width: 0 1px 0 0; border-radius: 0; }
+    #search .sico { top: 14px; left: 19px; }
+  }
+  #search .list { position: absolute; bottom: 100%; left: 0; width: 280px; margin-bottom: 10px; padding: 4px; overflow-y: auto;
+    max-height: calc(100dvh - var(--dock-h, 120px) - 40px);
     background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
   #search .hit { padding: 6px 10px; cursor: pointer; border-radius: 8px; white-space: normal; }
   #search .hit.on { background: rgba(255,255,255,0.1); }
@@ -109,7 +168,7 @@
   #search .hs { font-size: 11px; color: var(--dim); }
 
   /* ---------- panels that open above their button: the menu and places ---------- */
-  .panel { z-index: 6; bottom: 100px; width: 380px; max-height: calc(100vh - 140px); overflow-y: auto; color: var(--ink);
+  .panel { z-index: 6; bottom: calc(var(--dock-h, 120px) + 10px); width: 380px; max-height: calc(100dvh - var(--dock-h, 120px) - 30px); overflow-y: auto; color: var(--ink);
     background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
   #menu { padding: 6px 0; }
   #menu section { padding: 8px 16px 10px; }
@@ -125,12 +184,6 @@
   #menu details[open] summary::before { content: "▾ "; }
   #menu details[open] > .show { margin-top: 6px; }
   #menu #camera summary { margin-top: 0; font-size: 13px; color: var(--ink); }
-  #certainty { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: baseline; }
-  #certainty .lab { grid-row: 1; grid-column: 1; font-size: 13px; }
-  #certainty .count { grid-row: 1; grid-column: 2; color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
-  #certainty input { grid-row: 2; grid-column: 1 / 3; width: 100%; }
-  #certainty .end { grid-row: 3; font-size: 11px; color: var(--dim); }
-  #certainty .end + .end { grid-column: 2; text-align: right; }
   .switch { display: flex; align-items: center; gap: 10px; padding: 8px 0 0; color: var(--ink); background: none; border: none; }
   .switch:hover, .switch.on { background: none; border-color: transparent; }
   .tg { width: 26px; height: 14px; border: 1px solid var(--dim); border-radius: 8px; position: relative; flex: none; }
@@ -171,12 +224,16 @@
   .mchart canvas { position: static; display: block; width: 100%; height: auto; box-sizing: border-box; border: 1px solid var(--line); border-radius: 10px; cursor: crosshair; }
   .mfoot { display: flex; justify-content: space-between; align-items: center; min-height: 24px; margin-top: 4px; color: var(--dim); font-size: 12px; }
   .mfoot button { padding: 2px 10px; font-size: 12px; }
+  .mkey { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .mkey canvas { position: static; display: block; width: 100%; height: auto; cursor: ew-resize; touch-action: none; }
+  .mnone { display: flex; align-items: center; gap: 10px; padding: 2px 0 0; color: var(--dim); font-size: 12px; white-space: nowrap; }
+  .mnone i { width: 14px; height: 9px; border-radius: 3px; flex: none; background: #4a4a4a; }
   .mside { position: absolute; left: 9px; top: 7px; height: calc(100% - 42px); display: flex; flex-direction: column; justify-content: space-between; color: var(--dim); font-size: 11px; pointer-events: none; }
   #dock .dbtn.set:not(.on) { color: var(--ink); }
   #dock .dbtn.set::before { content: ""; position: absolute; left: 32%; right: 32%; top: -3px; height: 2px; border-radius: 1px;
     background: #fff; box-shadow: 0 0 8px rgba(255,255,255,0.8); }
   /* the controls card stays until its X, so it sits off the dock's panels (left on a desktop) and under them */
-  #controls { z-index: 5; left: 24px; bottom: 100px; width: 300px; padding: 14px 18px; }
+  #controls { z-index: 5; left: 24px; bottom: calc(var(--dock-h, 120px) + 10px); width: 300px; padding: 14px 18px; }
   #controls dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; margin: 0; }
   #controls dt { color: var(--ink); white-space: nowrap; }
   #controls dd { margin: 0; color: var(--dim); }
@@ -205,8 +262,9 @@
   #sinfo .btns { margin-top: 8px; }
 
   /* ticket #10: card, tag, search */
-  #toast { left: 50%; top: 16px; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line);
+  #toast, #gpulost { left: 50%; top: 16px; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line);
     border-radius: 10px; padding: 6px 12px; color: #d0d0d0; max-width: 520px; }
+  #gpulost { z-index: 20; }
   .dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; flex: none; }
   #card { background: var(--panel); border: 1px solid var(--line); overflow-y: auto; }
   #card.sheet { right: 0; top: 0; bottom: 0; width: 380px; padding: 18px 20px; border-width: 0 0 0 1px; z-index: 7; }
@@ -250,6 +308,9 @@
   #tag .grip:hover::after, #tag.moving .grip::after { background: rgba(255,255,255,0.5); }
   #tag.moving .grip { cursor: grabbing; }
   #tag .t2 { color: #b0b0b0; font-size: 12px; margin-top: 2px; }
+  #tag .t2.kind.est { color: var(--ink); }
+  /* the distance range, drawn (range.ts) */
+  #tag svg.range { display: block; margin: 3px 0 2px -4px; font-family: Oxanium, sans-serif; }
   #tag .more { font-size: 12px; padding: 2px 8px; }
   #tag .tagbtns { display: flex; gap: 6px; margin-top: 6px; }
   #tag .fly { padding: 2px 6px; display: grid; place-items: center; }
@@ -263,12 +324,7 @@
   #card .range .cert { display: inline-block; vertical-align: middle; margin-left: 10px; }
   #card .range .cert .track { width: 120px; margin: 0; }
   #tag .dimmer, #card .dimmer { color: #7c7c7c; }
-  #tag .cert.mini { display: inline-block; vertical-align: middle; margin-right: 6px; }
-  #tag .cert.mini .track { position: relative; height: 4px; border-radius: 2px; width: 70px; margin: 0;
-    background: linear-gradient(90deg,#3fcf6f,#e3d94a 57%,#ff4a3a); }
-  #tag .cert .mark { position: absolute; top: -3px; width: 2px; height: 10px; background: #fff; box-shadow: 0 0 0 1px #000; }
-  #tag .cert .ten { display: none; }
-  body.sheet-open #sinfo, body.sheet-open #perf { right: 400px; }
+  body.sheet-open #sinfo, body.sheet-open #perf { right: 435px; }
 
   /* ticket #11: the info panel, the one place for explanations */
   #info { right: 14px; top: 14px; bottom: 120px; width: 420px; overflow-y: auto; background: var(--panel);
@@ -279,6 +335,15 @@
   #info .n { font-variant-numeric: tabular-nums; color: #eee; }
   #info kbd { font: inherit; font-size: 12px; border: 1px solid rgba(255,255,255,0.25); border-radius: 4px; padding: 0 4px; color: #ddd; }
   #info a { color: #fff; text-decoration: underline; text-decoration-color: rgba(255,255,255,0.35); }
+  /* the GitHub mark (owner, 2026-12-23): beside the close button, in the menu's last row and on the landing page */
+  /* set in the text's line at 1.37 em, about twice the cap height (the owner: 30 % bigger), its centre on the capitals' middle
+     (0.35 em up), so it centres on the letters, not on the line's box; the negative margins keep it from making the line taller
+     (its bottom sits 0.335 em below the baseline) */
+  .ghico { display: inline-block; width: 1.37em; height: 1.37em; margin: -0.2em 0; vertical-align: -0.135em; }
+  #info .gh { position: absolute; right: 40px; top: 8px; padding: 3px; font-size: 17px; line-height: 1; color: var(--dim); }
+  #info .gh:hover, #menu .row a.gh:hover { color: #fff; }
+  #menu .row a.gh { color: var(--ink); }
+  body:has(#info:not(.hidden)) #count { visibility: hidden; }   /* the counter showed through the About panel */
   #info .x { position: absolute; right: 8px; top: 6px; border: none; background: none; font-size: 18px; padding: 0 6px; }
   #info section + section { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
   #info section h3 { margin-top: 0; }
@@ -289,7 +354,12 @@
 
   /* 1.1 star sheet (sheet.ts): the star next to the Sun, then one column, every chart the same width */
   #card.sheet { color: #d8d8d8; }
-  #card .sh-head { display: flex; gap: 10px; align-items: flex-start; padding-right: 28px; }
+  #card .sh-head { display: flex; gap: 10px; align-items: flex-start; }
+  /* the head of a sheet or a structure panel stays at the top as it scrolls, the close button in it */
+  #card.sheet .sh-head, #sinfo .sh-head { position: sticky; z-index: 2; background: #060606; }
+  #card.sheet .sh-head { top: -18px; margin: -18px -20px 0; padding: 18px 12px 10px 20px; }   /* top: less the padding */
+  #sinfo .sh-head { top: -14px; margin: -14px -16px 0; padding: 14px 8px 8px 16px; }
+  #card .sh-head > .x, #sinfo .sh-head > .x { position: static; order: 9; flex: none; margin-top: -4px; }
   #card .sh-head .dot { margin-top: 5px; }
   #card .sh-head h2 { color: #fff; line-height: 1.25; }
   #card .sh-sub { color: var(--dim); font-size: 12px; margin-top: 2px; }
@@ -299,6 +369,9 @@
      tall as the discs' row (204 to 126, as sheet.ts draws them), with its credit under it (#88) */
   #card .sh-head > div { flex: 1; min-width: 0; }
   #card .sh-head .fly { flex: none; margin-top: -6px; padding: 5px 8px; display: grid; place-items: center; }   /* level with the close button */
+  #card .sh-head a.rec { flex: none; margin-top: -6px; font-size: 12px; line-height: 15px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px;
+    text-decoration: none; color: #ddd; }
+  #card .sh-head a.rec:hover { color: #fff; border-color: #fff; }
   /* #88: a pictured star's top area shows the drawn star or its picture, one height for both */
   #card .sh-switch { display: flex; margin: -6px 0 2px -8px; }   /* the words stand at the sheet's edge; their padding is for a finger */
   #card .sh-switch button { padding: 8px; border: none; background: none; font-size: 12px; color: var(--dim); }
@@ -348,7 +421,7 @@
 
   /* the structure panel: name, kind, the facts in one column, how it is drawn, the source */
   #sinfo { width: 300px; padding: 14px 16px; }
-  #sinfo .sh-head { display: flex; gap: 10px; align-items: flex-start; padding-right: 24px; }
+  #sinfo .sh-head { display: flex; gap: 10px; align-items: flex-start; }
   #sinfo .sh-head .dot { margin-top: 3px; }
   #sinfo h2 { margin: 0; font-size: 17px; font-weight: 600; color: #fff; line-height: 1.25; }
   #sinfo .sh-sub { color: var(--dim); font-size: 12px; margin-top: 2px; }
@@ -365,30 +438,30 @@
   /* ---------- phones: search on top, a tab bar under it, the panels above both ---------- */
   @media (max-width: 700px) {
     #info, #sinfo, .panel, #card { background: #060606; }   /* they cover the place line on a phone */
-    /* #41: the tab bar sits on the bottom edge, above the home indicator (viewport-fit=cover) */
-    #dock { left: 0; right: 0; bottom: max(8px, env(safe-area-inset-bottom)); transform: none; flex-wrap: wrap; padding: 0 6px; box-sizing: border-box; }
-    #dock .sep { display: none; }
+    /* #41: the tab bar sits on the bottom edge, the home indicator inside it (viewport-fit=cover) */
+    #dock { left: 0; right: 0; width: auto; transform: none; padding: 6px 6px max(4px, env(safe-area-inset-bottom)); border-left: 0; border-right: 0; }
     #count { top: calc(max(18px, env(safe-area-inset-top)) + 48px); }   /* under the distance, which takes the screen's width */
-    body.sheet-open #count { right: max(22px, env(safe-area-inset-right)); }   /* the sheet sits low on a phone */
-    #search { order: 1; width: 100%; margin-bottom: 4px; }
+    #count .ct-note { width: min(250px, calc(100vw - 44px)); font-size: 12px; }
+    body.sheet-open #count, body:has(#sinfo:not(.hidden)) #count, body.sheet-open:has(#sinfo:not(.hidden)) #count {
+      right: max(22px, env(safe-area-inset-right)); }   /* the sheet and the panel sit low on a phone */
+    #search { order: 1; min-width: 0; margin: 0; }
     #search .list { width: 100%; box-sizing: border-box; }
-    #views { order: 2; flex: 1 1 0; min-width: 0; justify-content: space-around; }
-    #placesbtn { order: 3; } #mapsbtn { order: 4; } #menubtn { order: 5; }
-    #views button, #dock .dbtn { padding: 5px 4px 2px; font-size: 10.5px; }
+    #views { order: 10; flex: 1 0 100%; min-width: 0; justify-content: space-around; padding-top: 4px; }
+    #views button, #dock .dbtn { flex: none; flex-direction: column; gap: 2px; padding: 5px 4px 2px; font-size: 10.5px; }
     #views .vlab { display: none; } #views .vtiny { display: inline; }
-    .panel, #controls { left: 8px !important; right: 8px; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 96px); transform: none !important;
-      width: auto; max-height: calc(100dvh - 170px); }
-    #info { left: 8px; right: 8px; top: 8px; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 96px); width: auto; }
+    #views .vgal { flex: none; margin: 0 -1px; } #views .vgal button { padding-left: 5px; padding-right: 5px; }
+    .panel, #controls { left: 8px !important; right: 8px; bottom: calc(var(--dock-h, 110px) + 8px); transform: none !important;
+      width: auto; max-height: calc(100dvh - var(--dock-h, 110px) - 24px); }
+    #info { left: 8px; right: 8px; top: 8px; bottom: calc(var(--dock-h, 110px) + 8px); width: auto; }
     /* a structure's panel and a star's sheet sit low and short on a phone, so what they describe stays in view
        above them (owner, 2026-12-20: the panel covered its object). They scroll inside. */
-    #sinfo { left: 8px; right: 8px; top: auto; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 96px); width: auto;
+    #sinfo { left: 8px; right: 8px; top: auto; bottom: calc(var(--dock-h, 110px) + 8px); width: auto;
       max-height: 38dvh; overflow-y: auto; box-sizing: border-box; }
     #card.sheet { left: 0; width: auto; top: 42dvh; border-width: 1px 0 0; border-radius: 14px 14px 0 0;
       padding-bottom: max(18px, env(safe-area-inset-bottom)); }
-    #fade { height: 220px; }
     /* maps on a phone: low, so the view shows above them */
     #maps { width: auto; padding: 10px 14px 6px; }
-    .mchoice { display: flex; } .mrow { flex: 1; width: auto; white-space: nowrap; }
+    .mchoice { display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px; } .mrow { width: auto; white-space: nowrap; }
     .mtypes { display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px; }
     .mchart { margin-top: 6px; }
   }
@@ -399,9 +472,7 @@
   }
   /* #41: a phone on its side keeps the one-row dock, lower, and the panels fit the short screen */
   @media (max-height: 500px) and (min-width: 701px) {
-    #dock { bottom: max(6px, env(safe-area-inset-bottom)); }
-    .panel { bottom: 70px; max-height: calc(100dvh - 84px); }
-    #fade { height: 120px; }
+    .panel { max-height: calc(100dvh - var(--dock-h, 100px) - 16px); }
     #card.sheet { padding-top: 10px; }
   }
 </style>
@@ -410,43 +481,42 @@
 <canvas id="gpu"></canvas>
 <canvas id="overlay"></canvas>
 <div id="loading"></div>
+<div id="still"></div>
 <div id="landing">
-  <img class="sky" src="./landing.webp" alt="The Milky Way toward the galactic centre, drawn from the atlas's own stars" fetchpriority="high">
+  <img class="sky" src="./landing.webp" alt="View towards the galactic centre using stars from the map" fetchpriority="high">
   <div class="door">
-    <h1><img src="./logo.svg" alt="" width="56" height="56">Milky Way Atlas</h1>
-    <p class="what">A map of 16.7 million measured stars, each placed by its own parallax.</p>
+    <h1><img src="./logo.svg" alt="" width="56" height="56">StarDB</h1>
+    <p class="what">1.11 billion real stars mapped in 3D from the Gaia catalogue.</p>
     <div class="act"></div>
   </div>
-  <a class="credits" href="/credits.html">Credits</a>
-  <a class="version" href="https://github.com/forsington/milkywayatlas/blob/main/CHANGELOG.md" title="What changed in each release">v1.3</a>
+  <span class="links"><a class="about" href="#about">About</a><a href="/credits.html">Credits</a></span>
+  <a class="gh" href="https://github.com/forsington/stardb" target="_blank" rel="noopener" title="Code on GitHub" aria-label="Code on GitHub"><svg class="ghico" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
+  <a class="version" href="https://github.com/forsington/stardb/blob/main/CHANGELOG.md" title="Release notes">v2.0</a>
 </div>
 <div id="where" class="ui"></div>
-<div id="fade"></div>
 <div id="dock" class="ui">
   <div id="search"><span class="sico"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></span><input placeholder="Search /" spellcheck="false" autocomplete="off" aria-label="Search"><div class="list hidden"></div></div>
-  <span class="sep"></span>
   <div id="views">
     <button data-view="sun" title="Sky (1)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></svg><span class="vlab">Sky</span><span class="vtiny">Sky</span></button>
     <button data-view="solar" title="Solar system (2)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/><ellipse cx="12" cy="12" rx="6" ry="3.6"/><ellipse cx="12" cy="12" rx="10" ry="6"/><circle cx="17.8" cy="11" r="1.1" fill="currentColor" stroke="none"/><circle cx="4.6" cy="15.6" r="1.1" fill="currentColor" stroke="none"/></svg><span class="vlab">Solar system</span><span class="vtiny">Solar</span></button>
     <button data-view="near" title="Neighbourhood (3)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><circle cx="12" cy="12" r="8" stroke-dasharray="2 2.4"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="7.5" cy="9" r=".8" fill="currentColor"/><circle cx="15.5" cy="15.5" r=".8" fill="currentColor"/></svg><span class="vlab">Neighbourhood</span><span class="vtiny">Nearby</span></button>
-    <button data-view="out" title="Galaxy (4)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><ellipse cx="12" cy="12" rx="9" ry="4.2" transform="rotate(-20 12 12)"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg><span class="vlab">Galaxy</span><span class="vtiny">Galaxy</span></button>
+    <span class="vgal"><button data-view="out" title="Galaxy (4)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><ellipse cx="12" cy="12" rx="9" ry="4.2" transform="rotate(-20 12 12)"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg><span class="vlab">Galaxy</span><span class="vtiny">Galaxy</span></button>
     <button data-view="top" title="Top (5)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5" stroke-dasharray="1.5 2"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg><span class="vlab">Top</span><span class="vtiny">Top</span></button>
-    <button data-view="side" title="Side (6)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><ellipse cx="12" cy="12" rx="10" ry="1.6"/><ellipse cx="12" cy="12" rx="3.2" ry="2.6" fill="currentColor" stroke="none"/></svg><span class="vlab">Side</span><span class="vtiny">Side</span></button>
+    <button data-view="side" title="Side (6)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><ellipse cx="12" cy="12" rx="10" ry="1.6"/><ellipse cx="12" cy="12" rx="3.2" ry="2.6" fill="currentColor" stroke="none"/></svg><span class="vlab">Side</span><span class="vtiny">Side</span></button></span>
+    <button data-view="group" class="hidden" title="Local Group (7)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><ellipse cx="9" cy="13" rx="5.5" ry="2.2" transform="rotate(-15 9 13)"/><circle cx="9" cy="13" r="1.1" fill="currentColor" stroke="none"/><circle cx="7" cy="18.5" r="1.1" fill="currentColor" stroke="none"/><circle cx="4" cy="6.5" r=".8" fill="currentColor" stroke="none"/><circle cx="15.5" cy="19" r=".8" fill="currentColor" stroke="none"/><ellipse cx="19" cy="6" rx="2.6" ry="1.1" transform="rotate(30 19 6)"/></svg><span class="vlab">Local Group</span><span class="vtiny">Local</span></button>
   </div>
-  <span class="sep"></span>
-  <button id="placesbtn" class="dbtn" title="Places to look at"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M12 21s-6.5-5.8-6.5-10.5a6.5 6.5 0 0 1 13 0C18.5 15.2 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg><span>Places</span></button>
-  <button id="mapsbtn" class="dbtn hidden" title="Colour stars by type, and the colour and brightness chart"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M3.5 6.5l5.5-2 6 2 5.5-2v13l-5.5 2-6-2-5.5 2z"/><path d="M9 4.5v13M15 6.5v13"/></svg><span>Maps</span></button>
+  <button id="placesbtn" class="dbtn" title="Fly to a place"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M12 21s-6.5-5.8-6.5-10.5a6.5 6.5 0 0 1 13 0C18.5 15.2 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg><span>Places</span></button>
+  <button id="mapsbtn" class="dbtn hidden" title="Colour stars and filter them on the chart"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M3.5 6.5l5.5-2 6 2 5.5-2v13l-5.5 2-6-2-5.5 2z"/><path d="M9 4.5v13M15 6.5v13"/></svg><span>Maps</span></button>
   <button id="menubtn" class="dbtn" title="Layers, stars, camera, about"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Menu</span></button>
 </div>
 <div id="menu" class="ui panel hidden">
   <section>
     <h4>Show</h4>
     <div class="show" id="show"></div>
-    <details><summary>More</summary><div class="show" id="showmore"></div></details>
+    <details open><summary>More layers</summary><div class="show" id="showmore"></div></details>
   </section>
   <section>
     <h4>Stars</h4>
-    <div id="certainty"></div>
     <button id="colourbtn" class="switch" title="Colour stars by distance error (C)"><span class="tg"></span>Colour stars by distance error</button>
     <div id="legend" class="hidden"></div>
   </section>
@@ -454,8 +524,9 @@
     <details id="camera"><summary>Camera</summary><div id="speed"></div><div id="exposure"></div></details>
   </section>
   <section class="row">
-    <button id="infobtn" title="About this atlas (I)">About this atlas</button>
+    <button id="infobtn" title="About this map (I)">About</button>
     <a href="/credits.html">Credits</a>
+    <a class="gh" href="https://github.com/forsington/stardb" target="_blank" rel="noopener" title="Code on GitHub" aria-label="Code on GitHub"><svg class="ghico" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
     <button id="ctlbtn" class="qbtn" title="Controls (?)" aria-label="Controls">?</button>
   </section>
 </div>
@@ -472,58 +543,122 @@
 <div id="sinfo" class="ui hidden"></div>
 <div id="info" class="ui hidden">
   <button class="x" title="Close (Esc)">×</button>
-  <h2>A map of real stars</h2>
+  <a class="gh" href="https://github.com/forsington/stardb" target="_blank" rel="noopener" title="Code on GitHub" aria-label="Code on GitHub"><svg class="ghico" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
+  <h2>About StarDB</h2>
 
   <section>
-    <h3>What you are looking at</h3>
+    <h3>A map of real stars</h3>
     <figure><canvas id="fig-map" width="384" height="384"></canvas>
-      <figcaption>Every loaded star seen from galactic north, <span id="fig-map-span">26,000</span> light-years across.
-        The Sun is at the centre; the galactic centre is off to the right.</figcaption></figure>
-    <p>Each point is a measured star, placed by its own parallax. Nothing is modelled or filled in.
-      The Sun is the one exception, drawn so you can find it.</p>
-    <p>The cloud is the part of the galaxy Gaia sees brighter than magnitude 14, cut short by dust.
-      It is not the shape of the Milky Way.</p>
+      <figcaption id="fig-map-cap">All Measured and Estimated stars seen from above the Milky Way, in a field 26,000 light-years
+        across. The Sun is in the middle, the galactic centre to the right.</figcaption></figure>
+    <p>StarDB puts <span class="n">1.11 billion</span> stars where they are, in 3D. Each one is a real star in a catalogue,
+      most of them measured by Gaia, a satellite of the European Space Agency. Nothing is filled in to make the picture
+      look complete.</p>
+    <p>The Milky Way is a disc of a few hundred billion stars, about 100,000 light-years across, and the Sun sits about
+      26,000 light-years from the centre. Gaia sees about one star in a hundred, mostly the nearer and brighter ones. Dust
+      in the disc hides much of the rest, so the stars thin out with distance. The edge you see is the edge of what Gaia
+      can see, not the edge of the galaxy.</p>
   </section>
 
   <section>
-    <h3>Where the stars come from</h3>
-    <figure><svg id="fig-dist" viewBox="0 0 384 150"></svg>
-      <figcaption>Loaded stars by distance from the Sun.</figcaption></figure>
-    <p><span class="n">16,711,976</span> stars come from ESA’s Gaia DR4. The <span class="n">792</span> brightest come from
-      Hipparcos, because Gaia cannot measure them well.</p>
-    <p>Distance is one over the parallax, after Gaia’s correction for its zero-point bias. Distances are in light-years;
-      a parsec is 3.26 light-years. Stars are drawn as seen, not corrected for dust. The Star type map is corrected.</p>
+    <h3>How a distance is measured</h3>
+    <figure><svg id="fig-plx" viewBox="0 0 384 184" role="img" aria-label="Parallax: Earth on two sides of its orbit sees a near star against different far stars">
+      <circle cx="14" cy="34" r="1.4" fill="#8c8c8c"/><circle cx="40" cy="26" r="1.4" fill="#8c8c8c"/><circle cx="63" cy="37" r="1.4" fill="#8c8c8c"/><circle cx="92" cy="29" r="1.4" fill="#8c8c8c"/><circle cx="150" cy="36" r="1.4" fill="#8c8c8c"/><circle cx="171" cy="25" r="1.4" fill="#8c8c8c"/><circle cx="214" cy="33" r="1.4" fill="#8c8c8c"/><circle cx="236" cy="24" r="1.4" fill="#8c8c8c"/><circle cx="281" cy="37" r="1.4" fill="#8c8c8c"/><circle cx="304" cy="27" r="1.4" fill="#8c8c8c"/><circle cx="332" cy="35" r="1.4" fill="#8c8c8c"/><circle cx="352" cy="25" r="1.4" fill="#8c8c8c"/><circle cx="374" cy="31" r="1.4" fill="#8c8c8c"/>
+      <path d="M126 16v-5h132v5" fill="none" stroke="#8c8c8c"/>
+      <text x="192" y="8" text-anchor="middle" style="fill:#ccc;font-size:12px">shift</text>
+      <text x="376" y="52" text-anchor="end" style="fill:#ccc;font-size:12px">far stars</text>
+      <ellipse cx="192" cy="148" rx="96" ry="14" fill="none" stroke="#555"/>
+      <path d="M96 148L258 30M288 148L126 30" stroke="#8c8c8c" stroke-width="0.8"/>
+      <path d="M192 72V148" stroke="#555" stroke-dasharray="3 3"/>
+      <circle cx="126" cy="30" r="4" fill="none" stroke="#e8e8e8"/><circle cx="258" cy="30" r="4" fill="none" stroke="#e8e8e8"/>
+      <path d="M192 94A22 22 0 0 0 209.3 85.7" fill="none" stroke="#e8e8e8"/>
+      <text x="203" y="106" style="fill:#eee;font-size:12px;font-style:italic">p</text>
+      <circle cx="192" cy="72" r="4" fill="#fff"/>
+      <text x="172" y="76" text-anchor="end" style="fill:#ccc;font-size:12px">near star</text>
+      <circle cx="192" cy="148" r="7" fill="#e8e8e8"/>
+      <circle cx="96" cy="148" r="3.5" fill="#e8e8e8"/><circle cx="288" cy="148" r="3.5" fill="#e8e8e8"/>
+      <text x="192" y="178" text-anchor="middle" style="fill:#ccc;font-size:12px">Sun</text>
+      <text x="96" y="178" text-anchor="middle" style="fill:#ccc;font-size:12px">Earth</text>
+      <text x="288" y="178" text-anchor="middle" style="fill:#ccc;font-size:12px">six months later</text>
+    </svg></figure>
+    <p>Hold up a finger and look at it with one eye, then the other: it jumps against the background. Gaia does the same
+      with the orbit of the Earth. Seen from two sides of the orbit, half a year apart, a near star shifts against far-off
+      stars. The nearer the star, the bigger the shift. Half of it is the parallax, and the distance follows: a parallax
+      of one milliarcsecond means 3,262 light-years.</p>
+    <p>Gaia scanned the whole sky again and again, timing each star as it crossed the camera. The data behind StarDB,
+      Gaia DR4, covers the first <span class="n">66</span> months, July 2014 to January 2020. For stars of magnitude 9 to 14
+      the parallax is good to about 0.01 milliarcseconds, the width of a small coin on the Moon seen from Earth. For the
+      faintest, magnitude 20, it is about 0.4. StarDB first corrects each parallax for a small known bias.</p>
   </section>
 
   <section>
-    <h3>How sure each distance is</h3>
+    <h3>When the shift is too small</h3>
     <figure><svg id="fig-err" viewBox="0 0 384 150"></svg>
-      <figcaption>Loaded stars by distance error. White bars are drawn at the slider’s setting now.</figcaption></figure>
-    <p>The Stars slider in the menu starts at “Measured only”: <span class="n">15,716,933</span> stars whose distance error
-      is at most 10 percent. Moving it right adds stars with larger errors. Bright stars such as Betelgeuse and Rigel appear
-      only then, because their distances are 18 to 55 percent uncertain.</p>
-    <p>Right now <span class="n" id="info-drawn">…</span> stars are drawn. A slower computer draws fewer, the brightest first;
-      this one draws <span class="n" id="info-limit">…</span>.</p>
+      <figcaption id="fig-err-cap">Measured and Estimated stars by the distance error from parallax alone.</figcaption></figure>
+    <p>The shift shrinks with distance, so the same error gives a far star a wider range. A star is Measured when the
+      parallax is at least ten times its error. <span class="n" id="info-measured">111.7 million</span> stars pass.</p>
+    <p>For the other <span class="n" id="info-estimated">1 billion</span>, the parallax alone is too rough. Bailer-Jones and
+      colleagues (2021) estimated their distances from parallax, brightness and colour together with a model of the
+      Milky Way. These stars are Estimated. Stars in a cluster or a nearby galaxy take the distance of the group, which
+      is better known than their own.</p>
+    <p>The <span class="n">836</span> brightest stars come from the older Hipparcos satellite, since they are too bright
+      for Gaia to measure well. Every star card shows the distance range and how it was found.</p>
   </section>
 
   <section>
-    <h3>Markers and structures</h3>
+    <h3>Light, Measured and Full</h3>
+    <figure><svg id="fig-dist" viewBox="0 0 384 150"></svg>
+      <figcaption id="fig-dist-cap">All Measured and Estimated stars by distance from the Sun.</figcaption></figure>
+    <p>You choose how much to load, under the star count. Light is the <span class="n">16.7 million</span> stars brighter
+      than magnitude 14, one 255 MB download that your browser keeps. Measured streams all Measured stars as you fly:
+      about 0.6 GB to start, then 0.1 to 0.2 GB a flight. Full adds the Estimated stars, 0.1 to 0.5 GB a flight. A long
+      session can take 3 GB or more in Measured, 5 GB or more in Full. The map remembers your choice and goes back to
+      Light if streaming fails.</p>
+    <p>The Stars slider sets how large a distance error to let in. In Light it starts at 10%, which shows
+      <span class="n">15,716,933</span> stars. Betelgeuse and Rigel appear only further right: their errors are 18 to 55%.</p>
+    <p><span class="n" id="info-drawn">…</span> stars are drawn now. Slower devices draw fewer, brightest first. This device
+      can draw <span class="n" id="info-limit">…</span>.</p>
+  </section>
+
+  <section>
+    <h3>What else is on the map</h3>
     <figure><svg id="fig-layers" viewBox="0 0 384 150"></svg>
-      <figcaption>What the layers draw, in their own colours.</figcaption></figure>
-    <p>Everything that is not a star is schematic and can be switched off under Show in the menu.
-      The Radcliffe Wave and the Local Bubble are published curves and surfaces. The spiral arms and the bar are models:
-      solid where measured, dashed where carried on.</p>
-    <p>Close up, a star’s dot becomes a globe. Its size, colour and temperature are measured, but a star without a known
-      size is drawn at the size its brightness and colour suggest; the surface is how a star of that kind looks.</p>
-    <p>Jets point where radio telescopes saw them; the knots along them are drawn, not measured.</p>
+      <figcaption>Markers per layer</figcaption></figure>
+    <p>Constellations, clusters, star-forming clouds, black holes and more are markers from published catalogues. Turn
+      them on and off under Show in the menu.</p>
+    <p>The spiral arms and the bar are models, drawn solid where measured and dashed where extrapolated. The Radcliffe
+      Wave and the Local Bubble are published curves and surfaces.</p>
+    <p>80 nearby galaxies stand at their real places, sizes and tilts. Where Gaia sees their stars, they are drawn star by
+      star. 16 more appear as photographs from the Digitized Sky Survey.</p>
+    <p>The main view shows stars as they look from here, dimmed by dust. The Star type map corrects for it.</p>
+    <p>Up close, each star is a sphere with its measured size and colour. Where no size is measured, StarDB estimates it
+      from brightness and colour. The surface is an illustration of that type of star. Black hole jets point the way radio
+      observations show; the knots are illustrative.</p>
   </section>
 
   <section>
-    <h3>Credits</h3>
+    <h3>Sources</h3>
     <figure><svg id="fig-time" viewBox="0 0 384 110"></svg>
-      <figcaption>The two missions behind the stars.</figcaption></figure>
+      <figcaption>When Hipparcos and Gaia observed</figcaption></figure>
     <p>Every name, figure and structure comes from published work. <a href="/credits.html">Credits</a> lists each
-      catalogue with its authors and licence.</p>
+      catalogue with the authors and licence.</p>
+    <!-- back once the Hugging Face dataset is public:
+    <p><a href="__DATASET_URL__">Download the data</a>: every star on the map as a table, for non-commercial use.</p>
+    -->
+  </section>
+
+  <section id="privacy">
+    <h3>Privacy</h3>
+    <p>StarDB sets no cookies and has no ads or trackers.</p>
+    <p>The server logs each request: the time, the page or file, the name of your browser, and your address with the
+      last part cut off. A code that changes every day counts visits without following you from one day to the next.
+      The logs are deleted after 90 days.</p>
+    <p>Cloudflare carries the traffic to the site and the star files and sees your full address, as any network does.
+      The <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">Cloudflare privacy policy</a> covers that.</p>
+    <p>Your browser keeps your choices, such as Light, Measured or Full, and a copy of the star file so the next visit
+      starts faster. Clear the site data in your browser to remove them.</p>
+    <p>StarDB is run by <a href="https://f0.rs" target="_blank" rel="noopener">Hampus Fors</a>. Questions about your data go to
+      <a href="https://github.com/forsington/stardb/issues" target="_blank" rel="noopener">GitHub</a>.</p>
   </section>
 </div>
 <script type="module" src="./main.ts"></script>
