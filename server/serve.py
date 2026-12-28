@@ -128,8 +128,12 @@ DATA_ORIGIN = (os.environ.get("ATLAS_DATA_ORIGIN") or "").strip().rstrip("/")
 if DATA_ORIGIN and not re.fullmatch(r"https://[a-z0-9.-]+(:\d+)?", DATA_ORIGIN):
     raise SystemExit(f"ATLAS_DATA_ORIGIN must be an https origin, got {DATA_ORIGIN!r}")
 CDN = f" {DATA_ORIGIN}" if DATA_ORIGIN else ""
-CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
-       f"img-src 'self' data: blob:{CDN}; connect-src 'self'{CDN}; media-src 'self'{CDN}; worker-src 'self' blob:; font-src 'self'; "
+# Cloudflare Web Analytics: Cloudflare adds its beacon to each page on the way out (Privacy in About says so); it loads
+# from static.cloudflareinsights.com and reports to cloudflareinsights.com. Blocked here, it counted no visits (2026-12-28)
+CF_BEACON, CF_REPORT = " https://static.cloudflareinsights.com", " https://cloudflareinsights.com"
+CSP = ("default-src 'self'; "
+       f"script-src 'self' 'unsafe-inline'{CF_BEACON}; style-src 'self' 'unsafe-inline'; "
+       f"img-src 'self' data: blob:{CDN}; connect-src 'self'{CDN}{CF_REPORT}; media-src 'self'{CDN}; worker-src 'self' blob:; font-src 'self'; "
        "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
 
 log = logging.getLogger("milkywayatlas")
