@@ -27,5 +27,4 @@ Ideas not yet given a release. What shipped is in each release's file and in the
 ## Around the map
 
 - **An API.** Every star on the map is a [dataset on Hugging Face](https://huggingface.co/datasets/forsington/stardb); an API to query it is still open.
-- **Visit counts in the owner's weekly review.**
 - **Sponsors.** The Gaia and Hipparcos data are CC BY-NC 3.0 IGO, and ESA's archive terms ask for authorisation before any use that "directly or indirectly generates a financial gain". Only with ESA's written OK.
