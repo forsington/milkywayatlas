@@ -4,6 +4,8 @@
 #   deploy/deploy.sh --no-data     skip the data files (only the viewer and server changed)
 #   deploy/deploy.sh --stage DIR   only lay out the server's data folder in DIR, as links to the files here, for a local
 #                                  check with server/serve.py (ATLAS_DATA=DIR); sends nothing
+#   deploy/deploy.sh --beta        the beta site (beta.<domain>): its own container, port, releases and logs, on the
+#                                  production data folder, read-only; sends no data and never touches production
 # Settings come from deploy/.env (see deploy/.env.example). See deploy/README.md.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -12,8 +14,9 @@ MODE=deploy
 case "${1:-}" in
   --no-data) MODE=no-data ;;
   --stage) MODE=stage; STAGE_TO=${2:?usage: deploy.sh --stage DIR} ;;
+  --beta) MODE=beta ;;
   "") ;;
-  *) echo "usage: deploy.sh [--no-data | --stage DIR]" >&2; exit 2 ;;
+  *) echo "usage: deploy.sh [--no-data | --stage DIR | --beta]" >&2; exit 2 ;;
 esac
 if [ -f deploy/.env ]; then set -a; . deploy/.env; set +a
 elif [ "$MODE" != stage ]; then echo "deploy/.env missing: copy deploy/.env.example and fill it in" >&2; exit 1; fi
@@ -75,13 +78,35 @@ if [ "$MODE" = stage ]; then
 fi
 
 : "${ATLAS_SSH:?}" "${ATLAS_REMOTE_DIR:?}" "${ATLAS_BIND:?}"
+# The beta: by default on the next port after production's, at beta.<domain> (ATLAS_BETA_BIND, ATLAS_BETA_DOMAIN)
+ATLAS_BETA_BIND=${ATLAS_BETA_BIND:-${ATLAS_BIND%:*}:$((${ATLAS_BIND##*:} + 1))}
+ATLAS_BETA_DOMAIN=${ATLAS_BETA_DOMAIN:-beta.${ATLAS_DOMAIN:-stardb.space}}
+[ "$ATLAS_BETA_BIND" != "$ATLAS_BIND" ] || { echo "ATLAS_BETA_BIND is production's address" >&2; exit 1; }
+# Where this deploy's container lives on the server: production in ATLAS_REMOTE_DIR, the beta in its beta/ folder,
+# with its own releases, logs and /stats password, reading production's data folder (one level up) read-only
+NAME=milkywayatlas DIR=$ATLAS_REMOTE_DIR BIND=$ATLAS_BIND PARENT=.
+if [ "$MODE" = beta ]; then NAME=stardb-beta DIR=$ATLAS_REMOTE_DIR/beta BIND=$ATLAS_BETA_BIND PARENT=..; fi
 REMOTE="$ATLAS_SSH:$ATLAS_REMOTE_DIR"
 ID="$(date -u +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)"
 [ -z "$(git status --porcelain)" ] || ID="$ID-dirty"
-echo "release $ID, data in $DATADIR"
+echo "release $ID of $NAME, data in $DATADIR"
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 stage "$STAGE/data"
+
+if [ "$MODE" = beta ]; then
+  # The beta reads production's data folder and sends none: the files here must be the ones there, or the viewer
+  # built here would ask for files the server does not have. A dry run lists what a data deploy would change
+  echo "check: the data here against $DATADIR on the server"
+  ssh "$ATLAS_SSH" "test -d $ATLAS_REMOTE_DIR/$DATADIR" || { echo "no $DATADIR on the server: deploy production first" >&2; exit 1; }
+  DIFF=$(rsync -naLi --delete "$STAGE/data/" "$REMOTE/$DATADIR/" | grep -E '^([*]deleting|[<>]f)' || true)
+  if [ -n "$DIFF" ]; then
+    echo "the data here differs from $DATADIR on the server ($(printf '%s\n' "$DIFF" | wc -l | tr -d ' ') files), for example:" >&2
+    printf '%s\n' "$DIFF" | head -10 >&2
+    echo "the beta sends no data: deploy it from a checkout with production's data, or deploy production first" >&2
+    exit 1
+  fi
+fi
 
 # The large files from a CDN (deploy/cdn.py, viewer/data.ts), if deploy/.env names one: sent there first, as the
 # build needs their names. Without ATLAS_DATA_URL the site serves them itself, and has no tiles to serve
@@ -90,7 +115,10 @@ if [ -n "${ATLAS_DATA_URL:-}" ]; then
   echo "0/5 the large files and the tiles to the CDN"
   VITE_DATA_FILES=$(uv run --quiet deploy/cdn.py --look "$STAGE/data/look")
   VITE_DATA_URL=$ATLAS_DATA_URL
-  uv run --quiet deploy/cdn.py --tiles "$TILES" --tile-maps "$TILE_MAPS" --tile-glow "$TILE_GLOW" --tile-shares "$TILE_SHARES" >/dev/null
+  # the beta reads production's tiles.json, whose build a production deploy has sent already
+  if [ "$MODE" != beta ]; then
+    uv run --quiet deploy/cdn.py --tiles "$TILES" --tile-maps "$TILE_MAPS" --tile-glow "$TILE_GLOW" --tile-shares "$TILE_SHARES" >/dev/null
+  fi
   VITE_TILES_URL=$ATLAS_DATA_URL
   ATLAS_DATA_ORIGIN=$(printf '%s' "$ATLAS_DATA_URL" | sed -E 's|^(https://[^/]+).*|\1|')
 fi
@@ -105,7 +133,11 @@ mkdir -p "$STAGE/src"
 cp deploy/Dockerfile server/serve.py server/stats.py server/pyproject.toml server/uv.lock viewer/cards.py "$STAGE/src/"
 echo "$DATADIR" > "$STAGE/datadir"
 
-ssh "$ATLAS_SSH" "mkdir -p $ATLAS_REMOTE_DIR/releases/$ID $ATLAS_REMOTE_DIR/logs $ATLAS_REMOTE_DIR/$DATADIR"
+if [ "$MODE" = beta ]; then
+  ssh "$ATLAS_SSH" "mkdir -p $DIR/releases/$ID $DIR/logs"
+else
+  ssh "$ATLAS_SSH" "mkdir -p $DIR/releases/$ID $DIR/logs $ATLAS_REMOTE_DIR/$DATADIR"
+fi
 
 if [ "$MODE" = deploy ]; then
   echo "3/5 send the data to $DATADIR (only what changed, $(du -shL "$STAGE/data" | cut -f1) in all)"
@@ -117,20 +149,22 @@ else
 fi
 
 echo "4/5 send the viewer and the server"
-rsync -a viewer/dist/ "$REMOTE/releases/$ID/www/"
-rsync -a "$STAGE/src/" "$REMOTE/releases/$ID/src/"
-rsync -a "$STAGE/datadir" "$REMOTE/releases/$ID/datadir"
-rsync -a deploy/remote.sh deploy/install-caddy.sh "$REMOTE/"
-# settings for install-caddy.sh, which the owner runs on the server with sudo
-ssh "$ATLAS_SSH" "cat > $ATLAS_REMOTE_DIR/caddy.env" <<EOF
+rsync -a viewer/dist/ "$ATLAS_SSH:$DIR/releases/$ID/www/"
+rsync -a "$STAGE/src/" "$ATLAS_SSH:$DIR/releases/$ID/src/"
+rsync -a "$STAGE/datadir" "$ATLAS_SSH:$DIR/releases/$ID/datadir"
+rsync -a deploy/remote.sh deploy/install-caddy.sh "$ATLAS_SSH:$DIR/"
+# settings for install-caddy.sh, which the owner runs on the server with sudo (with --beta for the beta's block)
+ssh "$ATLAS_SSH" "cat > $DIR/caddy.env" <<EOF
 ATLAS_DOMAIN=${ATLAS_DOMAIN:-stardb.space}
 ATLAS_OLD_DOMAINS="${ATLAS_OLD_DOMAINS:-}"
 ATLAS_BIND=$ATLAS_BIND
+ATLAS_BETA_DOMAIN=$ATLAS_BETA_DOMAIN
+ATLAS_BETA_BIND=$ATLAS_BETA_BIND
 ATLAS_PROXY_CONTAINER=${ATLAS_PROXY_CONTAINER:-}
 ATLAS_CADDYFILE=${ATLAS_CADDYFILE:-}
 ATLAS_CADDYFILE_IN_CONTAINER=${ATLAS_CADDYFILE_IN_CONTAINER:-/etc/caddy/Caddyfile}
 EOF
 
 echo "5/5 start the container"
-ssh "$ATLAS_SSH" "ATLAS_BIND='$ATLAS_BIND' ATLAS_PROXY_CONTAINER='${ATLAS_PROXY_CONTAINER:-}' ATLAS_DATA_ORIGIN='$ATLAS_DATA_ORIGIN' bash $ATLAS_REMOTE_DIR/remote.sh start $ID"
-echo "deployed $ID"
+ssh "$ATLAS_SSH" "ATLAS_NAME='$NAME' ATLAS_DATA_PARENT='$PARENT' ATLAS_BIND='$BIND' ATLAS_PROXY_CONTAINER='${ATLAS_PROXY_CONTAINER:-}' ATLAS_DATA_ORIGIN='$ATLAS_DATA_ORIGIN' bash $DIR/remote.sh start $ID"
+echo "deployed $ID ($NAME)"

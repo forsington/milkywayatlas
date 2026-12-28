@@ -1,6 +1,6 @@
 """The About panel's charts for Measured and Full, counted over every star of a tile build (smoke test 2026-12-26).
 
-Run from pipeline/:  ATLAS_TILES=<data>/layers-1.4/all-farstars uv run about_charts.py
+Run from pipeline/:  ATLAS_TILES=<data>/layers-1.4/all-farstars ATLAS_LIGHT=<data>/farstars-members3/look/stars.bin uv run about_charts.py
 
 In Light the viewer counts the charts from stars.bin as it loads (main.ts, took). With the tiles it holds only the
 pages it streamed, a few nested cubes round the camera, so its counts drew those cubes and not the galaxy. These are
@@ -13,6 +13,12 @@ when the About panel opens in Measured or Full):
                                   ly, DIST_STEP wide). By certainty byte they come from viewer/qhist.json
 
 Measured is tree v, Full is v and e. Run again after a new tile build.
+
+Light (ATLAS_LIGHT, the stars.bin the viewer reads) gets its picture and its stars by distance too, viewer/about/map-light.png
+and charts.json's light (phone smoke test, 2026-12-28). The viewer counted them from the file as it loaded, so on a phone
+the map stayed nearly black until all 255 MB were in, half a minute on Wi-Fi and minutes on 4G. Its tone is the one
+main.ts used: from one star to the 99.5th percentile of the cells with stars, to the 2.2. Run again after a new stars.bin;
+with ATLAS_LIGHT alone, only Light is counted and the rest of charts.json is kept.
 """
 import json
 import os
@@ -62,6 +68,36 @@ def count_tree(tree_dir, tiles):
     return grid, dist, qh
 
 
+def count_light(path):
+    """The Light file's map and stars by distance, as main.ts counted them from stars.bin (16 bytes a star: x, y, z as
+    float32 parsecs, then the packed word)."""
+    grid = np.zeros(MAP_N * MAP_N, np.int64)
+    dist = np.zeros(DIST_N, np.int64)
+    rec = np.dtype([("x", "<f4"), ("y", "<f4"), ("z", "<f4"), ("p", "<u4")])
+    n = path.stat().st_size // rec.itemsize
+    for start in range(0, n, CHUNK):
+        s = np.fromfile(path, rec, count=min(CHUNK, n - start), offset=start * rec.itemsize)
+        x, y, z = s["x"].astype(np.float64), s["y"].astype(np.float64), s["z"].astype(np.float64)
+        mx = np.floor((x / MAP_R + 1) * 0.5 * MAP_N).astype(np.int64)
+        my = np.floor((1 - y / MAP_R) * 0.5 * MAP_N).astype(np.int64)
+        ok = (mx >= 0) & (mx < MAP_N) & (my >= 0) & (my < MAP_N)
+        grid += np.bincount(my[ok] * MAP_N + mx[ok], minlength=MAP_N * MAP_N)
+        with np.errstate(divide="ignore"):
+            db = np.floor((np.log10(np.sqrt(x * x + y * y + z * z) * PC_IN_LY) - DIST_LO) / DIST_STEP)
+        db = db[np.isfinite(db) & (db >= 0) & (db < DIST_N)].astype(np.int64)
+        dist += np.bincount(db, minlength=DIST_N)
+    return grid, dist, n
+
+
+def tone_light(grid):
+    """Light's map as main.ts drew it from stars.bin: log of one more than the count, over that of the 99.5th
+    percentile of the cells with stars, to the 2.2."""
+    nz = np.sort(grid[grid > 0])
+    lm = np.log1p(nz[int(len(nz) * 0.995)] if len(nz) else 1)
+    t = np.minimum(1, (np.log1p(grid) / lm) ** 2.2)
+    return np.where(grid > 0, np.round(255 * t), 0).astype(np.uint8).reshape(MAP_N, MAP_N)
+
+
 def tone(grid):
     """Log density, white on black, as main.ts draws Light's map: from the 0.5th to the 99.5th percentile of the cells
     with stars, to the 2.2. main.ts starts at one star; Full has hundreds in every cell, which drew it all grey."""
@@ -90,7 +126,20 @@ def png(gray):
             + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
 
 
+def main_light(path):
+    """Light alone: its picture and its line in charts.json, the tiles' counts left as they are."""
+    grid, dist, n = count_light(pathlib.Path(path))
+    (OUT / "map-light.png").write_bytes(png(tone_light(grid)))
+    out = json.loads((OUT / "charts.json").read_text())
+    out["light"] = {"stars": int(n), "dist": [int(v) for v in dist]}
+    (OUT / "charts.json").write_text(json.dumps(out, separators=(",", ":")) + "\n")
+    for f in ("map-light.png", "charts.json"):
+        print(f"viewer/about/{f}: {(OUT / f).stat().st_size:,} bytes")
+
+
 def main():
+    if os.environ.get("ATLAS_LIGHT") and not os.environ.get("ATLAS_TILES"):
+        return main_light(os.environ["ATLAS_LIGHT"])
     root = pathlib.Path(os.environ.get("ATLAS_TILES") or ROOT / "data" / "tiles")
     tj = json.loads((root / "tiles.json").read_text())
     src = root / tj["build"]
@@ -119,6 +168,15 @@ def main():
         (OUT / f"map-{mode}.png").write_bytes(png(tone(grid)))
         out[mode] = {"stars": int(sum(counts[t][2].sum() for t in trees)),
                      "dist": [int(v) for v in sum(counts[t][1] for t in trees)]}
+    light = os.environ.get("ATLAS_LIGHT")
+    if light:
+        grid, dist, n = count_light(pathlib.Path(light))
+        (OUT / "map-light.png").write_bytes(png(tone_light(grid)))
+        out["light"] = {"stars": int(n), "dist": [int(v) for v in dist]}
+    elif (OUT / "charts.json").exists():
+        old = json.loads((OUT / "charts.json").read_text())   # Light's counts are kept when only the tiles are counted
+        if "light" in old:
+            out["light"] = old["light"]
     (OUT / "charts.json").write_text(json.dumps(out, separators=(",", ":")) + "\n")
     for f in sorted(OUT.iterdir()):
         print(f"{f.relative_to(ROOT)}: {f.stat().st_size:,} bytes")

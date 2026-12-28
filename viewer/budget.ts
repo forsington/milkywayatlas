@@ -11,6 +11,14 @@
 // and noise), so a rise needs two calm measurements in a row, and a rise the next measurement finds over budget goes
 // back to the count before it and doubles the wait before the next rise, up to a minute (a rise that holds halves it again): the count settles instead
 // of swinging.
+//
+// Rises double while they are well under the last count found too heavy (the ceiling), then go by a quarter (the phone
+// smoke test, 2026-12-28: an iPhone's Galaxy view in Light started at 70,000 stars and took minutes to climb to
+// 422,000). The ceiling is forgotten once a rise near it holds: it was a passing slow moment (a flight, the file being
+// read), or the view is lighter now. Frames come no quicker than the screen shows
+// them: the quickest interval seen, loading included, is the screen's pace, and a frame is late only past the budget or
+// that pace (up to 30 a second), whichever is longer. A phone saving power shows 30 frames a second, and its 33 ms frames cut the count to
+// the floor however few stars were drawn.
 
 export const FLOOR = 10_000;   // more than every star the eye can see (about 9,000 brighter than magnitude 6.5)
 
@@ -21,7 +29,8 @@ export const FLOOR = 10_000;   // more than every star the eye can see (about 9,
 export function createDrawBudget(total: number, gpu: boolean, budgetMs?: number, opts: { screen?: boolean } = {}) {
   const budget = budgetMs ?? (gpu ? 12 : 1000 / 60);   // GPU: room left in a 60 fps frame for the rest; frames: 60 fps
   const over = gpu ? 1 : 1.2;   // frame intervals come in display steps, so allow a little before calling it slow
-  let limit = total, samples: number[] = [], starSamples: number[] = [], skip = 0, last = -1e9, raiseWait = gpu ? 1000 : 3000, rose = 0, calm = 0, quickest = Infinity;
+  let limit = total, samples: number[] = [], starSamples: number[] = [], skip = 0, last = -1e9, raiseWait = 1000, rose = 0, calm = 0, quickest = Infinity;
+  let ceiling = Infinity, pace = Infinity;   // the least count found too heavy; the screen's interval
 
   function set(n: number, now: number) {
     limit = Math.max(FLOOR, Math.min(total, Math.round(n)));
@@ -45,6 +54,7 @@ export function createDrawBudget(total: number, gpu: boolean, budgetMs?: number,
     // once a frame: dt the time since the last frame, shown the stars from the file drawn this frame
     frame(now: number, dt: number, shown: number, loading: boolean): boolean {
       if (!gpu) {
+        if (dt > 4 && dt < 250) pace = Math.min(pace, dt);
         if (loading || dt > 250) return false;   // reading the file, or the tab was hidden
         push(dt);
       }
@@ -59,19 +69,30 @@ export function createDrawBudget(total: number, gpu: boolean, budgetMs?: number,
       samples = []; starSamples = [];
       const before = limit;
       quickest = Math.min(quickest, m);
-      if (m > budget * over && !(opts.screen && !gpu && m <= quickest * 1.25)) {
+      // without a GPU clock, frames cannot come quicker than the screen shows them
+      // (30 a second at the slowest: a pace any slower is no screen's)
+      const due = gpu ? budget : Math.max(budget, Math.min(pace, budget * 2.05));
+      if (m > due * over && !(opts.screen && !gpu && m <= quickest * 1.25)) {
         calm = 0;
-        if (rose && m < budget * 1.5) set(rose, now);   // the last rise was one too many: undo it
-        else if (shown > FLOOR && st > 0 && rest < 0.85 * budget) set(shown * Math.max(0.5, Math.min(0.9, (0.85 * budget - rest) / st)), now);
+        if (shown > FLOOR) ceiling = Math.min(ceiling, shown);
+        // the last rise was one too many: undo it. Without a GPU clock always, since a frame just past the screen's
+        // interval waits for the next one and reads as twice as long
+        if (rose && (m < due * 1.5 || !gpu)) set(rose, now);
+        else if (shown > FLOOR && st > 0 && rest < 0.85 * due) set(shown * Math.max(0.5, Math.min(0.9, (0.85 * due - rest) / st)), now);
         if (rose) raiseWait = Math.min(raiseWait * 2, 60000);
         rose = 0;
       } else {
-        if (rose) raiseWait = Math.max(gpu ? 1000 : 3000, raiseWait / 2);
+        // a rise that holds near the ceiling says the ceiling was a passing slow moment (a flight, a file being read)
+        if (rose) { raiseWait = Math.max(1000, raiseWait / 2); if (limit >= 0.75 * ceiling) ceiling = Infinity; }
         rose = 0;
-        // a rise of a quarter lands at 75 % of the budget at most
+        // a rise of a quarter lands at 75 % of the budget at most; with the GPU's time, a doubling is made only where
+        // it lands there too
+        const room = st > 0 ? (budget * 0.75 - rest) / st : 2;
         calm = rest + 1.25 * st < budget * 0.75 || !gpu ? calm + 1 : 0;
         if (limit < total && shown >= limit && now - last > raiseWait && calm >= 2) {
-          rose = limit; calm = 0; set(limit * 1.25, now);
+          // double while that stays under 80 % of the ceiling, else a quarter
+          const up = Math.min(2, gpu ? room : 2, 0.8 * ceiling / limit);
+          rose = limit; calm = 0; set(limit * Math.max(1.25, up), now);
         }
       }
       return limit !== before;

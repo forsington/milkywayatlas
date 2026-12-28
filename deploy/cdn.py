@@ -22,7 +22,8 @@ resumes where it was.
   uv run deploy/cdn.py --cors         also set the bucket's CORS rules (needs an R2 token with Admin Read & Write)
 
 Settings from the environment (deploy/.env): R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET,
-ATLAS_DATA_URL (the bucket's public address, https://data.example), ATLAS_DOMAIN (the site, for CORS).
+ATLAS_DATA_URL (the bucket's public address, https://data.example), ATLAS_DOMAIN (the site, for CORS; its beta,
+beta.<domain> or ATLAS_BETA_DOMAIN, is allowed too).
 """
 import argparse, concurrent.futures, hashlib, json, os, pathlib, re, sys, threading, time, urllib.request
 
@@ -163,7 +164,8 @@ def main() -> None:
                       aws_access_key_id=env("R2_ACCESS_KEY_ID"), aws_secret_access_key=env("R2_SECRET_ACCESS_KEY"),
                       region_name="auto", config=Config(retries={"max_attempts": 5, "mode": "standard"},
                                                         max_pool_connections=THREADS))
-    origins = [f"https://{site}", "http://localhost:5208", "http://127.0.0.1:5208"]
+    beta = os.environ.get("ATLAS_BETA_DOMAIN") or f"beta.{site}"  # the beta site (deploy.sh --beta)
+    origins = [f"https://{site}", f"https://{beta}", "http://localhost:5208", "http://127.0.0.1:5208"]
     if a.cors:
         s3.put_bucket_cors(Bucket=bucket, CORSConfiguration={"CORSRules": [{
             "AllowedOrigins": origins, "AllowedMethods": ["GET", "HEAD"],

@@ -11,28 +11,27 @@
 <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
 <link rel="stylesheet" href="./font.css">
 <style>
+  /* the card About is in (index.html #info; the phone smoke test, 2026-12-28): the map opens this text in it in About's
+     place (credits.ts); come here straight, the same card on black */
   html { background: #000; }
-  body { margin: 0; color: #d8dce4; font: 14px/1.55 Oxanium, -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
-  main { max-width: 720px; margin: 0 auto; padding: 40px 24px 72px; }
-  nav { margin-bottom: 36px; font-size: 13px; }
-  h1 { font-size: 22px; font-weight: 600; margin: 0 0 10px; color: #e6e9ef; }
-  h2 { font-size: 17px; font-weight: 600; color: #e6e9ef; margin: 40px 0 6px; }
-  h3 { font-size: 15px; font-weight: 600; margin: 22px 0 4px; color: #e6e9ef; }
-  p { margin: 0 0 6px; color: #b4bbc7; }
-  .lead { font-size: 15px; color: #c9d0db; }
-  .ref { color: #8b94a3; font-size: 13px; }
-  .lic { color: #b4bbc7; }
-  .lic b { font-weight: 600; color: #e6e9ef; }
-  blockquote { margin: 8px 0; padding: 8px 12px; border-left: 2px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.03);
-    color: #b4bbc7; font-size: 13px; }
-  a { color: #9fc1ff; text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  footer { margin-top: 48px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.1); font-size: 13px; color: #8b94a3; }
+  body { margin: 0; color: #d8dce4; font: 13px/1.5 Oxanium, -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+  main { position: relative; box-sizing: border-box; max-width: 720px; margin: 14px auto; padding: 14px 18px;
+    background: rgba(6,6,6,0.96); border: 1px solid rgba(255,255,255,0.12); border-radius: 14px; }
+  @media (max-width: 700px) { main { margin: 8px; } }
+  .x { position: absolute; right: 8px; top: 6px; padding: 0 6px; font-size: 18px; line-height: 1.4; color: #d8dce4; text-decoration: none; }
+  h1 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
+  h2 { font-size: 13px; font-weight: 600; color: #eee; margin: 18px 0 4px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.12); }
+  h3 { font-size: 13px; font-weight: 600; color: #eee; margin: 12px 0 2px; }
+  p { margin: 0 0 6px; color: #b8b8b8; }
+  .ref { font-size: 12px; color: #8c8c8c; }
+  b { font-weight: 600; color: #eee; }
+  blockquote { margin: 6px 0; padding: 6px 10px; border-left: 2px solid rgba(255,255,255,0.12); color: #b8b8b8; font-size: 12px; }
+  a { color: #fff; text-decoration: underline; text-decoration-color: rgba(255,255,255,0.35); }
 </style>
 </head>
 <body>
 <main>
-<nav><a href="/" id="back">Back to map</a></nav>
+<a href="/" id="back" class="x" title="Back to map" aria-label="Back to map">×</a>
 <script>
   // come from the map: back to it as it was (the back/forward cache, or the view the map put in its address), never
   // the landing page; come straight here: the landing page
@@ -45,10 +44,8 @@
 
 <h1>Credits</h1>
 <p><b>Source code:</b> <a href="https://github.com/forsington/stardb">github.com/forsington/stardb</a>, MIT licence.</p>
-<!-- back once the Hugging Face dataset is public:
 <p><b>Star data:</b> <a href="__DATASET_URL__">Download the data</a>, every star on the map as a table.
   Non-commercial use only, under CC BY-NC 4.0.</p>
--->
 <p class="lead">The list covers the catalogues and datasets,
   the authors and the terms. The MIT licence for StarDB covers only the code.
   Each dataset keeps a separate licence.</p>
@@ -432,7 +429,6 @@ Jet direction on the sky, inclination towards us, speed, length and how
 <p>WebGPU in the browser, DuckDB and astropy on the data side. The code is on GitHub:
   <a href="https://github.com/forsington/stardb">github.com/forsington/stardb</a>, under the MIT licence.</p>
 
-<footer><a href="/">Back to map</a></footer>
 </main>
 </body>
 </html>

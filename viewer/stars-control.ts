@@ -47,7 +47,8 @@ export type CtlEnv = {
   /** what a position uses to start, and per flight after */
   open: Record<Atlas, string>;
   flight: Record<Atlas, string>;
-  /** everything a position can download: every star and every map */
+  /** everything a position can download: every star and every map. The switch's prompt says it too (the phone smoke
+   *  test, 2026-12-28: Full can take 46 GB if you fly everywhere) */
   all: Record<Atlas, string>;
 };
 
@@ -95,19 +96,43 @@ css(`
 #starsctl .ask button { font: inherit; padding: 3px 12px 4px; color: #fff; background: rgba(6,6,6,0.55); border: 1px solid rgba(255,255,255,0.32); border-radius: 999px; cursor: pointer; }
 #starsctl .ask button.go { color: #000; border-color: #fff; background: #fff; }
 @media (max-width: 700px) { #starsctl { width: min(352px, calc(100vw - 44px)); } }
+/* a phone (the owner's pick, 2026-12-28): a chip under the counts, the position and its stars; a tap opens the
+   control as a sheet on the bottom edge, as a star's sheet opens */
+#starschip { display: none; margin: 8px 0 0 auto; align-items: center; gap: 6px; padding: 5px 11px 6px; font: inherit; font-size: 13px;
+  line-height: 17px; color: #fff; background: var(--panel); border: 1px solid rgba(255,255,255,0.32); border-radius: 999px; cursor: pointer;
+  text-shadow: none; font-variant-numeric: tabular-nums; }
+#starschip svg { flex: none; transform: rotate(90deg); color: #aaa; }
+#starschip.on { display: inline-flex; }
+#starsctl .top { display: none; }
+#starsctl.chipped { display: none; }
+#starsctl.chipped.up { display: block; position: fixed; left: 0; right: 0; bottom: 0; width: auto; margin: 0; box-sizing: border-box;
+  max-height: 85dvh; overflow-y: auto; padding: 4px 16px max(16px, env(safe-area-inset-bottom)); background: #060606; text-shadow: none;
+  border-width: 1px 0 0; border-radius: 14px 14px 0 0; font-size: 14px; line-height: 18px; }
+#starsctl.chipped.up .top { display: flex; justify-content: flex-end; margin: 0 -10px 2px 0; }
+#starsctl .top .x { font: inherit; font-size: 20px; line-height: 1; padding: 6px 8px; color: var(--dim); background: none; border: 0; cursor: pointer; }
+#starsctl .top .x:hover { color: #fff; }
+#starsctl.chipped.up thead th button.pick { font-size: 14px; padding: 7px 9px 8px; }
+#starsctl.chipped.up .ask button { padding: 6px 14px 7px; }
+#starsctl.chipped.up col.lab { width: 62px; }   /* the buttons get the room: Measured touched its border at 100 px (phone smoke test, 2026-12-28) */
+@media (min-width: 701px) { #starsctl.chipped.up { left: auto; right: max(12px, env(safe-area-inset-right)); width: 440px; border-width: 1px 1px 0; } }   /* a phone on its side */
+body.stars-up #count { z-index: 40; }
 `);
 
 /** One control for the slider and the three positions, under the counts at the top right: a table with
  *  the positions across (its headers are the buttons that pick one) and the kinds of star down, the rows behind a
  *  caret, closed at first; the slider under it. Built once: dragging the slider changes only the text round it, never
  *  the slider itself (rebuilding it mid-drag is what stopped a drag in Firefox). */
+/** Where the control is a chip and a sheet: a narrow screen, or a phone on its side. */
+const PHONE = matchMedia("(max-width: 700px), (max-height: 500px) and (pointer: coarse)");
+const chipN = (n: number) => n >= 1e9 ? `${(n / 1e9).toFixed(2)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(Math.round(n));
+
 export function createCtl(env: CtlEnv) {
   const box = document.createElement("div"); box.id = "starsctl";
   let open = false; try { open = sessionStorage.getItem(OPEN_KEY) === "1"; } catch { /* closed */ }
   box.classList.toggle("open", open);
   const x10 = 90;
   const cells = () => PS.map(() => "<td></td>").join("");
-  box.innerHTML = `<table><colgroup><col class="lab"><col><col><col></colgroup>
+  box.innerHTML = `<div class="top"><button class="x" title="Close (Esc)" aria-label="Close">×</button></div><table><colgroup><col class="lab"><col><col><col></colgroup>
     <thead><tr><th><button class="caret" aria-expanded="${open}" title="Stars by kind"><svg width="9" height="9" viewBox="0 0 10 10"><path d="M3 1.5L7 5 3 8.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Stars</button></th>
       ${PS.map((p) => `<th><button class="pick" role="radio" data-a="${p}" data-tip="${esc(env.tips[p])}">${NAMES[p]}</button></th>`).join("")}</tr></thead><tbody>
       <tr data-k="measured" class="first"><td title="Placed by parallax, sure within 10%">Measured</td>${cells()}</tr>
@@ -122,7 +147,8 @@ export function createCtl(env: CtlEnv) {
     <input type="range" min="0" max="100" step="0.5" aria-label="How sure a parallax must be">
     <div class="ends"><span style="left:0">1%</span><span style="right:${100 - x10}%;margin-right:6px">10%</span><span style="right:0">any</span></div>
     <div class="ask hidden"><p style="margin:0"></p><div class="acts"><button class="no"></button><button class="go">Switch</button></div></div>`;
-  document.getElementById("count")!.append(box);
+  const chip = document.createElement("button"); chip.id = "starschip"; chip.setAttribute("aria-haspopup", "dialog");
+  document.getElementById("count")!.append(chip, box);
   const inp = box.querySelector<HTMLInputElement>("input")!;
   inp.value = String(env.pos());
   const ask = box.querySelector<HTMLElement>(".ask")!;
@@ -135,6 +161,7 @@ export function createCtl(env: CtlEnv) {
     });
     box.querySelector(".pct")!.textContent = pctOf(s);
     box.querySelector(".n")!.textContent = `${said(total(a, s))} stars`;
+    chip.innerHTML = `${NAMES[a]} ${chipN(total(a, s))}<svg width="9" height="9" viewBox="0 0 10 10"><path d="M3 1.5L7 5 3 8.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
     const ks = PS.map((p) => kinds(p, s));
     box.querySelectorAll<HTMLTableRowElement>("tbody tr").forEach((tr) => {
       const k = tr.dataset.k!;
@@ -148,7 +175,7 @@ export function createCtl(env: CtlEnv) {
     });
     ask.classList.toggle("hidden", !pending);
     if (pending) {
-      ask.querySelector("p")!.textContent = `${NAMES[pending]}: ${said(total(pending, pending === "full" ? 100 : s))} stars. ${pending === "light" ? `${env.open.light}, read once.` : `Uses about ${env.open[pending]} to start, then ${env.flight[pending]} per flight.`}`;
+      ask.querySelector("p")!.textContent = `${NAMES[pending]}: ${said(total(pending, pending === "full" ? 100 : s))} stars. ${pending === "light" ? `${env.open.light}, read once.` : `Uses about ${env.open[pending]} to start, then ${env.flight[pending]} per flight${env.all[pending] ? `, up to ${env.all[pending]} in all` : ""}.`}`;
       ask.querySelector<HTMLButtonElement>(".no")!.textContent = `Stay on ${NAMES[a]}`;
     }
   }
@@ -156,7 +183,22 @@ export function createCtl(env: CtlEnv) {
     const p = b.dataset.a as Atlas;
     pending = p === env.atlas() ? null : p; update();
   });
-  ask.querySelector<HTMLButtonElement>(".go")!.onclick = () => { const p = pending; pending = null; update(); if (p) { keep(env.pos()); env.request(p); update(); } };
+  // the sheet on a phone: open from the chip; closed by its ×, Esc, a tap outside it, and a switch
+  const up = (on: boolean) => {
+    box.classList.toggle("up", on); document.body.classList.toggle("stars-up", on); chip.setAttribute("aria-expanded", String(on));
+    if (!on && pending) { pending = null; update(); }
+  };
+  const fit = () => { const on = PHONE.matches; box.classList.toggle("chipped", on); chip.classList.toggle("on", on); if (!on) up(false); };
+  PHONE.addEventListener("change", fit); fit();
+  chip.onclick = () => up(!box.classList.contains("up"));
+  box.querySelector<HTMLButtonElement>(".top .x")!.onclick = () => up(false);
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && box.classList.contains("up")) { up(false); e.stopImmediatePropagation(); } }, true);
+  // a tap outside closes the sheet and goes no further: it does not also pick a star or turn the view
+  addEventListener("pointerdown", (e) => {
+    if (!box.classList.contains("up") || box.contains(e.target as Node) || chip.contains(e.target as Node)) return;
+    up(false); e.stopPropagation(); e.preventDefault();
+  }, true);
+  ask.querySelector<HTMLButtonElement>(".go")!.onclick = () => { const p = pending; pending = null; update(); if (p) { up(false); keep(env.pos()); env.request(p); update(); } };
   ask.querySelector<HTMLButtonElement>(".no")!.onclick = () => { pending = null; update(); };
   box.querySelector<HTMLButtonElement>(".caret")!.onclick = (e) => {
     open = !open; box.classList.toggle("open", open); (e.currentTarget as HTMLElement).setAttribute("aria-expanded", String(open));
@@ -164,7 +206,7 @@ export function createCtl(env: CtlEnv) {
   };
   inp.addEventListener("input", () => { const v = Number(inp.value); env.setPos(v); keep(v); update(); });
   // the canvas's own pointer handlers must not see a drag that starts on the slider
-  for (const t of ["pointerdown", "mousedown", "touchstart", "wheel"]) box.addEventListener(t, (e) => e.stopPropagation());
+  for (const t of ["pointerdown", "mousedown", "touchstart", "wheel"]) for (const el of [box, chip]) el.addEventListener(t, (e) => e.stopPropagation());
   update();
   return { update, sync: () => { inp.value = String(env.pos()); update(); } };
 }

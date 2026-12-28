@@ -12,6 +12,10 @@ tags:
 - stars
 - milky-way
 - 3d
+- gaia-dr4
+- star-catalog
+- parallax
+- tabular
 configs:
 - config_name: light
   data_files:
@@ -115,6 +119,40 @@ The 21,455,338 stars placed at an object's distance belong to 10 galaxies (20,18
 the Large Magellanic Cloud), 70 globular clusters (1,049,128) and 461 open clusters (222,579).
 
 `light`: 16,712,754 stars, 16,711,918 drawn from Gaia DR4 and 836 from Hipparcos.
+
+## How to cite
+
+Cite this dataset, and the catalogues it is made from (Licence and attribution, below, lists them all):
+
+```bibtex
+@misc{stardb2026,
+  title        = {{StarDB} stars: the stars of the {StarDB} map},
+  author       = {Fors, Hampus},
+  year         = {2026},
+  howpublished = {\url{https://huggingface.co/datasets/{REPO}}},
+  note         = {Version 2.0. Map: https://stardb.space}
+}
+@article{gaia2016,
+  author  = {{Gaia Collaboration} and Prusti, T. and others},
+  title   = {The {Gaia} mission},
+  journal = {A\&A},
+  volume  = {595},
+  pages   = {A1},
+  year    = {2016},
+  doi     = {10.1051/0004-6361/201629272}
+}
+@article{bailerjones2021,
+  author  = {Bailer-Jones, C. A. L. and Rybizki, J. and Fouesneau, M. and Demleitner, M. and Andrae, R.},
+  title   = {Estimating Distances from Parallaxes. {V}. Geometric and Photogeometric Distances to 1.47 Billion Stars in {Gaia} Early Data Release 3},
+  journal = {AJ},
+  volume  = {161},
+  pages   = {147},
+  year    = {2021},
+  doi     = {10.3847/1538-3881/abd806}
+}
+```
+
+Gaia DR4 itself: Gaia Collaboration et al. 2026, Gaia Data Release 4: content and properties.
 
 ## Licence and attribution
 

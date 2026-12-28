@@ -48,6 +48,23 @@ deploy/rollback.sh <release>   # a named one
 
 A rollback restarts the container with that release's image and viewer, on that release's own data folder. Old data folders stay until removed by hand: `data/` is read by every release before 2.0.
 
+## Beta
+
+A second container, `stardb-beta`, serves a build of any commit at `beta.stardb.space`, for a check on a phone before a release goes live. It reads production's data folder, read-only, and the same files on the CDN, so it sends no data and needs no disk beyond its viewer.
+
+```sh
+deploy/deploy.sh --beta           # from the commit to try, with production's data under ATLAS_DATA_ROOT
+deploy/rollback.sh --beta         # and --beta --status, --beta <release>
+```
+
+It first compares the data here with production's folder on the server (a dry run of the data deploy) and stops if they differ: a viewer built from other data would ask for files the server does not have. It sends no tiles to the CDN (production's build is there already), only the large Light files if the CDN lacks them. It lives in `~/milkywayatlas/beta/`, with its own releases, logs, visit counts and `/stats` password, listens on `ATLAS_BETA_BIND` (by default the port after `ATLAS_BIND`'s) and never stops, starts or changes the production container.
+
+Once, after the first beta deploy:
+
+1. A DNS record for `beta`, the same as the domain's own (proxied).
+2. `https://beta.stardb.space` in the allowed origins of the bucket's CORS rule (`deploy/cdn.py --cors` sets it with an Admin token).
+3. On the server: `sudo ~/milkywayatlas/beta/install-caddy.sh --beta`. It adds only the beta's block, with `X-Robots-Tag: noindex, nofollow`, with the same backup, validation and rollback as the production block, which it leaves alone; running the production one leaves the beta's alone.
+
 ## On the server
 
 - `~/milkywayatlas/logs/access-YYYY-MM-DD.log`: the access log, one JSON line a request. Addresses are cut to /24 (IPv4) or /48 (IPv6); `v` is a hash keyed by a random key that lives in memory for one day, so it links a visitor's requests within that day only. The server deletes files older than 90 days (`LOG_DAYS` in `serve.py`).

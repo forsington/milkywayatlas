@@ -2,6 +2,27 @@
 
 What changed in each release of StarDB, latest first. See [`releases/`](releases/) for plans.
 
+## 2.0.2 (2026-12-28)
+
+### New
+
+- **Download the data:** every star on the map as a table, on [Hugging Face](https://huggingface.co/datasets/forsington/stardb). Linked from About and Credits.
+
+### Fixes
+
+- **On a phone, the Stars control is a small chip** under the star counter, such as "Light 15.7M". A tap opens Light, Measured, Full and the slider in a sheet along the bottom edge. Cards no longer sit under it.
+- **The slider drags with a finger.** On a phone it could only be tapped.
+- **A pinch only zooms.** It no longer slides the view sideways as well. Two fingers moved together still slide it.
+- **Every card has a fly button and a close button** at its right, planets, the Moon, spacecraft, galaxies, clusters, arms, constellations and the Local Bubble among them. A planet's panel had lost its close button under its head.
+- **Clicking an arm of the galaxy turns the view to it,** and dragging then circles it, as for a cluster. The Local Arm did neither.
+- **The switch to Full says what it can download in all:** up to 46 GB if you fly everywhere. Measured says its own, 4.6 GB.
+- **The map at the top of About shows at once** in Light too. It waited for all 255 MB of stars to load, half a minute on a phone.
+- **A phone draws its most stars sooner.** In the Galaxy view it started low and took minutes to climb. A phone saving power, at 30 frames a second, no longer drops to the fewest stars.
+- **The loading bar moves from the first byte.** It says how many stars it will count to at once, and in Measured and Full its line covers the files read before the stars too. On a slow line it stood at "0 stars" for ten seconds.
+- **Credits opens in a panel like About,** with the same × to close it. The map behind it stays as you left it, and Back closes it.
+- **Search on a phone:** tapping the search box no longer zooms the page in, and with the keyboard up the dock sits right on it, the rest of the map in place.
+- **The dock hugs the bottom edge** on a phone, upright and on its side: the band under the views is gone, with room kept for the home indicator.
+
 ## 2.0.1 (2026-12-28)
 
 ### Fixes

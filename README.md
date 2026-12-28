@@ -20,6 +20,7 @@ You need [uv](https://docs.astral.sh/uv/), [pnpm](https://pnpm.io/), `make` and 
 - [Glossary](GLOSSARY.md): terms used in the code and docs
 - [Releases](releases/): release plans and proposed changes
 - [Credits](https://stardb.space/credits.html): catalogues, datasets, authors and licences
+- [The data](https://huggingface.co/datasets/forsington/stardb): every star on the map as a table, on Hugging Face
 
 The 2022 proof of concept in Go and g3n is tagged `poc-2022-g3n`.
 
