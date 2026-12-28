@@ -1,15 +1,20 @@
 #!/usr/bin/env bash
-# Runs on the server, from the milkywayatlas folder, called by deploy.sh and rollback.sh over ssh.
+# Runs on the server, from the milkywayatlas folder (the beta's from milkywayatlas/beta), called by deploy.sh and
+# rollback.sh over ssh.
 #   remote.sh start <release>   build the image if needed, (re)start the container, check health
 #   remote.sh rollback [release] start the release before the current one (or the one named)
 #   remote.sh status            container state, health, releases
 # Needs ATLAS_BIND (address:port to listen on); ATLAS_PROXY_CONTAINER is optional (health from inside it).
-# Only ever touches the container named milkywayatlas and images named milkywayatlas
-# (and, once, the container of the old name, mw3d, which it replaces). Each release reads its own data folder:
-# data/ before 2.0, the one releases/<release>/datadir names after (deploy.sh); none is ever changed here.
+# ATLAS_NAME names the container and its images (default milkywayatlas; the beta's is stardb-beta), and
+# ATLAS_DATA_PARENT the folder the data folders are in (default this one; the beta's is .., production's).
+# Only ever touches the container and images of that name (and, for milkywayatlas, once, the container of the old
+# name, mw3d, which it replaces). Each release reads its own data folder: data/ before 2.0, the one
+# releases/<release>/datadir names after (deploy.sh); none is ever changed here, and it is mounted read-only.
 set -euo pipefail
 cd "$(dirname "$0")"
-NAME=milkywayatlas
+NAME=${ATLAS_NAME:-milkywayatlas}
+[[ $NAME =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "ATLAS_NAME $NAME is not a container name" >&2; exit 1; }
+PARENT=$(cd "${ATLAS_DATA_PARENT:-.}" && pwd)
 # docker's own settings folder, so a root-owned file in ~/.docker cannot stop a build
 export DOCKER_CONFIG="$PWD/.docker"
 mkdir -p "$DOCKER_CONFIG"
@@ -35,7 +40,7 @@ run() {  # run <release>
   local data
   data=$(cat "releases/$id/datadir" 2>/dev/null || echo data)
   [[ $data =~ ^data(-[0-9][0-9.]*)?$ ]] || { echo "release $id names data folder $data" >&2; return 1; }
-  [ -d "$data" ] || { echo "no data folder $data for release $id" >&2; return 1; }
+  [ -d "$PARENT/$data" ] || { echo "no data folder $PARENT/$data for release $id" >&2; return 1; }
   if ! docker image inspect "$NAME:$id" >/dev/null 2>&1; then
     # the classic builder: it works with old docker daemons and starts no BuildKit container
     DOCKER_BUILDKIT=0 docker build -q -t "$NAME:$id" "releases/$id/src" >/dev/null || { echo "image build failed" >&2; return 1; }
@@ -46,14 +51,16 @@ run() {  # run <release>
   fi
   chmod 600 stats-password || return 1
   docker rm -f "$NAME" >/dev/null 2>&1 || true
-  docker rm -f mw3d >/dev/null 2>&1 || true  # the old name: it holds the same address and port
+  if [ "$NAME" = milkywayatlas ]; then
+    docker rm -f mw3d >/dev/null 2>&1 || true  # the old name: it holds the same address and port
+  fi
   docker run -d --name "$NAME" --restart unless-stopped \
     --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp:size=256m \
     --cap-drop ALL --security-opt no-new-privileges \
     --memory 2g --pids-limit 256 \
     --log-opt max-size=10m --log-opt max-file=3 \
     -p "$ATLAS_BIND:8000" \
-    -v "$PWD/$data:/data:ro" \
+    -v "$PARENT/$data:/data:ro" \
     -v "$PWD/releases/$id/www:/www:ro" \
     -v "$PWD/logs:/logs" \
     -v "$PWD/stats-password:/run/stats-password:ro" \
