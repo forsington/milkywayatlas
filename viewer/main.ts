@@ -14,6 +14,7 @@ import { createOverlay, type Op, type Shade } from "./overlay";
 import { createSpeed } from "./speed";
 import { createCount, TILES_TIP } from "./count";
 import { createCtl, keep, keptPos, maxQAt, total, setLight } from "./stars-control";
+import { touchRanges } from "./touchrange";
 import { createMeter, type MeterStar } from "./meter";
 import { smallCard, rangeHtml, type Fact } from "./smallcard";
 // The atlas switch's data use (the owner, 2026-12-23), measured on layers-1.4/all in Edge with an empty cache, 1440 x 900:
@@ -1140,21 +1141,28 @@ async function main() {
   addEventListener("blur", () => keys.clear());
   let dragging = false, lx = 0, ly = 0;
   // #41: touch. One finger turns, like the mouse drag. Two fingers pinch to move forward and back, like the wheel,
-  // and slide together to move sideways. Once a second finger lands the gesture stays two-finger until every finger
+  // or slide together to move sideways. Once a second finger lands the gesture stays two-finger until every finger
   // is up, so lifting one finger never turns the view.
+  // A two-finger gesture is a pinch or a slide, never both (the phone smoke test, 2026-12-28: a pinch also slid the
+  // view). It is undecided until the fingers have moved PINCH_DECIDE CSS pixels, by the change in their spread or by how
+  // far their midpoint went, whichever is larger; then it stays that one until a finger lifts. The movement before the
+  // decision is applied then, so none is lost. A pinch's midpoint wanders a few pixels, and a slide's spread a few.
+  const PINCH_DECIDE = 12;
   const touches = new Map<number, { x: number; y: number }>();
   // Safari zooms the page on a pinch whatever touch-action says, unless its own gesture event is refused
   document.addEventListener("gesturestart", (e) => e.preventDefault());
-  let pinch: null | { d: number; mx: number; my: number } = null, multi = false;
-  const pinchState = () => {
+  type Pinch = { d: number; mx: number; my: number };
+  let pinch: null | Pinch = null, multi = false, pinchFrom: Pinch | null = null, pinchAs: null | "zoom" | "slide" = null;
+  const pinchState = (): Pinch => {
     const [a, b] = [...touches.values()];
     return { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
   };
+  const pinchStart = () => { pinch = touches.size === 2 ? pinchState() : null; pinchFrom = pinch; pinchAs = null; };
   canvas.addEventListener("pointerdown", (e) => {
     canvas.setPointerCapture(e.pointerId); anim = null;
     if (e.pointerType === "touch") {
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (touches.size >= 2) { multi = true; dragging = false; pinch = touches.size === 2 ? pinchState() : null; return; }
+      if (touches.size >= 2) { multi = true; dragging = false; pinchStart(); return; }
       if (multi) return;
     }
     dragging = true; lx = e.clientX; ly = e.clientY;
@@ -1163,7 +1171,7 @@ async function main() {
     dragging = false;
     if (e.pointerType !== "touch") return;
     touches.delete(e.pointerId);
-    pinch = touches.size === 2 ? pinchState() : null;
+    pinchStart();
     if (!touches.size) multi = false;
   };
   canvas.addEventListener("pointerup", lift);
@@ -1173,8 +1181,13 @@ async function main() {
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pinch && touches.size === 2) {
         const p = pinchState();
-        if (p.d > 0 && pinch.d > 0) moveStep(Math.log(p.d / pinch.d) * 2.5);
-        slide(p.mx - pinch.mx, p.my - pinch.my);
+        if (!pinchAs && pinchFrom) {
+          const spread = Math.abs(p.d - pinchFrom.d), went = Math.hypot(p.mx - pinchFrom.mx, p.my - pinchFrom.my);
+          if (Math.max(spread, went) < PINCH_DECIDE) return;   // undecided: pinch stays where it started
+          pinchAs = spread >= went ? "zoom" : "slide";
+        }
+        if (pinchAs === "zoom") { if (p.d > 0 && pinch.d > 0) moveStep(Math.log(p.d / pinch.d) * 2.5); }
+        else slide(p.mx - pinch.mx, p.my - pinch.my);
         pinch = p;
         return;
       }
@@ -3311,6 +3324,7 @@ async function main() {
   setCardLook(cardLook);
   setClose(closeMode);
   buildSpeed();
+  touchRanges();   // a finger drags every slider, on a phone too
   // the click that focuses the window can send one bogus pointer position (seen on the canvas and the sliders):
   // for a moment after focus, a slider jump of more than a quarter of its range is dropped and the slider put back
   {
@@ -3323,7 +3337,7 @@ async function main() {
     }, true);
     addEventListener("input", (e) => {
       const t = e.target as HTMLInputElement;
-      if (t?.type !== "range") return;
+      if (t?.type !== "range" || !e.isTrusted) return;   // a finger's drag (touchrange.ts) sends its own, from where it is
       const prev = last.get(t);
       const span = Number(t.max) - Number(t.min) || 1;
       if (prev !== undefined && performance.now() - focusAt < 400 && Math.abs(Number(t.value) - Number(prev)) > span * 0.25) {
