@@ -51,8 +51,10 @@ WHERE A MEMBER IS DRAWN. Along its own line of sight; how far along depends on t
              its depth, a bar through its outline pointing at the Sun (owner, 2026-12-27). A member inside the
              outline on the sky is drawn on its line of sight's chord through the shape, so a disc keeps its tilt;
              one past the outline (a dwarf's cone is three half-light radii, the outline one) on the chord of the
-             shape grown to reach it, a halo of the same shape and angle (galaxy_depth). Along its chord a member
-             falls nearer the middle than the ends (the median of three uniform numbers, fixed by its source_id).
+             shape grown to reach it, a halo of the same shape and angle (galaxy_depth); a disc's halo turns round
+             (the Large Cloud's old stars lie in a far rounder spread than its disc; drawn flat, its halo was long
+             streaks along the plane, owner 2026-12-28). Along its chord a member falls nearer the middle than the
+             ends (the median of three uniform numbers, fixed by its source_id).
 Its distance range is the object's: dist_pc x (1 -+ the distance error and the depth over the distance in
 quadrature), the depth of a galaxy being its shape's own depth along the line of sight through its centre (band_rel).
 A member drawn outside it (a cluster's ball reaches past one sigma; a galaxy's halo, or a tilted disc's far edge)
@@ -91,6 +93,7 @@ PURITY_MIN = 0.8      # an object's members are drawn there only when at most a 
 BIG_CONE_DEG = 2.0    # an object with a cone this wide has its field sampled by a control cone (control_centre)
 CONTROL_ANNULUS = (1.5, 2.5)   # a smaller object's field: this ring, in cone radii (four times the cone's area)
 SHAPES = ROOT / "viewer" / "localgroup.json"   # the galaxies' shapes as the viewer draws them (viewer/localgroup.py)
+ROUND_BLEND = 2.0     # how fast a disc's halo turns round past its outline: the disc's share at q outlines out, q^-2
 SHAPE_FULL = 0.8      # a galaxy's member within this share of its outline on the sky stays inside the drawn shape;
                       # nearer the rim its chord is that of the shape grown to reach it over SHAPE_FULL, so the depth
                       # thins out to the rim and goes on into the halo instead of closing to nothing there
@@ -196,11 +199,13 @@ def load(path=TABLE):
 def shapes(t, path=SHAPES):
     """Each galaxy's shape as the viewer draws it, in the atlas's frame (galactic, pc, the Sun at 0): shape_c, its
     centre, and shape_b, its three semi-axes each over its length squared (a point p is inside where
-    |shape_b (p - c)| < 1); NaN for a cluster or a galaxy the viewer has no shape for. band_rel: the range a member's
+    |shape_b (p - c)| < 1); NaN for a cluster or a galaxy the viewer has no shape for. halo_r: a disc's radius, the
+    round halo's (galaxy_depth); NaN for any other. band_rel: the range a member's
     card carries, over the distance: the distance error and, for a galaxy, its shape's depth along the line of sight
     through its centre, in quadrature; else the depth as range_rel has it."""
     n = len(t["name"])
     t["shape_c"], t["shape_b"] = np.full((n, 3), np.nan), np.full((n, 3, 3), np.nan)
+    t["halo_r"] = np.full(n, np.nan)
     depth = t["depth_pc"].copy()
     drawn = {g["name"]: g for g in json.loads(Path(path).read_text())["galaxies"]} if Path(path).exists() else {}
     for i in np.flatnonzero(t["kind"] == "galaxy"):
@@ -210,6 +215,8 @@ def shapes(t, path=SHAPES):
         a = np.array(g["axes"], np.float64)
         t["shape_c"][i] = g["c"]
         t["shape_b"][i] = a / (a ** 2).sum(1, keepdims=True)
+        if g.get("disc"):
+            t["halo_r"][i] = float(np.linalg.norm(a, axis=1).max())  # a disc's halo is round, its radius the disc's
         u0 = np.asarray(g["c"], np.float64) / np.linalg.norm(g["c"])
         depth[i] = math.sqrt(float(((a @ u0) ** 2).sum()))       # how far the shape reaches along the line of sight
     t["band_rel"] = np.hypot(t["dist_rel"], depth / t["dist_pc"])
@@ -356,15 +363,17 @@ def _uniform(ids, salt):
     return (z >> np.uint64(11)).astype(np.float64) / 2.0 ** 52 - 1
 
 
-def galaxy_depth(c, b, u, ids):
+def galaxy_depth(c, b, u, ids, halo_r=None):
     """Distances (pc) for members of one galaxy along their lines of sight u (galactic unit vectors): inside its
     drawn shape (centre c, b as shapes() has it). q is how far out a line of sight passes, in outlines on the sky
     (under 1: through the drawn shape). There it is drawn on the line's chord through the shape grown to
     max(1, q / SHAPE_FULL): within the drawn shape while q is at most SHAPE_FULL. Past the outline (q over 1) the
     chord's middle goes on as a plane through the outline's rim does, and its half-length grows by the shape's depth
     or its width on the sky, the smaller, for each outline further out: a halo like the shape, which a shape deeper
-    than wide (the SMC's) does not stretch along the line of sight. A member's place on its chord: the median of three
-    uniform numbers, denser in the middle."""
+    than wide (the SMC's) does not stretch along the line of sight. halo_r, for a disc: past the outline the halo
+    turns round, a ball of that radius grown the same way, the disc's chord weighing q^-ROUND_BLEND, so the two meet
+    at the rim without a seam. A member's place on its chord: the median of three uniform numbers, denser in the
+    middle."""
     bu, bc = u @ b.T, b @ c
     nu = (bu ** 2).sum(1)
     mid = (bu @ bc) / nu                                         # where the line passes nearest the centre, in shapes
@@ -387,6 +396,15 @@ def galaxy_depth(c, b, u, ids):
         across = axes - np.outer(axes @ u0, u0)                       # on the sky
         wide = float(np.prod(np.linalg.eigvalsh(across.T @ across)[-2:]) ** 0.25)
         h[out] = half[out] * math.sqrt(1 - SHAPE_FULL ** 2) / SHAPE_FULL + (q[out] - 1) * np.minimum(half[out], wide)
+        if halo_r is not None and np.isfinite(halo_r):
+            ball = u[out] @ c                                         # the nearest point to the centre, along the line
+            qs = np.sqrt(np.maximum(c @ c - ball ** 2, 0)) / halo_r     # how far out, in the ball's radius
+            ks = np.maximum(1, qs / SHAPE_FULL)
+            hs = np.where(qs <= 1, halo_r * np.sqrt(np.maximum(ks ** 2 - qs ** 2, 0)),
+                          halo_r * math.sqrt(1 - SHAPE_FULL ** 2) / SHAPE_FULL + (qs - 1) * halo_r)
+            f = q[out] ** -ROUND_BLEND
+            mid[out] = ball + (mid[out] - ball) * f
+            h[out] = hs + (h[out] - hs) * f
     s = np.median(np.stack([_uniform(ids, k_) for k_ in (2, 3, 4)]), 0)
     return mid + h * s
 
@@ -403,7 +421,7 @@ def place(t, ids, which, u=None):
             if not np.isfinite(t["shape_b"][s]).all():
                 continue
             k = np.flatnonzero(which == s)
-            dist[k] = galaxy_depth(t["shape_c"][s], t["shape_b"][s], ug[k], np.asarray(ids)[k])
+            dist[k] = galaxy_depth(t["shape_c"][s], t["shape_b"][s], ug[k], np.asarray(ids)[k], t["halo_r"][s])
     rel = t["band_rel"][which]
     return dist, d0 * (1 - rel), d0 * (1 + rel)
 

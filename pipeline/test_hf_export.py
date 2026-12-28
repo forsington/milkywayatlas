@@ -197,12 +197,39 @@ def test_card():
     assert "·" not in text and "TODO" not in text
 
 
+def test_galaxy_members():
+    """The Large Cloud's members where clusters.place draws them, a thick disc and a round halo reaching far past its
+    range, each with the bound it passed clipped as its short card has it: objects_of names the Cloud for all."""
+    import clusters as C
+    import recipe as R
+    t = C.load()
+    s = list(t["name"]).index("Large Magellanic Cloud")
+    n, rng_ = 20000, np.random.default_rng(3)
+    u0 = t["u"][s]
+    e1 = np.cross(u0, [0.0, 0.0, 1.0])
+    e1 /= np.linalg.norm(e1)
+    e2 = np.cross(u0, e1)
+    r, phi = np.radians(t["cone_deg"][s]) * 0.999 * np.sqrt(rng_.random(n)), 2 * np.pi * rng_.random(n)
+    u = np.cos(r)[:, None] * u0 + np.sin(r)[:, None] * (np.cos(phi)[:, None] * e1 + np.sin(phi)[:, None] * e2)
+    ids = np.arange(1, n + 1, dtype=np.uint64) * np.uint64(2 ** 35 + 13)
+    dist, near, far = C.place(t, ids, np.full(n, s), u)
+    pos = (dist[:, None] * (u @ R.A_G.T)).astype(np.float32)
+    near_open, far_open = dist < near, dist > far
+    assert near_open.sum() > 100 and far_open.sum() > 100, "the halo reaches past both ends"
+    card_near = np.where(near_open, dist, near).astype(np.float32).astype(np.float64)
+    card_far = np.where(far_open, dist, far).astype(np.float32).astype(np.float64)
+    cl = H.load_clusters(C.VIEWER)
+    got = H.objects_of(*pos.T.astype(np.float64), card_near, card_far, cl, near_open, far_open)
+    assert (got == cl["names"].index("Large Magellanic Cloud")).all(), np.unique(got)
+
+
 if __name__ == "__main__":
     try:
         a, m = atlas()
         test_full(a, m)
         test_light(a)
         test_card()
+        test_galaxy_members()
     finally:
         shutil.rmtree(TMP, ignore_errors=True)
     print("hf_export: all checks passed")
