@@ -127,7 +127,7 @@ Cite this dataset, and the catalogues it is made from (Licence and attribution, 
 ```bibtex
 @misc{stardb2026,
   title        = {{StarDB} stars: the stars of the {StarDB} map},
-  author       = {{StarDB}},
+  author       = {Fors, Hampus},
   year         = {2026},
   howpublished = {\url{https://huggingface.co/datasets/{REPO}}},
   note         = {Version 2.0. Map: https://stardb.space}
