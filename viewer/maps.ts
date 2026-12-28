@@ -35,6 +35,7 @@
 // maps.json, which count each tree, summed over the trees that are on. Full showed Light's 16.7 million before.
 
 import { dataUrl, local } from "./data";
+import { renderDpr } from "./gpumem";
 import { openBuild, perSlab, slotted, type Pool, type Slab } from "./tiles";
 import mapCounts from "./map-counts.json";
 type Chart = { nx: number; ny: number; c0: number; c1: number; m0: number; m1: number; d: Uint8Array; t: Uint8Array };
@@ -470,7 +471,7 @@ export function createMaps(h: Host) {
     // what is singled out is drawn brighter, the more so the fainter it is, or white dwarfs would stay lost in the dark
     const M = box ? Math.min(Math.max((box[2] + box[3]) / 2, 0), 14) : only === null ? 0 : TYPES[only].M;
     f[8] = singled() ? 1.5 * 10 ** (0.24 * Math.max(0, M - 4)) : 1;
-    f.set([tune.rest, tune.even, tune.pivot, tune.reach, tune.region, tune.sharp, tune.gain * Math.max(1, devicePixelRatio)], 9);   // a star's light spreads thinner on a phone's finer pixels
+    f.set([tune.rest, tune.even, tune.pivot, tune.reach, tune.region, tune.sharp, tune.gain * Math.max(1, renderDpr())], 9);   // a star's light spreads thinner on a phone's finer pixels
     TYPES.forEach((t, i) => { const c = linear(t.colour), L = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; f.set(c.map((v) => v / L), 16 + i * 4); });
     f[19] = glowing && kind === "type" ? 1 : 0;   // the light maps carry the types' light (sendGlow)
     device.queue.writeBuffer(setBuf, 0, b);
@@ -597,7 +598,7 @@ export function createMaps(h: Host) {
     if (!key) return;
     const b = new ArrayBuffer(128), f = new Float32Array(b);
     f.set([range?.[0] ?? 0, range?.[1] ?? 1, range ? 1 : 0, range || box ? 1 : 0], 0);
-    f.set([range || box ? 1.5 : 1, vtune.rest, vtune.even, vtune.pivot, vtune.reach, vtune.region, vtune.gain * Math.max(1, devicePixelRatio), noneNow()], 4);
+    f.set([range || box ? 1.5 : 1, vtune.rest, vtune.even, vtune.pivot, vtune.reach, vtune.region, vtune.gain * Math.max(1, renderDpr()), noneNow()], 4);
     (key === "z" ? HEIGHT : VALUES[key]).stops.forEach(([at, hex], i) => f.set([...linear(hex), at], 12 + i * 4));
     device.queue.writeBuffer(valBuf, 0, b);
   }

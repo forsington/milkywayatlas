@@ -2,6 +2,12 @@
 
 What changed in each release of StarDB, latest first. See [`releases/`](releases/) for plans.
 
+## 2.0.3 (2026-12-28)
+
+### Fixes
+
+- **Phones no longer run out of memory in Measured and Full.** The Galaxy view in Full reloaded the page on an iPhone, and Measured did too after a while. A phone now keeps fewer stars and maps at once, and draws the stars at a little less than its full screen resolution.
+
 ## 2.0.2 (2026-12-28)
 
 ### New
