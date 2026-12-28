@@ -35,6 +35,7 @@ What changed in each release of StarDB, latest first. See [`releases/`](releases
 - The head of a star sheet stays in place while you scroll.
 - The landing page reads "1.11 billion real stars mapped in 3D from the Gaia catalogue."
 - The Sun card gives its distance as Origin.
+- About opens from the landing page too, and has a Privacy section: no cookies, no trackers, server logs kept 90 days.
 
 ### Fixes
 

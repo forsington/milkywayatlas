@@ -247,3 +247,15 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             fn()
             print("ok", name)
+
+
+def test_access_log_prune(tmp_path):
+    for day in ("2026-01-01", "2026-03-31", "2026-04-01", "2026-06-29"):
+        (tmp_path / f"access-{day}.log").write_text("")
+    (tmp_path / "error.log").write_text("")
+    log = serve.AccessLog(tmp_path)
+    log.write({"t": 1}, "2026-06-30")
+    log.f.close()
+    left = sorted(p.name for p in tmp_path.iterdir())
+    assert left == ["access-2026-04-01.log", "access-2026-06-29.log", "access-2026-06-30.log", "error.log"]
+

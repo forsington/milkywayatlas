@@ -19,13 +19,15 @@
 #landing .enter:hover { background: rgba(30,30,30,0.85); border-color: rgba(255,255,255,0.6); }
 #landing .size { margin-top: 10px; font-size: 12px; color: #7c8594; }
 #landing .nope { font-size: 14px; line-height: 1.5; color: #c9d0db; max-width: 440px; }
-#landing .credits { position: absolute; z-index: 1; right: 18px; bottom: 14px; font-size: 12px; color: #7c8594;
-  text-decoration: none; text-shadow: 0 0 4px #000; }
-#landing .credits:hover { color: #c9d0db; }
+#landing .links { position: absolute; z-index: 1; right: 46px; bottom: 14px; display: flex; gap: 16px; font-size: 12px; }
+#landing .links a { color: #7c8594; text-decoration: none; text-shadow: 0 0 4px #000; }
+#landing .links a:hover { color: #c9d0db; }
 /* the GitHub mark at the far right, in Credits' line and size (.ghico in index.html) */
 #landing .gh { position: absolute; z-index: 1; right: 18px; bottom: 14px; font-size: 12px; color: #7c8594; filter: drop-shadow(0 0 3px #000); }
 #landing .gh:hover { color: #c9d0db; }
-#landing .credits { right: 46px; }
+/* About opened from the landing page: above it, without the charts drawn from the loaded stars */
+#info.early { z-index: 41; bottom: 14px; }
+#info.early figure:not(:has(#fig-plx)), #info.early p:has(#info-drawn) { display: none; }
 #landing .version { position: absolute; z-index: 1; left: 18px; bottom: 14px; font-size: 12px; color: #7c8594;
   text-decoration: none; text-shadow: 0 0 4px #000; }
 #landing .version:hover { color: #c9d0db; }

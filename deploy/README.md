@@ -50,7 +50,7 @@ A rollback restarts the container with that release's image and viewer, on that 
 
 ## On the server
 
-- `~/milkywayatlas/logs/access-YYYY-MM-DD.log`: the access log, one JSON line a request. Addresses are cut to /24 (IPv4) or /48 (IPv6); `v` is a hash keyed by a random key that lives in memory for one day, so it links a visitor's requests within that day only. Delete old files when they are no longer wanted.
+- `~/milkywayatlas/logs/access-YYYY-MM-DD.log`: the access log, one JSON line a request. Addresses are cut to /24 (IPv4) or /48 (IPv6); `v` is a hash keyed by a random key that lives in memory for one day, so it links a visitor's requests within that day only. The server deletes files older than 90 days (`LOG_DAYS` in `serve.py`).
 - `~/milkywayatlas/logs/error.log`: server errors. `docker logs milkywayatlas` shows the same.
 - `~/milkywayatlas/stats-password`: the password for `/stats` (user `atlas`), made on the first deploy, mode 600. It never leaves the server.
 - `~/milkywayatlas/releases/<release>/`: the viewer (`www`) and the image's source (`src`) of each release kept.
