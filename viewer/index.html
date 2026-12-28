@@ -126,8 +126,12 @@
      one width: the views below, spread across it; the search and the buttons above, the search taking what the
      buttons leave. Its height is kept in --dock-h (main.ts), and what opens from it ends above it ---------- */
   #dock { left: 50%; bottom: 0; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; gap: 4px; row-gap: 4px;
-    width: min(640px, calc(100vw - 32px)); white-space: nowrap; box-sizing: border-box; padding: 6px 10px max(6px, env(safe-area-inset-bottom));
+    width: min(640px, calc(100vw - 32px)); white-space: nowrap; box-sizing: border-box; padding: 6px 10px max(6px, calc(env(safe-area-inset-bottom) / 2));
     background: var(--panel); border: 1px solid var(--line); border-bottom: 0; border-radius: 14px 14px 0 0; }
+  /* half the home indicator's inset (17 px upright, 10 px on its side) clears the indicator; the whole of it left a band
+     under the views (the phone smoke test, 2026-12-28). With the keyboard up the dock sits on it (keyboard.ts), no inset */
+  html.kb #dock { padding-bottom: 6px; }
+  html.kb #search .list { max-height: calc(var(--kb-room, 100dvh) - var(--dock-h, 120px) - 20px); }
   .ico { width: 20px; height: 20px; display: block; }
   #views { order: 10; flex: 1 0 100%; display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 6px; }
   #views button, #dock .dbtn { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px;
@@ -152,6 +156,8 @@
     background: none; border: 1px solid rgba(255,255,255,0.22); border-radius: 10px; outline: none; }
   #search input::placeholder { color: var(--dim); }
   #search input:focus { border-color: rgba(255,255,255,0.6); }
+  /* iOS zooms the page in on a text box under 16 px (the phone smoke test, 2026-12-28) */
+  @media (pointer: coarse) { #search input { font-size: 16px; } }
   @media (min-width: 701px) {
     #dock { padding-top: 0; row-gap: 0; }
     /* and the dock's left edge its left one: the box starts at the dock's border, its own line only on the right */
@@ -327,14 +333,14 @@
   body.sheet-open #sinfo, body.sheet-open #perf { right: 435px; }
 
   /* ticket #11: the info panel, the one place for explanations */
-  #info { right: 14px; top: 14px; bottom: 120px; width: 420px; overflow-y: auto; background: var(--panel);
+  #info, #credits { right: 14px; top: 14px; bottom: 120px; width: 420px; overflow-y: auto; background: var(--panel);
     border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; line-height: 1.5; z-index: 7; }
   #info h2 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
   #info h3 { font-size: 13px; font-weight: 600; margin: 14px 0 4px; color: #eee; }
-  #info p { margin: 0 0 6px; color: #b8b8b8; }
+  #info p, #credits p { margin: 0 0 6px; color: #b8b8b8; }
   #info .n { font-variant-numeric: tabular-nums; color: #eee; }
   #info kbd { font: inherit; font-size: 12px; border: 1px solid rgba(255,255,255,0.25); border-radius: 4px; padding: 0 4px; color: #ddd; }
-  #info a { color: #fff; text-decoration: underline; text-decoration-color: rgba(255,255,255,0.35); }
+  #info a, #credits a { color: #fff; text-decoration: underline; text-decoration-color: rgba(255,255,255,0.35); }
   /* the GitHub mark (owner, 2026-12-23): beside the close button, in the menu's last row and on the landing page */
   /* set in the text's line at 1.37 em, about twice the cap height (the owner: 30 % bigger), its centre on the capitals' middle
      (0.35 em up), so it centres on the letters, not on the line's box; the negative margins keep it from making the line taller
@@ -343,8 +349,15 @@
   #info .gh { position: absolute; right: 40px; top: 8px; padding: 3px; font-size: 17px; line-height: 1; color: var(--dim); }
   #info .gh:hover, #menu .row a.gh:hover { color: #fff; }
   #menu .row a.gh { color: var(--ink); }
-  body:has(#info:not(.hidden)) #count { visibility: hidden; }   /* the counter showed through the About panel */
-  #info .x { position: absolute; right: 8px; top: 6px; border: none; background: none; font-size: 18px; padding: 0 6px; }
+  body:has(#info:not(.hidden)) #count, body:has(#credits:not(.hidden)) #count { visibility: hidden; }   /* the counter showed through the About panel */
+  #info .x, #credits .x { position: absolute; right: 8px; top: 6px; border: none; background: none; font-size: 18px; padding: 0 6px; }
+  /* Credits in About's card (credits.ts; the phone smoke test, 2026-12-28): its headings in About's sizes */
+  #credits h1 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
+  #credits h2 { font-size: 13px; font-weight: 600; color: #eee; margin: 18px 0 4px; padding-top: 14px; border-top: 1px solid var(--line); }
+  #credits h3 { font-size: 13px; font-weight: 600; color: #eee; margin: 12px 0 2px; }
+  #credits .ref { font-size: 12px; color: var(--dim); }
+  #credits .lic b, #credits p b { font-weight: 600; color: #eee; }
+  #credits blockquote { margin: 6px 0; padding: 6px 10px; border-left: 2px solid var(--line); color: #b8b8b8; font-size: 12px; }
   #info section + section { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
   #info section h3 { margin-top: 0; }
   #info figure { margin: 6px 0 10px; }
@@ -440,9 +453,9 @@
 
   /* ---------- phones: search on top, a tab bar under it, the panels above both ---------- */
   @media (max-width: 700px) {
-    #info, #sinfo, .panel, #card { background: #060606; }   /* they cover the place line on a phone */
+    #info, #credits, #sinfo, .panel, #card { background: #060606; }   /* they cover the place line on a phone */
     /* #41: the tab bar sits on the bottom edge, the home indicator inside it (viewport-fit=cover) */
-    #dock { left: 0; right: 0; width: auto; transform: none; padding: 6px 6px max(4px, env(safe-area-inset-bottom)); border-left: 0; border-right: 0; }
+    #dock { left: 0; right: 0; width: auto; transform: none; padding: 6px 6px max(4px, calc(env(safe-area-inset-bottom) / 2)); border-left: 0; border-right: 0; }
     #count { top: calc(max(18px, env(safe-area-inset-top)) + 48px); }   /* under the distance, which takes the screen's width */
     #count .ct-note { width: min(250px, calc(100vw - 44px)); font-size: 12px; }
     body.sheet-open #count, body:has(#sinfo:not(.hidden)) #count, body.sheet-open:has(#sinfo:not(.hidden)) #count {
@@ -455,7 +468,7 @@
     #views .vgal { flex: none; margin: 0 -1px; } #views .vgal button { padding-left: 5px; padding-right: 5px; }
     .panel, #controls { left: 8px !important; right: 8px; bottom: calc(var(--dock-h, 110px) + 8px); transform: none !important;
       width: auto; max-height: calc(100dvh - var(--dock-h, 110px) - 24px); }
-    #info { left: 8px; right: 8px; top: 8px; bottom: calc(var(--dock-h, 110px) + 8px); width: auto; }
+    #info, #credits { left: 8px; right: 8px; top: 8px; bottom: calc(var(--dock-h, 110px) + 8px); width: auto; }
     /* a structure's panel and a star's sheet sit low and short on a phone, so what they describe stays in view
        above them (owner, 2026-12-20: the panel covered its object). They scroll inside. */
     #sinfo { left: 8px; right: 8px; top: auto; bottom: calc(var(--dock-h, 110px) + 8px); width: auto;
@@ -544,6 +557,7 @@
 <div id="tip" class="hidden"></div>
 <div id="stip" class="hidden"></div>
 <div id="sinfo" class="ui hidden"></div>
+<div id="credits" class="ui hidden"><button class="x" title="Close (Esc)">×</button><div class="body"></div></div>
 <div id="info" class="ui hidden">
   <button class="x" title="Close (Esc)">×</button>
   <a class="gh" href="https://github.com/forsington/stardb" target="_blank" rel="noopener" title="Code on GitHub" aria-label="Code on GitHub"><svg class="ghico" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>

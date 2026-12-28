@@ -7,7 +7,9 @@
 import { createStructures, KIND_COLOUR, type Kind, type MarkerLabel } from "./structures";
 import { enter, MESSAGE, starsInWords } from "./landing";
 import { createSheet, drawnSize, pubReady, starSize, SIZE_T, SUN, sunLightMinutes } from "./sheet";
-import { loadStars, starsThatFit, switchBar, tilesBar, barOf } from "./loading";
+import { loadStars, starsThatFit, switchBar, tilesBar, barOf, barLead } from "./loading";
+import { closeCredits, creditsOnMap } from "./credits";
+import { keepAboveKeyboard } from "./keyboard";
 import { createDrawBudget } from "./budget";
 import { clippedPath } from "./clip";
 import { createOverlay, type Op, type Shade } from "./overlay";
@@ -84,7 +86,7 @@ import { bytesOf, createMaps, sizeOf } from "./maps";
 import { createBlackHoles } from "./blackhole";
 import { AU_PC, LIGHT_HOUR_AU } from "./ephem";
 import { dataUrl } from "./data";
-import { type Atlas, keepAtlas, TILES, ROWS, TREE_NAMES, openBuild, atlasCounts, createPool, pagedSplat, pagedPick, perSlab, starCard, type Slab } from "./tiles";
+import { type Atlas, ATLAS, OPEN, keepAtlas, TILES, ROWS, TREE_NAMES, openBuild, atlasCounts, createPool, pagedSplat, pagedPick, perSlab, starCard, type Slab } from "./tiles";
 import { createLightMap, type MapGlow } from "./lightmap";
 import { createStill, type Rest } from "./still";
 import { kindOf, rangeOf } from "./range";
@@ -809,6 +811,7 @@ const GROUP_FROM: V3 = [1486511, 420251, -672561], GROUP_AT: V3 = [-149200, 1568
 const MAX_FROM_SUN = 6000000 / PC_IN_LY;
 
 async function main() {
+  barOf(total(ATLAS, keptPos(ATLAS) ?? sliderPos));   // the bar says its total at once (the phone smoke test, 2026-12-28)
   const canvas = document.getElementById("gpu") as HTMLCanvasElement;
   const loading = document.getElementById("loading")!;
   if (!navigator.gpu) { loading.textContent = MESSAGE; return; }
@@ -869,7 +872,7 @@ async function main() {
 
   meta = await (await fetch("/meta.json")).json();
   // #100: ?stars=tiles reads the tiles of the current build, as the cut wants them (tiles.ts)
-  const tileBuild = TILES ? await openBuild().catch((e) => { console.error(e); return null; }) : null;
+  const tileBuild = TILES ? await openBuild((n, of) => barLead(n, of, OPEN * 16)).catch((e) => { console.error(e); return null; }) : null;
   // the tiles are for today's stars.bin: a build of today's stars has the same count; one of 1.4's two layers says it (#99)
   // streaming that cannot start falls back to Light, and Light is what opens next time
   if (TILES && (tileBuild?.todayStars ?? tileBuild?.trees[0].index.stars) !== meta.count) {
@@ -1340,7 +1343,7 @@ async function main() {
   // ticket #11: the info panel, the one place for explanations; minimal text everywhere else
   const infoEl = document.getElementById("info")!;
   const infoOpen = () => !infoEl.classList.contains("hidden");
-  function toggleInfo() { infoEl.classList.toggle("hidden"); if (infoOpen()) { closePanels(); drawInfoCharts(); } updateCertaintyCount(); }
+  function toggleInfo() { infoEl.classList.toggle("hidden"); if (infoOpen()) { closePanels(); closeCredits(); drawInfoCharts(); } updateCertaintyCount(); }
   // #44: one chart per section, all from the atlas's own data (about.ts)
   function drawInfoCharts() {
     drawAbout({ mode: !pool ? "light" : pool.treesOn.includes("e") ? "full" : "measured", mapBins, distBins, qHist,
@@ -1350,6 +1353,7 @@ async function main() {
   (infoEl.querySelector(".x") as HTMLButtonElement).onclick = toggleInfo;
   if (infoEl.classList.contains("early")) infoEl.classList.add("hidden");   // About as the landing page opened it (landing.ts)
   infoEl.classList.remove("early");
+  creditsOnMap(() => { closePanels(); if (infoOpen()) toggleInfo(); });   // Credits in About's place (credits.ts)
 
   // issue #28: certainty counts over the drawn run of the file only, when a slow computer draws fewer
   let prefixHist: { n: number; h: Uint32Array } | null = null;
@@ -2587,6 +2591,7 @@ async function main() {
     tagEl.querySelector<HTMLButtonElement>(".x")?.addEventListener("click", closeCard);
     document.body.classList.toggle("sheet-open", cardEl.classList.contains("sheet"));
   }
+  keepAboveKeyboard(document.getElementById("dock")!);   // the dock on a phone's keyboard (keyboard.ts)
   // the dock's height, for what opens from it to end above it (index.html: --dock-h)
   { const dock = document.getElementById("dock")!, set = () => document.documentElement.style.setProperty("--dock-h", `${Math.ceil(dock.getBoundingClientRect().height)}px`);
     new ResizeObserver(set).observe(dock); set(); }
@@ -3148,6 +3153,7 @@ async function main() {
     closePanels();
     if (!open) return;
     if (infoOpen()) toggleInfo();
+    closeCredits();
     panel.classList.remove("hidden"); btn.classList.add("on"); anchor(panel, btn);
   }
   menuBtn.onclick = (e) => { e.stopPropagation(); togglePanel(menuEl, menuBtn); };
