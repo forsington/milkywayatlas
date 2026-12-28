@@ -6,6 +6,7 @@ import { beginLoading, starsThatFit, STARS_IN_FILE } from "./loading";
 import { dataUrl } from "./data";
 import { atlasCounts } from "./tiles";
 import { drawAbout } from "./about";
+import { wireCredits } from "./credits";
 
 export const MESSAGE = "StarDB needs WebGPU. Supported browsers include Chrome and Edge on Windows and macOS, Chrome on Android 12 " +
   "or later, Safari 26 on Mac, iPhone and iPad, and Firefox on Windows and on Apple Silicon Macs.";
@@ -83,6 +84,7 @@ function aboutFromLanding(landing: HTMLElement) {
 export async function enter(): Promise<void> {
   const landing = document.getElementById("landing")!;
   aboutFromLanding(landing);
+  wireCredits();
   // the page says the build's own counts (tiles.json); the line in index.html stands until they come, or if they do not
   void atlasCounts().then((c) => { const what = landing.querySelector(".what"); if (c && what) what.textContent = whatLine(c); });
   const act = landing.querySelector(".act")!;

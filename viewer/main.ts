@@ -8,6 +8,7 @@ import { createStructures, KIND_COLOUR, type Kind, type MarkerLabel } from "./st
 import { enter, MESSAGE, starsInWords } from "./landing";
 import { createSheet, drawnSize, pubReady, starSize, SIZE_T, SUN, sunLightMinutes } from "./sheet";
 import { loadStars, starsThatFit, switchBar, tilesBar, barOf, barLead } from "./loading";
+import { closeCredits, creditsOnMap } from "./credits";
 import { createDrawBudget } from "./budget";
 import { clippedPath } from "./clip";
 import { createOverlay, type Op, type Shade } from "./overlay";
@@ -1341,7 +1342,7 @@ async function main() {
   // ticket #11: the info panel, the one place for explanations; minimal text everywhere else
   const infoEl = document.getElementById("info")!;
   const infoOpen = () => !infoEl.classList.contains("hidden");
-  function toggleInfo() { infoEl.classList.toggle("hidden"); if (infoOpen()) { closePanels(); drawInfoCharts(); } updateCertaintyCount(); }
+  function toggleInfo() { infoEl.classList.toggle("hidden"); if (infoOpen()) { closePanels(); closeCredits(); drawInfoCharts(); } updateCertaintyCount(); }
   // #44: one chart per section, all from the atlas's own data (about.ts)
   function drawInfoCharts() {
     drawAbout({ mode: !pool ? "light" : pool.treesOn.includes("e") ? "full" : "measured", mapBins, distBins, qHist,
@@ -1351,6 +1352,7 @@ async function main() {
   (infoEl.querySelector(".x") as HTMLButtonElement).onclick = toggleInfo;
   if (infoEl.classList.contains("early")) infoEl.classList.add("hidden");   // About as the landing page opened it (landing.ts)
   infoEl.classList.remove("early");
+  creditsOnMap(() => { closePanels(); if (infoOpen()) toggleInfo(); });   // Credits in About's place (credits.ts)
 
   // issue #28: certainty counts over the drawn run of the file only, when a slow computer draws fewer
   let prefixHist: { n: number; h: Uint32Array } | null = null;
@@ -3149,6 +3151,7 @@ async function main() {
     closePanels();
     if (!open) return;
     if (infoOpen()) toggleInfo();
+    closeCredits();
     panel.classList.remove("hidden"); btn.classList.add("on"); anchor(panel, btn);
   }
   menuBtn.onclick = (e) => { e.stopPropagation(); togglePanel(menuEl, menuBtn); };
