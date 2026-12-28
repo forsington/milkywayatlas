@@ -5,6 +5,7 @@
 import { beginLoading, starsThatFit, STARS_IN_FILE } from "./loading";
 import { dataUrl } from "./data";
 import { atlasCounts } from "./tiles";
+import { drawAbout } from "./about";
 
 export const MESSAGE = "StarDB needs WebGPU. Supported browsers include Chrome and Edge on Windows and macOS, Chrome on Android 12 " +
   "or later, Safari 26 on Mac, iPhone and iPad, and Firefox on Windows and on Apple Silicon Macs.";
@@ -72,6 +73,8 @@ function aboutFromLanding(landing: HTMLElement) {
     e.preventDefault();
     if (!info.classList.contains("hidden") && info.classList.contains("early")) return close();
     info.classList.add("early"); info.classList.remove("hidden"); info.scrollTop = 0;
+    const draw = () => { if (info.classList.contains("early")) drawAbout({ mode: "full", relCut: 1, all: true, redraw: draw }); };
+    draw();
   });
   x.onclick = close;
   addEventListener("keydown", (e) => { if (e.key === "Escape" && info.classList.contains("early")) close(); });

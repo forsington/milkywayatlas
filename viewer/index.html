@@ -544,21 +544,24 @@
 <div id="info" class="ui hidden">
   <button class="x" title="Close (Esc)">×</button>
   <a class="gh" href="https://github.com/forsington/stardb" target="_blank" rel="noopener" title="Code on GitHub" aria-label="Code on GitHub"><svg class="ghico" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
-  <h2>About the map</h2>
+  <h2>About StarDB</h2>
 
   <section>
-    <h3>View from galactic north</h3>
+    <h3>A map of real stars</h3>
     <figure><canvas id="fig-map" width="384" height="384"></canvas>
-      <figcaption><span id="fig-map-what">All loaded stars</span> in a field <span id="fig-map-span">26,000</span> light-years across.
-        The Sun is in the middle. The galactic centre is to the right.</figcaption></figure>
-    <p>In Light, each point marks an observed star. Most distances come from parallax. Some naked-eye stars use estimates.
-      The Sun is added as a reference point.</p>
-    <p>In Light, the cloud shows stars Gaia sees brighter than magnitude 14. Dust limits the view.
-      The outline does not show the shape of the Milky Way.</p>
+      <figcaption id="fig-map-cap">All Measured and Estimated stars seen from above the Milky Way, in a field 26,000 light-years
+        across. The Sun is in the middle, the galactic centre to the right.</figcaption></figure>
+    <p>StarDB puts <span class="n">1.11 billion</span> stars where they are, in 3D. Each one is a real star in a catalogue,
+      most of them measured by Gaia, a satellite of the European Space Agency. Nothing is filled in to make the picture
+      look complete.</p>
+    <p>The Milky Way is a disc of a few hundred billion stars, about 100,000 light-years across, and the Sun sits about
+      26,000 light-years from the centre. Gaia sees about one star in a hundred, mostly the nearer and brighter ones. Dust
+      in the disc hides much of the rest, so the stars thin out with distance. The edge you see is the edge of what Gaia
+      can see, not the edge of the galaxy.</p>
   </section>
 
   <section>
-    <h3>How the distances are measured</h3>
+    <h3>How a distance is measured</h3>
     <figure><svg id="fig-plx" viewBox="0 0 384 184" role="img" aria-label="Parallax: Earth on two sides of its orbit sees a near star against different far stars">
       <circle cx="14" cy="34" r="1.4" fill="#8c8c8c"/><circle cx="40" cy="26" r="1.4" fill="#8c8c8c"/><circle cx="63" cy="37" r="1.4" fill="#8c8c8c"/><circle cx="92" cy="29" r="1.4" fill="#8c8c8c"/><circle cx="150" cy="36" r="1.4" fill="#8c8c8c"/><circle cx="171" cy="25" r="1.4" fill="#8c8c8c"/><circle cx="214" cy="33" r="1.4" fill="#8c8c8c"/><circle cx="236" cy="24" r="1.4" fill="#8c8c8c"/><circle cx="281" cy="37" r="1.4" fill="#8c8c8c"/><circle cx="304" cy="27" r="1.4" fill="#8c8c8c"/><circle cx="332" cy="35" r="1.4" fill="#8c8c8c"/><circle cx="352" cy="25" r="1.4" fill="#8c8c8c"/><circle cx="374" cy="31" r="1.4" fill="#8c8c8c"/>
       <path d="M126 16v-5h132v5" fill="none" stroke="#8c8c8c"/>
@@ -578,69 +581,65 @@
       <text x="96" y="178" text-anchor="middle" style="fill:#ccc;font-size:12px">Earth</text>
       <text x="288" y="178" text-anchor="middle" style="fill:#ccc;font-size:12px">six months later</text>
     </svg></figure>
-    <p>As Earth goes round the Sun, a near star seems to shift against far-off stars. The nearer the star, the bigger the
-      shift. The parallax p is half that shift. Distance is 1 ÷ parallax: one milliarcsecond means 1,000 parsecs,
-      3,262 light-years.</p>
-    <p>Gaia scanned the whole sky many times, timing each star as it crossed the camera. Gaia DR4 uses the first
-      <span class="n">66</span> months, July 2014 to January 2020. The stated parallax error is about 0.01 milliarcseconds
-      at magnitude 9 to 14, the size of a small coin on the Moon, and 0.4 at magnitude 20. The map first removes a small known bias.</p>
+    <p>Hold up a finger and look at it with one eye, then the other: it jumps against the background. Gaia does the same
+      with the orbit of the Earth. Seen from two sides of the orbit, half a year apart, a near star shifts against far-off
+      stars. The nearer the star, the bigger the shift. Half of it is the parallax, and the distance follows: a parallax
+      of one milliarcsecond means 3,262 light-years.</p>
+    <p>Gaia scanned the whole sky again and again, timing each star as it crossed the camera. The data behind StarDB,
+      Gaia DR4, covers the first <span class="n">66</span> months, July 2014 to January 2020. For stars of magnitude 9 to 14
+      the parallax is good to about 0.01 milliarcseconds, the width of a small coin on the Moon seen from Earth. For the
+      faintest, magnitude 20, it is about 0.4. StarDB first corrects each parallax for a small known bias.</p>
+  </section>
+
+  <section>
+    <h3>When the shift is too small</h3>
+    <figure><svg id="fig-err" viewBox="0 0 384 150"></svg>
+      <figcaption id="fig-err-cap">Measured and Estimated stars by the distance error from parallax alone.</figcaption></figure>
     <p>The shift shrinks with distance, so the same error gives a far star a wider range. A star is Measured when the
-      parallax is at least ten times the allowed error, the stated
-      error widened a little. A few naked-eye stars fall short and are labelled
-      Uncertain.</p>
-    <p>When the shift is too small, the star is Estimated: Bailer-Jones et al. (2021) used the parallax, brightness and
-      colour of the star and a model of the Milky Way. Or the star takes the distance of its cluster or galaxy.
-      The <span class="n">836</span> brightest stars use Hipparcos.</p>
+      parallax is at least ten times its error. <span class="n" id="info-measured">111.7 million</span> stars pass.</p>
+    <p>For the other <span class="n" id="info-estimated">1 billion</span>, the parallax alone is too rough. Bailer-Jones and
+      colleagues (2021) estimated their distances from parallax, brightness and colour together with a model of the
+      Milky Way. These stars are Estimated. Stars in a cluster or a nearby galaxy take the distance of the group, which
+      is better known than their own.</p>
+    <p>The <span class="n">836</span> brightest stars come from the older Hipparcos satellite, since they are too bright
+      for Gaia to measure well. Every star card shows the distance range and how it was found.</p>
   </section>
 
   <section>
     <h3>Light, Measured and Full</h3>
-    <p>Choose a mode below the star count. On a first visit, Light loads
-      <span class="n">16.7 million</span> stars (255 MB, downloaded once). The map remembers the last choice.
-      If streaming fails, the map returns to Light.</p>
-    <p>Measured streams <span class="n" id="info-measured">111.7 million</span> stars as you move. Most distances come from Gaia DR4 parallaxes. Allow
-      about 0.6 GB to start and 0.1 to 0.2 GB per flight. Full adds <span class="n" id="info-estimated">1 billion</span> Estimated stars,
-      whose parallaxes alone are too uncertain. Bailer-Jones et al. (2021) estimated distances using a model of the
-      galaxy. Cluster and galaxy members can use the distance of the group instead. Each card shows a distance range. Full uses about 0.6 GB to start and 0.1 to 0.5 GB per flight. Longer flights use more.
-      A long session can use 3 GB or more in Measured and 5 GB or more in Full.</p>
-  </section>
-
-  <section>
-    <h3>Star catalogues in Light</h3>
     <figure><svg id="fig-dist" viewBox="0 0 384 150"></svg>
-      <figcaption id="fig-dist-cap">Loaded stars by distance from the Sun.</figcaption></figure>
-    <p><span class="n">16,711,918</span> stars come from ESA Gaia DR4. The <span class="n">836</span> brightest come from
-      Hipparcos, because Gaia cannot measure them well.</p>
-    <p>Distances are in light-years. A parsec is 3.26 light-years. The main view shows stars as seen. The Star type map corrects for dust.</p>
+      <figcaption id="fig-dist-cap">All Measured and Estimated stars by distance from the Sun.</figcaption></figure>
+    <p>You choose how much to load, under the star count. Light is the <span class="n">16.7 million</span> stars brighter
+      than magnitude 14, one 255 MB download that your browser keeps. Measured streams all Measured stars as you fly:
+      about 0.6 GB to start, then 0.1 to 0.2 GB a flight. Full adds the Estimated stars, 0.1 to 0.5 GB a flight. A long
+      session can take 3 GB or more in Measured, 5 GB or more in Full. The map remembers your choice and goes back to
+      Light if streaming fails.</p>
+    <p>The Stars slider sets how large a distance error to let in. In Light it starts at 10%, which shows
+      <span class="n">15,716,933</span> stars. Betelgeuse and Rigel appear only further right: their errors are 18 to 55%.</p>
+    <p><span class="n" id="info-drawn">…</span> stars are drawn now. Slower devices draw fewer, brightest first. This device
+      can draw <span class="n" id="info-limit">…</span>.</p>
   </section>
 
   <section>
-    <h3>Distance error</h3>
-    <figure><svg id="fig-err" viewBox="0 0 384 150"></svg>
-      <figcaption><span id="fig-err-what">Loaded stars by distance error.</span> White bars show which groups pass the current filter.</figcaption></figure>
-    <p>By default, the Stars slider in Light includes <span class="n">15,716,933</span> stars whose distance error
-      is at most 10%. Move it right to include larger errors. Betelgeuse and Rigel appear
-      only then. The distance errors range from 18 to 55%.</p>
-    <p><span class="n" id="info-drawn">…</span> stars are drawn. Slower devices draw fewer stars, brightest first.
-      This device can draw <span class="n" id="info-limit">…</span>.</p>
-  </section>
-
-  <section>
-    <h3>Markers and structures</h3>
+    <h3>What else is on the map</h3>
     <figure><svg id="fig-layers" viewBox="0 0 384 150"></svg>
-      <figcaption>Objects per layer</figcaption></figure>
-    <p>These schematic layers can be turned off under Show in the menu.
-      The Radcliffe Wave and the Local Bubble are published curves and surfaces. The spiral arms and bar are models. Lines are
-      solid where measured and dashed where extrapolated.</p>
-    <p>Up close, each star appears as a sphere. The map uses measured values for size, colour and temperature where available. If the
-      size is unknown, the map estimates it from brightness and colour. The surface is an illustration of that type of star.</p>
-    <p>Radio observations give the jet directions. The knots are illustrative.</p>
+      <figcaption>Markers per layer</figcaption></figure>
+    <p>Constellations, clusters, star-forming clouds, black holes and more are markers from published catalogues. Turn
+      them on and off under Show in the menu.</p>
+    <p>The spiral arms and the bar are models, drawn solid where measured and dashed where extrapolated. The Radcliffe
+      Wave and the Local Bubble are published curves and surfaces.</p>
+    <p>80 nearby galaxies stand at their real places, sizes and tilts. Where Gaia sees their stars, they are drawn star by
+      star. 16 more appear as photographs from the Digitized Sky Survey.</p>
+    <p>The main view shows stars as they look from here, dimmed by dust. The Star type map corrects for it.</p>
+    <p>Up close, each star is a sphere with its measured size and colour. Where no size is measured, StarDB estimates it
+      from brightness and colour. The surface is an illustration of that type of star. Black hole jets point the way radio
+      observations show; the knots are illustrative.</p>
   </section>
 
   <section>
-    <h3>Credits</h3>
+    <h3>Sources</h3>
     <figure><svg id="fig-time" viewBox="0 0 384 110"></svg>
-      <figcaption>Hipparcos and Gaia observing periods</figcaption></figure>
+      <figcaption>When Hipparcos and Gaia observed</figcaption></figure>
     <p>Every name, figure and structure comes from published work. <a href="/credits.html">Credits</a> lists each
       catalogue with the authors and licence.</p>
     <p><a href="__DATASET_URL__">Download the data</a>: every star on the map as a table, for non-commercial use.</p>
