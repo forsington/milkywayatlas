@@ -27,14 +27,14 @@ Each release reads its own data folder, named in `~/milkywayatlas/releases/<rele
 
 | On the server | From | Size |
 | --- | --- | --- |
-| `look/stars.bin`, `meta.json`, `names.json`, `star-types.bin`, `star-types.json` | `farstars-members2/look/` | 290 MB |
-| `look/cards/*.parquet`, `look/sources/ident2.doc.gz` | `farstars-members2/look/` | 3.3 GB |
+| `look/stars.bin`, `meta.json`, `names.json`, `star-types.bin`, `star-types.json` | `farstars-members3/look/` | 290 MB |
+| `look/cards/*.parquet`, `look/sources/ident2.doc.gz` | `farstars-members3/look/` | 3.3 GB |
 | `look/atlas*.mp4`, `.webm`, `atlas-poster.jpg` (the landing page's film) | `look/` | 62 MB |
-| `structures/look_structures.json` | `farstars-members2/` | 84 KB |
-| `stars/summary.json`, `stars/naked_eye_unmeasured.parquet` | `farstars-members2/stars/` | 96 KB |
+| `structures/look_structures.json` | `farstars-members3/` | 84 KB |
+| `stars/summary.json`, `stars/naked_eye_unmeasured.parquet` | `farstars-members3/stars/` | 96 KB |
 | `maps-1.4/today/values.json`, `mh.bin`, `age.bin`, `card-values.parquet` | `farstars/maps-1.4/today/` | 250 MB |
-| `tiles/tiles.json`, `tiles/<build>/rows/*.bin`, `tiles/<build>/{v,e}/index.bin` | `layers-1.4/all-farstars2/` | 200 MB |
-| `tiles/<build>/{v,e}/*.c`, the short cards a search for a Gaia DR4 id reads | `layers-1.4/all-farstars2/` | 13 GB |
+| `tiles/tiles.json`, `tiles/<build>/rows/*.bin`, `tiles/<build>/{v,e}/index.bin` | `layers-1.4/all-farstars3/` | 200 MB |
+| `tiles/<build>/{v,e}/*.c`, the short cards a search for a Gaia DR4 id reads | `layers-1.4/all-farstars3/` | 13 GB |
 
 The tiles themselves are on the CDN only. `ATLAS_GAIA_SEARCH=no` in `deploy/.env` leaves the short cards off the server; a search for a Gaia DR4 id then finds only the stars Light has. Files are sent only when changed, and a changed file replaces the old one only once all have arrived.
 
@@ -73,8 +73,8 @@ With `ATLAS_DATA_URL` set in `deploy/.env`, the large files (`stars.bin`, `star-
 The tiles go up as they are, under `tiles/<build>/`: the build's own files and its value maps, glow and shares, merged under the one prefix as `server/serve.py` merges them (the row maps and `*.done.pkl` stay here). The build's folder is named by a hash of its content, so its files are immutable too. `deploy/cdn.py --tiles` lists the bucket once and sends only what is missing or of another size, 32 at a time, so a stopped run resumes where it was; then it checks a few through the public address. The viewer is given the address as `VITE_TILES_URL` (`viewer/data.ts`); `tiles.json`, which names the current build, stays on the site and is revalidated each visit. If the CDN fails, the tiles do not load and the atlas falls back to Light. 2.0's build, `stars-c0bf3a9ead55ce9c`, is 290,744 files, 46 GB: the first upload takes about an hour; a deploy after it lists the bucket and sends nothing. A value map, glow or share rebuilt for the same build needs a new build folder: a file of the same size is not sent again, and browsers keep the old one for a year.
 
     set -a; . deploy/.env; set +a
-    uv run deploy/cdn.py --tiles data/layers-1.4/all-farstars2 --tile-maps data/maps-1.4/all-farstars2 \
-      --tile-glow data/maps-1.4/glow-farstars2 --tile-shares data/maps-1.4/shares-farstars2
+    uv run deploy/cdn.py --tiles data/layers-1.4/all-farstars3 --tile-maps data/maps-1.4/all-farstars3 \
+      --tile-glow data/maps-1.4/glow-farstars3 --tile-shares data/maps-1.4/shares-farstars3
 
 Setting it up, once:
 
