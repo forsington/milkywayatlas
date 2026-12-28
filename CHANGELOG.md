@@ -2,6 +2,12 @@
 
 What changed in each release of StarDB, latest first. See [`releases/`](releases/) for plans.
 
+## 2.0.2 (unreleased)
+
+### New
+
+- **Download the data:** every star on the map as a table, on [Hugging Face](https://huggingface.co/datasets/forsington/stardb). Linked from About and Credits.
+
 ## 2.0.1 (2026-12-28)
 
 ### Fixes
