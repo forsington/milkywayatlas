@@ -130,6 +130,8 @@
     background: var(--panel); border: 1px solid var(--line); border-bottom: 0; border-radius: 14px 14px 0 0; }
   /* half the home indicator's inset (17 px upright, 10 px on its side) clears the indicator; the whole of it left a band
      under the views (the phone smoke test, 2026-12-28). With the keyboard up the dock sits on it (keyboard.ts), no inset */
+  /* a phone on its side: the home indicator sits over the dock's edge with no inset at all, the band was still there */
+  @media (orientation: landscape) and (max-height: 500px) { #dock { padding-bottom: 2px; } }
   html.kb #dock { padding-bottom: 6px; }
   html.kb #search .list { max-height: calc(var(--kb-room, 100dvh) - var(--dock-h, 120px) - 20px); }
   .ico { width: 20px; height: 20px; display: block; }
