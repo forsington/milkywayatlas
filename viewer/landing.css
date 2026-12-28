@@ -25,9 +25,10 @@
 /* the GitHub mark at the far right, in Credits' line and size (.ghico in index.html) */
 #landing .gh { position: absolute; z-index: 1; right: 18px; bottom: 14px; font-size: 12px; color: #7c8594; filter: drop-shadow(0 0 3px #000); }
 #landing .gh:hover { color: #c9d0db; }
-/* About opened from the landing page: above it, without the charts drawn from the loaded stars */
+/* About opened from the landing page: above it, with the charts of Full (about.ts); the markers and the stars drawn
+   are only known once the map runs */
 #info.early { z-index: 41; bottom: 14px; }
-#info.early figure:not(:has(#fig-plx)), #info.early p:has(#info-drawn) { display: none; }
+#info.early figure:has(#fig-layers), #info.early p:has(#info-drawn) { display: none; }
 #landing .version { position: absolute; z-index: 1; left: 18px; bottom: 14px; font-size: 12px; color: #7c8594;
   text-decoration: none; text-shadow: 0 0 4px #000; }
 #landing .version:hover { color: #c9d0db; }
