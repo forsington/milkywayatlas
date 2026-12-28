@@ -1,6 +1,8 @@
 // The charts of the About panel (#44, #11), one per section, all from the atlas's own data. main.ts draws them for the
 // mode on screen; the landing page draws them for Full before the map starts (landing.ts), from the build's own counts:
-// pipeline/about_charts.py (charts.json and the two pictures of the map) and scripts/qhist.py (qhist.json).
+// pipeline/about_charts.py (charts.json and the three pictures of the map) and scripts/qhist.py (qhist.json). Light's
+// picture and stars by distance were counted from stars.bin as it loaded, so on a phone the map stayed nearly black
+// until all 255 MB were in (the phone smoke test, 2026-12-28); they come from the file once, at build time, now.
 import { KIND_COLOUR, type Kind } from "./structures";
 import aboutCharts from "./about/charts.json";
 import qhist from "./qhist.json";
@@ -11,12 +13,14 @@ const W = 384, fmt = (n: number) => n.toLocaleString("en-US");
 
 export type AboutMode = "light" | "measured" | "full";
 const WHAT = { light: "The Light stars", measured: "All Measured stars", full: "All Measured and Estimated stars" } as const;
-const MAP_PIC = { measured: new URL("./about/map-measured.png", import.meta.url).href, full: new URL("./about/map-full.png", import.meta.url).href };
-const pics: { measured?: HTMLImageElement; full?: HTMLImageElement } = {};
+const MAP_PIC: Record<AboutMode, string> = { light: new URL("./about/map-light.png", import.meta.url).href,
+  measured: new URL("./about/map-measured.png", import.meta.url).href, full: new URL("./about/map-full.png", import.meta.url).href };
+const pics: Partial<Record<AboutMode, HTMLImageElement>> = {};
+const charts = aboutCharts as typeof aboutCharts & { light?: { stars: number; dist: number[] } };
 
 export interface AboutData {
   mode: AboutMode;
-  /** Light only: the counts made as stars.bin loads */
+  /** Light only: the counts made as stars.bin loads, where the build gave no picture or counts for Light */
   mapBins?: Uint32Array; distBins?: ArrayLike<number>; qHist?: ArrayLike<number>;
   /** the distance error the Stars slider allows now, and whether it allows any */
   relCut: number; all: boolean;
@@ -30,7 +34,7 @@ export interface AboutData {
 export const treeQ = (mode: "measured" | "full") => mode === "full" ? qhist.v.map((n, q) => n + qhist.e[q]) : qhist.v;
 
 export function drawAbout(d: AboutData) {
-  const { mode } = d, at = mode === "light" ? null : aboutCharts[mode];
+  const { mode } = d, at = charts[mode] ?? null;
   const span = fmt(Math.round(2 * MAP_R * PC_IN_LY / 1000) * 1000);
   document.getElementById("fig-map-cap")!.textContent =
     `${WHAT[mode]} seen from above the Milky Way, in a field ${span} light-years across. The Sun is in the middle, the galactic centre to the right.`;
@@ -42,9 +46,9 @@ export function drawAbout(d: AboutData) {
   {
     const cv = document.getElementById("fig-map") as HTMLCanvasElement, g = cv.getContext("2d")!;
     g.fillStyle = "#000"; g.fillRect(0, 0, MAP_N, MAP_N);
-    if (mode !== "light") {
+    if (mode !== "light" || charts.light) {
       // the picture, drawn the same way, once it is in
-      const pic = pics[mode] ??= Object.assign(new Image(), { src: MAP_PIC[mode] });
+      const pic = pics[mode] ??= Object.assign(new Image(), { fetchPriority: "high", decoding: "async", src: MAP_PIC[mode] });
       if (pic.complete && pic.naturalWidth) g.drawImage(pic, 0, 0, MAP_N, MAP_N);
       else pic.addEventListener("load", d.redraw, { once: true });
     } else if (d.mapBins) {
@@ -86,7 +90,9 @@ export function drawAbout(d: AboutData) {
   }
   // stars by distance error, white where the slider draws them now
   {
-    const qOf = mode === "light" ? d.qHist ?? [] : treeQ(mode);
+    // Light's own counts once the whole file is in (the page's stars.bin, whatever build), the build's until then
+    const sum = (h: ArrayLike<number>) => { let n = 0; for (let i = 0; i < h.length; i++) n += h[i]; return n; };
+    const qOf = mode !== "light" ? treeQ(mode) : d.qHist && sum(d.qHist) >= sum(qhist.light) ? d.qHist : qhist.light;
     const edges = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, Infinity], names = ["1%", "2%", "5%", "10%", "20%", "50%", "100%", "more"];
     const v = new Array(edges.length).fill(0);
     for (let q = 0; q < 256; q++) { const rel = Math.pow(10, q / 255 * 3.5 - 3); v[edges.findIndex((e) => rel <= e)] += qOf[q] ?? 0; }
