@@ -33,8 +33,9 @@ A dwarf is an ellipsoid: on the sky its half-light ellipse (semi-major axis the 
 angle; semi-minor that times 1 - ellipticity), and along the line of sight the middle of the two, their geometric mean
 (nothing measures a dwarf's depth; the owner asked for 3D shapes, smoke test 2026-12-26). A disc is a thick one: radius
 R across its line of nodes on the sky, tilted by its inclination about that line, the near side as given, and
-DISC_H times R either side of its plane. A disc with a measured bulge has it too, a smaller, rounder ellipsoid in the
-same plane. Axes are in Sun-centred galactic parsecs, the atlas's frame.
+DISC_H times R either side of its plane, or the half-thickness measured for it (h_kpc); tilted by its measured
+inclination, or by the one its axis ratio on the sky gives (ratio). A disc with a measured bulge has it too, a
+smaller, rounder ellipsoid in the same plane. Axes are in Sun-centred galactic parsecs, the atlas's frame.
 """
 import json
 import pathlib
@@ -91,9 +92,13 @@ PLACED = {"Large Magellanic Cloud", "Small Magellanic Cloud", "Sagittarius Dwarf
 DISC_H = 0.1      # half the thickness, as a share of the radius: a disc seen edge on is a tenth as thick as it is wide
 DISCS = {
     # van der Marel & Cioni 2001 (AJ 122, 1807): inclination 34.7, line of nodes 122.5, the north-east side nearer.
-    # RC3's 25th-magnitude radius, 323 arcminutes
-    "Large Magellanic Cloud": dict(r_arcmin=323.0, inc=34.7, pa=122.5, near=1,
-                                   ref="van der Marel & Cioni 2001 (AJ 122, 1807), tilt and angle; RC3, size"),
+    # RC3's 25th-magnitude radius, 323 arcminutes. Thick, about 1:3, not a tenth (owner, 2026-12-28: an edge-on sliver):
+    # its red clump is 3.44 +- 1.16 kpc deep along the line of sight over the disc, 4.0 +- 1.4 kpc over the bar
+    # (Subramanian & Subramaniam 2009, A&A 496, 399), so 1.5 kpc either side of its plane. Its carbon stars' scale
+    # height grows outward (van der Marel et al. 2002, AJ 124, 2639), a flare the ellipsoid does not draw
+    "Large Magellanic Cloud": dict(r_arcmin=323.0, inc=34.7, pa=122.5, near=1, h_kpc=1.5,
+                                   ref="van der Marel & Cioni 2001 (AJ 122, 1807), tilt and angle; RC3, size; "
+                                       "Subramanian & Subramaniam 2009 (A&A 496, 399), thickness"),
     # drawn out along the line of sight, its north-east nearer: Scowcroft et al. 2016 (ApJ 816, 49), from its Cepheids
     "Small Magellanic Cloud": dict(axes_kpc=(2.5, 1.5, 6.0), pa=45.0,
                                    ref="Scowcroft et al. 2016 (ApJ 816, 49), depth along the line of sight"),
@@ -106,10 +111,13 @@ DISCS = {
     "Triangulum Galaxy": dict(r_arcmin=35.4, inc=56.0, pa=23.0, near=1,
                               ref="Corbelli & Schneider 1997 (ApJ 479, 244), tilt and angle; RC3, size"),
     # a Magellanic spiral seen nearly edge on, a thin streak whose half-light ellipse (ellipticity 0.82) as a dwarf's
-    # ellipsoid would be a cigar: RC3's 25th-magnitude radius (19.1 arcminutes across) at its angle, 93, tilted by the
-    # inclination its axis ratio gives (log R25 0.71: cos i = 0.195, 79 degrees). Nothing here says which side is
-    # nearer; this close to edge on the two hardly differ
-    "NGC 3109": dict(r_arcmin=9.53, inc=78.8, pa=93.0, near=1, ref="RC3, size, angle and tilt"),
+    # ellipsoid would be a cigar: RC3's 25th-magnitude radius (19.1 arcminutes across) at its angle, 93, and its axis
+    # ratio on the sky, log R25 0.71 (b/a 0.195; PGC, Paturel et al. 2003: 0.74). Tilted so that a disc DISC_H thick
+    # shows that ratio (cos^2 i = (q^2 - h^2) / (1 - h^2): 80.3 degrees), its outline on the sky the measured one.
+    # Thicker it could be only nearer edge on (0.195 at most, edge on), where its photograph, laid on the disc's plane
+    # (galpics.ts), fades from Earth. Nothing here says which side is nearer; this close to edge on the two hardly differ
+    "NGC 3109": dict(r_arcmin=9.53, ratio=10 ** -0.71, pa=93.0, near=1,
+                     ref="RC3, size, angle and axis ratio (log R25 0.71), the tilt from that ratio"),
 }
 
 
@@ -164,12 +172,16 @@ def axes_of(ra, dec, d_pc, g, disc):
         a, b, c = (1000 * x for x in disc["axes_kpc"])
         return [m * a, p * b, los * c], max(a, b)
     if disc:
-        t, i = np.radians(disc["pa"]), np.radians(disc["inc"])
+        h_share = disc.get("h", DISC_H)
+        # a tilt from the axis ratio on the sky, the disc h_share thick: cos^2 i = (q^2 - h^2) / (1 - h^2)
+        inc = disc["inc"] if "inc" in disc else np.degrees(np.arccos(np.sqrt((disc["ratio"] ** 2 - h_share ** 2) / (1 - h_share ** 2))))
+        t, i = np.radians(disc["pa"]), np.radians(inc)
         m, p = np.cos(t) * north + np.sin(t) * east, -np.sin(t) * north + np.cos(t) * east
         r = disc["r_kpc"] * 1000 if "r_kpc" in disc else d_pc * np.radians(disc["r_arcmin"] / 60)
         second = np.cos(i) * p + disc["near"] * np.sin(i) * los      # the side at PA + 90 tilted away (near = 1)
         normal = np.cross(m, second)
-        return [m * r, second * r, normal * r * DISC_H], r
+        h = 1000 * disc["h_kpc"] if "h_kpc" in disc else r * h_share
+        return [m * r, second * r, normal * h], r
     rh = d_pc * np.radians(g["rh"] / 60)
     t = np.radians(g["pa"] or 0.0)
     m, p = np.cos(t) * north + np.sin(t) * east, -np.sin(t) * north + np.cos(t) * east

@@ -113,6 +113,41 @@ assert np.abs(old - d0).max() > 4000, "the bar it was"
 # the SMC is deeper than wide: its halo is not drawn out along the line of sight with it
 dist, near, far, m, q = drawn(smc)
 assert np.abs(dist - t["dist_pc"][smc]).max() < 15000
+# the Large Cloud is a thick disc, about 1:3 (Subramanian & Subramaniam 2009: its red clump 3.4 kpc deep), not a
+# tenth: seen edge on it was a sliver (owner, 2026-12-28)
+axes = np.linalg.norm(t["shape_b"][lmc], axis=1) ** -1
+assert abs(axes.min() - 1500) < 1 and abs(axes.max() - t["halo_r"][lmc]) < 1 and 0.3 < axes.min() / axes.max() < 0.35
+assert np.isnan(t["halo_r"][[sgr, smc, fornax, leo]]).all(), "only a disc's halo turns round"
+# past its outline its halo is round: as far from its plane as across it, where a flat halo stays near the plane
+dist, near, far, m, q = drawn(lmc, 40000)
+ug = in_cone(lmc, 40000, 1) @ R.A_G.T
+p = dist[:, None] * ug - t["shape_c"][lmc]
+normal = t["shape_b"][lmc][np.argmax(np.linalg.norm(t["shape_b"][lmc], axis=1))]
+normal /= np.linalg.norm(normal)
+up = np.abs(p @ normal)
+across = np.linalg.norm(p - np.outer(p @ normal, normal), axis=1)
+halo = q > 2
+assert halo.sum() > 1000 and np.median(up[halo]) > 0.3 * np.median(across[halo]), "a round halo"
+flat = C.galaxy_depth(t["shape_c"][lmc], t["shape_b"][lmc], ug, np.arange(1, 40001, dtype=np.uint64) * np.uint64(2 ** 35 + 11))
+up_flat = np.abs((flat[:, None] * ug - t["shape_c"][lmc]) @ normal)
+assert np.median(up_flat[halo]) < 0.5 * np.median(up[halo]), "the flat halo it was"
+# no seam at the rim: a line of sight just inside the outline and one just outside put a member at nearly one place
+rim = np.flatnonzero((q > 0.995) & (q < 1.0))[:200]
+out = ug[rim] + 0.0004 * (ug[rim] - t["shape_c"][lmc] / np.linalg.norm(t["shape_c"][lmc]))
+out /= np.linalg.norm(out, axis=1)[:, None]
+one = np.arange(1, len(rim) + 1, dtype=np.uint64)
+d_in = C.galaxy_depth(t["shape_c"][lmc], t["shape_b"][lmc], ug[rim], one, t["halo_r"][lmc])
+d_out = C.galaxy_depth(t["shape_c"][lmc], t["shape_b"][lmc], out, one, t["halo_r"][lmc])
+assert np.abs(d_out - d_in).max() < 300, np.abs(d_out - d_in).max()
+
+# NGC 3109 (outline only): tilted so its outline on the sky is RC3's axis ratio (log R25 0.71), not 0.218
+import json
+g = next(g for g in json.loads(C.SHAPES.read_text())["galaxies"] if g["name"] == "NGC 3109")
+a, u0 = np.array(g["axes"]), np.array(g["c"]) / np.linalg.norm(g["c"])
+sky = a - np.outer(a @ u0, u0)
+lo, hi = np.linalg.eigvalsh(sky.T @ sky)[-2:]
+assert abs(np.sqrt(lo / hi) - 10 ** -0.71) < 0.002, np.sqrt(lo / hi)
+
 # a cluster's members are drawn as before, a ball at its distance, whether or not their directions are given
 u = in_cone(m13, 1000, 2)
 assert (C.place(t, ids[:1000], np.full(1000, m13), u)[0] == C.place(t, ids[:1000], np.full(1000, m13))[0]).all()
