@@ -47,7 +47,8 @@ export type CtlEnv = {
   /** what a position uses to start, and per flight after */
   open: Record<Atlas, string>;
   flight: Record<Atlas, string>;
-  /** everything a position can download: every star and every map */
+  /** everything a position can download: every star and every map. The switch's prompt says it too (the phone smoke
+   *  test, 2026-12-28: Full can take 46 GB if you fly everywhere) */
   all: Record<Atlas, string>;
 };
 
@@ -148,7 +149,7 @@ export function createCtl(env: CtlEnv) {
     });
     ask.classList.toggle("hidden", !pending);
     if (pending) {
-      ask.querySelector("p")!.textContent = `${NAMES[pending]}: ${said(total(pending, pending === "full" ? 100 : s))} stars. ${pending === "light" ? `${env.open.light}, read once.` : `Uses about ${env.open[pending]} to start, then ${env.flight[pending]} per flight.`}`;
+      ask.querySelector("p")!.textContent = `${NAMES[pending]}: ${said(total(pending, pending === "full" ? 100 : s))} stars. ${pending === "light" ? `${env.open.light}, read once.` : `Uses about ${env.open[pending]} to start, then ${env.flight[pending]} per flight${env.all[pending] ? `, up to ${env.all[pending]} in all` : ""}.`}`;
       ask.querySelector<HTMLButtonElement>(".no")!.textContent = `Stay on ${NAMES[a]}`;
     }
   }
