@@ -28,7 +28,7 @@ const millions = (n: number) => (n / 1e6).toFixed(1);
 // the stars in all: 1.11 billion, not 1112.4 million
 const inAll = (n: number) => n >= 1e9 ? `${+(n / 1e9).toFixed(2)} billion` : `${millions(n)} million`;
 
-type Bar = { progress(bytes: number, total: number): void; done(): void; of(stars: number): void };
+type Bar = { progress(bytes: number, total: number): void; done(): void; of(stars: number): void; lead(bytes: number, total: number, then: number): void };
 let bar: Bar | null = null;
 
 function landingGone(landing: HTMLElement) {
@@ -46,17 +46,27 @@ function counter(landing: HTMLElement | null, stay = switching()): Bar {
   if (landing) { if (stay) landing.remove(); else landingGone(landing); }
   const box = el("div"), count = el("div", "n", "0 stars"), line = el("div", "line"), fill = el("i");
   let all: number | null = null, inNow = 0;
-  // the line says the stars in of all the stars: the counter's total (stars-control.ts), never more in than in all
-  const say = () => { count.textContent = all === null ? `${millions(inNow)} million stars` : `${millions(Math.min(inNow, all))} million of ${inAll(all)} stars`; };
+  // the line says the stars in of all the stars: the counter's total (stars-control.ts), never more in than in all;
+  // "0 of 111.7 million stars" from the start (the phone smoke test, 2026-12-28)
+  const say = () => {
+    const n = all === null ? inNow : Math.min(inNow, all);
+    const now = n > 0 ? `${millions(n)} million` : "0";
+    count.textContent = all === null ? (n > 0 ? `${now} stars` : "0 stars") : `${now} of ${inAll(all)} stars`;
+  };
+  // the hairline is the bytes in of the bytes the atlas waits for: the files read before the stars (lead: the tiles'
+  // indexes, ten seconds on mobile data) and the stars it opens on, so it moves from the first byte
+  let lead = 0, leadOf = 0, b = 0, of = 0;
+  const draw = () => { const t = leadOf + of; fill.style.width = `${t > 0 ? (100 * Math.min(1, (lead + b) / t)).toFixed(2) : 0}%`; };
   box.id = "fill";
   line.append(fill);
   box.append(count, line);
   document.body.append(box);
   return {
-    progress(b, total) {
-      fill.style.width = `${(100 * b / total).toFixed(2)}%`;
-      inNow = b / 16; say();
+    progress(bytes, total) {
+      b = bytes; of = total; draw();
+      inNow = bytes / 16; say();
     },
+    lead(bytes, total, then) { lead = bytes; leadOf = total; if (!of) of = then; draw(); },
     // #100: with the tiles the line says of how many stars in all (the counter's in all, #119); it fills toward the
     // stars the atlas opens on
     of(stars) { all = stars; say(); },
@@ -90,6 +100,9 @@ export function switchBar(all: number) {
 
 /** The bar's stars in all: the counter's total for the position at the slider, so the two say the same. */
 export function barOf(stars: number) { bar?.of(stars); }
+/** Bytes of the files read before the stars (the tiles' indexes), counted on the bar's hairline; then: the bytes of
+ *  the stars to come, until their own count says. */
+export function barLead(bytes: number, total: number, then: number) { bar?.lead(bytes, total, then); }
 
 /** Swap the Enter button for the chosen bar, at 0. Called on Enter, before the atlas has started. */
 export function beginLoading() {

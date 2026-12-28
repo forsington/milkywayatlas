@@ -18,6 +18,7 @@ What changed in each release of StarDB, latest first. See [`releases/`](releases
 - **The switch to Full says what it can download in all:** up to 46 GB if you fly everywhere. Measured says its own, 4.6 GB.
 - **The map at the top of About shows at once** in Light too. It waited for all 255 MB of stars to load, half a minute on a phone.
 - **A phone draws its most stars sooner.** In the Galaxy view it started low and took minutes to climb. A phone saving power, at 30 frames a second, no longer drops to the fewest stars.
+- **The loading bar moves from the first byte.** It says how many stars it will count to at once, and in Measured and Full its line covers the files read before the stars too. On a slow line it stood at "0 stars" for ten seconds.
 
 ## 2.0.1 (2026-12-28)
 

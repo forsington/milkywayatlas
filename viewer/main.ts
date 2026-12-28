@@ -7,7 +7,7 @@
 import { createStructures, KIND_COLOUR, type Kind, type MarkerLabel } from "./structures";
 import { enter, MESSAGE, starsInWords } from "./landing";
 import { createSheet, drawnSize, pubReady, starSize, SIZE_T, SUN, sunLightMinutes } from "./sheet";
-import { loadStars, starsThatFit, switchBar, tilesBar, barOf } from "./loading";
+import { loadStars, starsThatFit, switchBar, tilesBar, barOf, barLead } from "./loading";
 import { createDrawBudget } from "./budget";
 import { clippedPath } from "./clip";
 import { createOverlay, type Op, type Shade } from "./overlay";
@@ -84,7 +84,7 @@ import { bytesOf, createMaps, sizeOf } from "./maps";
 import { createBlackHoles } from "./blackhole";
 import { AU_PC, LIGHT_HOUR_AU } from "./ephem";
 import { dataUrl } from "./data";
-import { type Atlas, keepAtlas, TILES, ROWS, TREE_NAMES, openBuild, atlasCounts, createPool, pagedSplat, pagedPick, perSlab, starCard, type Slab } from "./tiles";
+import { type Atlas, ATLAS, OPEN, keepAtlas, TILES, ROWS, TREE_NAMES, openBuild, atlasCounts, createPool, pagedSplat, pagedPick, perSlab, starCard, type Slab } from "./tiles";
 import { createLightMap, type MapGlow } from "./lightmap";
 import { createStill, type Rest } from "./still";
 import { kindOf, rangeOf } from "./range";
@@ -809,6 +809,7 @@ const GROUP_FROM: V3 = [1486511, 420251, -672561], GROUP_AT: V3 = [-149200, 1568
 const MAX_FROM_SUN = 6000000 / PC_IN_LY;
 
 async function main() {
+  barOf(total(ATLAS, keptPos(ATLAS) ?? sliderPos));   // the bar says its total at once (the phone smoke test, 2026-12-28)
   const canvas = document.getElementById("gpu") as HTMLCanvasElement;
   const loading = document.getElementById("loading")!;
   if (!navigator.gpu) { loading.textContent = MESSAGE; return; }
@@ -869,7 +870,7 @@ async function main() {
 
   meta = await (await fetch("/meta.json")).json();
   // #100: ?stars=tiles reads the tiles of the current build, as the cut wants them (tiles.ts)
-  const tileBuild = TILES ? await openBuild().catch((e) => { console.error(e); return null; }) : null;
+  const tileBuild = TILES ? await openBuild((n, of) => barLead(n, of, OPEN * 16)).catch((e) => { console.error(e); return null; }) : null;
   // the tiles are for today's stars.bin: a build of today's stars has the same count; one of 1.4's two layers says it (#99)
   // streaming that cannot start falls back to Light, and Light is what opens next time
   if (TILES && (tileBuild?.todayStars ?? tileBuild?.trees[0].index.stars) !== meta.count) {

@@ -83,7 +83,7 @@ const AT_ONCE = 16;                        // requests at once
 // so a request takes them all
 const RUN = 16;
 const WINDOW = 32;
-const OPEN = 4_000_000;                    // the atlas opens once the first this many stars of the cut are in
+export const OPEN = 4_000_000;             // the atlas opens once the first this many stars of the cut are in
 const SLABS = Math.max(1, Number(params.get("slabs")) || 4);   // the most slabs (step 6 finds the number by trying)
 const LINE = Math.max(0, Number(params.get("line")) || 0) * 1048576;   // ?line=5: every fetch shares 5 MiB/s
 const FADE = 1.17;                         // a page's shown light changes by at most this ratio in 1/60 s
@@ -250,18 +250,33 @@ export async function atlasCounts(): Promise<{ measured: number; full: number } 
     return measured > 0 && full >= measured ? { measured, full } : null;
   } catch { return null; }
 }
-/** The current build (tiles.json) and the index of every tree it names (trees, v alone when it names none). */
-export function openBuild(): Promise<Build> {
+/** The current build (tiles.json) and the index of every tree it names (trees, v alone when it names none). each, if
+ *  given to the first call, hears the indexes' bytes as they come: the loading bar counts them (the phone smoke test,
+ *  2026-12-28: on mobile data the bar stood at 0 for the ten seconds the indexes took). */
+export function openBuild(each?: (inn: number, of: number) => void): Promise<Build> {
   return build ??= (async () => {
     const t = await readPointer();
     if (!/^stars-[0-9a-f]{16}$/.test(t.build)) throw new Error("tiles.json names no build");
     const names: string[] = Array.isArray(t.trees) ? t.trees : ["v"];
     if (names[0] !== "v" || names.some((n) => !/^[a-z]$/.test(n))) throw new Error(`tiles.json names trees ${names.join(", ")}: the first must be v`);
     const base = tilesBase(t.build);
-    const trees = await Promise.all(names.map(async (name) => {
+    const got = names.map(() => 0), of = names.map(() => 0);
+    const trees = await Promise.all(names.map(async (name, i) => {
       const res = await fetch(base + name + "/index.bin");
       if (!res.ok) throw new Error(`${base}${name}/index.bin: HTTP ${res.status}`);
-      return { name, dir: base + name + "/", index: readIndex(await res.arrayBuffer()) };
+      of[i] = Number(res.headers.get("content-length")) || 0;
+      if (!each || !res.body) return { name, dir: base + name + "/", index: readIndex(await res.arrayBuffer()) };
+      // read as it comes, for the bar; a compressed response says its size before it is unpacked, so never past what is in
+      const parts: Uint8Array[] = [], reader = res.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        parts.push(value); got[i] += value.length; of[i] = Math.max(of[i], got[i]);
+        each(got.reduce((a, b) => a + b, 0), of.reduce((a, b) => a + b, 0));
+      }
+      const all = new Uint8Array(got[i]);
+      for (let k = 0, at = 0; k < parts.length; at += parts[k].length, k++) all.set(parts[k], at);
+      return { name, dir: base + name + "/", index: readIndex(all.buffer) };
     }));
     // a tree's rows follow the one's before it, so a row says which tree, and which star, it is
     for (let i = 1; i < trees.length; i++) {
@@ -1058,7 +1073,9 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
     part.set(ty.subarray(at, at + n));
     device.queue.writeBuffer(bufs[s >> 10], (s & (SLAB_PAGES - 1)) * PAGE_STARS, part);
   }
-  type Request = { t: number; k0: number; k1: number; stop: AbortController };
+  // part: stars of the request's next page whose bytes are in, not yet the whole page; the bar counts them before the
+  // atlas opens, so it moves with every part, not a page at a time (the phone smoke test, 2026-12-28)
+  type Request = { t: number; k0: number; k1: number; stop: AbortController; part: number };
   const requests = new Set<Request>();
   // leaving the page (another position, a reload) with requests in flight: they are stopped here, quietly, and their
   // pages fetched again if the page comes back from the back/forward cache (pageshow). pagehide only: an unload or
@@ -1071,7 +1088,7 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
    *  to its slot as soon as its bytes are in, so the first page of a long request is not held up by the rest. */
   async function fetchRun(t: number, k0: number, k1: number) {
     inflight++;
-    const url = tPath[t], whole = k0 === 0 && k1 === tPages[t] - 1, r: Request = { t, k0, k1, stop: new AbortController() };
+    const url = tPath[t], whole = k0 === 0 && k1 === tPages[t] - 1, r: Request = { t, k0, k1, stop: new AbortController(), part: 0 };
     // the tile's file: its map, then its stars. The first page comes with the map
     const map = tMapBytes[t], head = k0 === 0 ? map : 0;
     const from = k0 === 0 ? 0 : map + k0 * PAGE_STARS * 16, to = map + Math.min(tCount[t], (k1 + 1) * PAGE_STARS) * 16 - 1;
@@ -1097,6 +1114,7 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
           if (!pCell[p]) pCell[p] = cellOf(t, recs, pCount[p]);
           if (!counted[p]) { counted[p] = 1; took(recs, tRow[t] + k * PAGE_STARS); }
         }
+        r.part = k <= k1 ? Math.max(0, Math.floor((n - head - (k - k0) * PAGE_STARS * 16) / 16)) : 0;
       }, held);
       failures = 0;
     } catch (e) {
@@ -1307,7 +1325,9 @@ export function createPool(device: GPUDevice, b: Build, sun: ArrayBuffer, sunRow
       cutIn = { inn: Math.min(inn, s), of: s };
       if (!opened) {
         openPages = k;
-        onProgress(Math.min(inn, first), first);
+        let part = 0;
+        for (const r of requests) part += r.part;
+        onProgress(Math.min(inn + part, inn >= s ? first : first - 1), first);
         if (inn >= s) { opened = true; onOpen(); }
       }
     }
