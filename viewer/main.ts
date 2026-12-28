@@ -91,7 +91,7 @@ import { createLightMap, type MapGlow } from "./lightmap";
 import { createStill, type Rest } from "./still";
 import { kindOf, rangeOf } from "./range";
 import { startNetlog } from "./netlog";
-import { trackGpu } from "./gpumem";
+import { PHONE_MEM, renderDpr, trackGpu } from "./gpumem";
 import qhist from "./qhist.json";
 import { drawAbout, MAP_N, MAP_R, DIST_LO, DIST_STEP, DIST_N } from "./about";
 
@@ -899,7 +899,11 @@ async function main() {
   // (30 a second on some) are not taken for late ones (see budget.ts). ?cap=<stars> caps it, for the checks
   // with tiles, one budget for every tree's stars (#99)
   const budget = createDrawBudget(tileBuild ? tileBuild.trees.reduce((n, t) => n + t.index.stars, 0) : N, hasTs && params.get("timing") !== "frames", budgetParam > 0 ? budgetParam : undefined, { screen: !!tileBuild });
-  let starCap = tileBuild && Number(params.get("cap")) > 0 ? Number(params.get("cap")) : Infinity;
+  // a phone draws at most PHONE_STARS of the tiles' stars (gpumem.ts, PHONE_MEM): its one slab holds 8.4 million, and
+  // the rest of it is for the camera's path, the kept picture and the pages a flight wants next. The owner's iPhone drew
+  // about 4 million in Light's Galaxy view
+  const PHONE_STARS = 6_000_000;
+  let starCap = tileBuild && Number(params.get("cap")) > 0 ? Number(params.get("cap")) : tileBuild && PHONE_MEM ? PHONE_STARS : Infinity;
   const starBuf = device.createBuffer({ size: tileBuild ? 16 : (N + 1) * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
   // the Sun, last: not catalogued, drawn so it can be seen and clicked (absolute V 4.83, BP-RP 0.82, sure)
   // the Sun's row is the one after the last star's: with tiles, after every tree's (#99: e's rows follow v's)
@@ -908,7 +912,7 @@ async function main() {
   if (!tileBuild) device.queue.writeBuffer(starBuf, N * 16, sunRec);
   const pool = tileBuild ? createPool(device, tileBuild, sunRec, SUN_ROW) : null;
   // &netlog: what the GPU allows and what the page will hold at most (the slabs, the maps' cells), once
-  netlog?.mark("gpu", { maxBufferSize: device.limits.maxBufferSize, maxStorageBufferBindingSize: device.limits.maxStorageBufferBindingSize,
+  netlog?.mark("gpu", { maxBufferSize: device.limits.maxBufferSize, maxStorageBufferBindingSize: device.limits.maxStorageBufferBindingSize, phone: PHONE_MEM, dpr: renderDpr(),
     ...(pool ? { slabs: pool.slots.max / 1024, slabMB: 128, cellMax: pool.cells.max, cellsMB: Math.round(pool.cells.max * 128 / 1048576) } : {}) });
   const spriteBuf = device.createBuffer({ size: 16 + 64 * 48, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
   const colourBuf = device.createBuffer({ size: 256 * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
@@ -963,7 +967,7 @@ async function main() {
   let splatBG: GPUBindGroup, meterBG: GPUBindGroup, toneBG: GPUBindGroup;
   let W = 0, H = 0;
   function resize() {
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = renderDpr();
     const w = Math.floor(canvas.clientWidth * dpr), h = Math.floor(canvas.clientHeight * dpr);
     if (w === W && h === H && lightBuf) return;
     W = w; H = h; canvas.width = w; canvas.height = h;
@@ -2096,7 +2100,7 @@ async function main() {
     fu[25] = certainty;
     // a star's point (STAR_LOOK): as wide in CSS pixels on every screen, and never so narrow in the screen's own pixels
     // that it flickers as it moves across them
-    { const dpr = window.devicePixelRatio || 1; ff[26] = Math.max(POINT_R * dpr, POINT_FLOOR / 2 / Math.sqrt(1 - 0.5 ** (1 / POINT_POW))); ff[27] = dpr; }
+    { const dpr = renderDpr(); ff[26] = Math.max(POINT_R * dpr, POINT_FLOOR / 2 / Math.sqrt(1 - 0.5 ** (1 / POINT_POW))); ff[27] = dpr; }
     ff[28] = (now - t0) / 1000; fu[29] = look.tone; fu[30] = HELD_SEED ? 1 : (frameN * 2654435761) >>> 0; fu[31] = closeMode;
     ff[32] = look.background[0]; ff[33] = look.background[1]; ff[34] = look.background[2]; ff[35] = 1 / Math.tan(cam.fov / 2);
     // the .w slots carry the camera position's low part (cam.pos - camHigh): far from the Sun a float32 step is
@@ -2983,7 +2987,7 @@ async function main() {
   };
   function encodePick(enc: GPUCommandEncoder, gx: number, gy: number) {
     if (!pendingPick || pickBusy) return false;
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = renderDpr();
     device.queue.writeBuffer(pickUni, 0, new Float32Array([pendingPick.x * dpr, pendingPick.y * dpr, (pendingPick.r ?? 12) * dpr, 0]));
     device.queue.writeBuffer(pickRes, 0, new Uint32Array([0, 0xffffffff]));
     const cp = enc.beginComputePass();
