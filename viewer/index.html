@@ -126,8 +126,12 @@
      one width: the views below, spread across it; the search and the buttons above, the search taking what the
      buttons leave. Its height is kept in --dock-h (main.ts), and what opens from it ends above it ---------- */
   #dock { left: 50%; bottom: 0; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; gap: 4px; row-gap: 4px;
-    width: min(640px, calc(100vw - 32px)); white-space: nowrap; box-sizing: border-box; padding: 6px 10px max(6px, env(safe-area-inset-bottom));
+    width: min(640px, calc(100vw - 32px)); white-space: nowrap; box-sizing: border-box; padding: 6px 10px max(6px, calc(env(safe-area-inset-bottom) / 2));
     background: var(--panel); border: 1px solid var(--line); border-bottom: 0; border-radius: 14px 14px 0 0; }
+  /* half the home indicator's inset (17 px upright, 10 px on its side) clears the indicator; the whole of it left a band
+     under the views (the phone smoke test, 2026-12-28). With the keyboard up the dock sits on it (keyboard.ts), no inset */
+  html.kb #dock { padding-bottom: 6px; }
+  html.kb #search .list { max-height: calc(var(--kb-room, 100dvh) - var(--dock-h, 120px) - 20px); }
   .ico { width: 20px; height: 20px; display: block; }
   #views { order: 10; flex: 1 0 100%; display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 6px; }
   #views button, #dock .dbtn { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px;
@@ -152,6 +156,8 @@
     background: none; border: 1px solid rgba(255,255,255,0.22); border-radius: 10px; outline: none; }
   #search input::placeholder { color: var(--dim); }
   #search input:focus { border-color: rgba(255,255,255,0.6); }
+  /* iOS zooms the page in on a text box under 16 px (the phone smoke test, 2026-12-28) */
+  @media (pointer: coarse) { #search input { font-size: 16px; } }
   @media (min-width: 701px) {
     #dock { padding-top: 0; row-gap: 0; }
     /* and the dock's left edge its left one: the box starts at the dock's border, its own line only on the right */
@@ -449,7 +455,7 @@
   @media (max-width: 700px) {
     #info, #credits, #sinfo, .panel, #card { background: #060606; }   /* they cover the place line on a phone */
     /* #41: the tab bar sits on the bottom edge, the home indicator inside it (viewport-fit=cover) */
-    #dock { left: 0; right: 0; width: auto; transform: none; padding: 6px 6px max(4px, env(safe-area-inset-bottom)); border-left: 0; border-right: 0; }
+    #dock { left: 0; right: 0; width: auto; transform: none; padding: 6px 6px max(4px, calc(env(safe-area-inset-bottom) / 2)); border-left: 0; border-right: 0; }
     #count { top: calc(max(18px, env(safe-area-inset-top)) + 48px); }   /* under the distance, which takes the screen's width */
     #count .ct-note { width: min(250px, calc(100vw - 44px)); font-size: 12px; }
     body.sheet-open #count, body:has(#sinfo:not(.hidden)) #count, body.sheet-open:has(#sinfo:not(.hidden)) #count {

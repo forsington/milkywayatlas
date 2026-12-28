@@ -9,6 +9,7 @@ import { enter, MESSAGE, starsInWords } from "./landing";
 import { createSheet, drawnSize, pubReady, starSize, SIZE_T, SUN, sunLightMinutes } from "./sheet";
 import { loadStars, starsThatFit, switchBar, tilesBar, barOf, barLead } from "./loading";
 import { closeCredits, creditsOnMap } from "./credits";
+import { keepAboveKeyboard } from "./keyboard";
 import { createDrawBudget } from "./budget";
 import { clippedPath } from "./clip";
 import { createOverlay, type Op, type Shade } from "./overlay";
@@ -2590,6 +2591,7 @@ async function main() {
     tagEl.querySelector<HTMLButtonElement>(".x")?.addEventListener("click", closeCard);
     document.body.classList.toggle("sheet-open", cardEl.classList.contains("sheet"));
   }
+  keepAboveKeyboard(document.getElementById("dock")!);   // the dock on a phone's keyboard (keyboard.ts)
   // the dock's height, for what opens from it to end above it (index.html: --dock-h)
   { const dock = document.getElementById("dock")!, set = () => document.documentElement.style.setProperty("--dock-h", `${Math.ceil(dock.getBoundingClientRect().height)}px`);
     new ResizeObserver(set).observe(dock); set(); }
