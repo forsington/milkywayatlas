@@ -3332,7 +3332,10 @@ async function main() {
       last.set(t, t.value);
     }, true);
   }
-  go("sun"); anim!.dur = 1; // start just behind the Sun looking at Orion, the Sun dead centre and selected
+  // start just behind the Sun looking at Orion, the Sun dead centre and selected: the Sky view's own place, set at once.
+  // Animated from the Sun's centre, the way out crossed its disc and keepOut held the camera at 1.5 radii, too near to
+  // see the Sun (owner, 2026-12-28)
+  go("sun"); cam.pos = [...anim!.to] as V3; lookAt(anim!.lookTo); anim = null; keptRel = null;
   selected = { row: SUN_ROW, pos: [0, 0, 0], rec: SUN_REC }; renderCard();
   // the meter takes picks only once the page has put back what it had: the Sun selected at the start and the star a
   // change of position carried over are not picks, and would end a measurement kept across it
