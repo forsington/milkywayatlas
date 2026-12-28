@@ -488,8 +488,10 @@ export function createStructures(ctx: Ctx) {
   const lyS = (pc: number) => `${lyN(pc)} ly`;
   const relRange = (d: number, rel: number) => rel > 0 && rel < 1 ? rangeHtml({ near: d * (1 - rel), d, far: d * (1 + rel) }, lyN) : "";
   function smallTag(it: Item) {
-    const d = len3(it.c), canFly = it.kind !== "const" && it.kind !== "bubble";
-    const buttons = `<button class="more">Details</button>${canFly ? `<button class="fly" title="Fly there (double-click)">${FLY}</button>` : ""}`;
+    // every kind has the fly button (the phone smoke test, 2026-12-28): a constellation turns the view to its figure,
+    // the Local Bubble steps out to see it round the Sun
+    const d = len3(it.c);
+    const buttons = `<button class="more">Details</button><button class="fly" title="Fly there (double-click)">${FLY}</button>`;
     const base = { title: it.name, dot: `rgb(${COL[it.kind]})`, also: it.also && !it.extra?.centre ? it.also : undefined, kind: kindOne(it), buttons };
     let main: string | undefined, mainTip: string | undefined, range = "", facts: Fact[] = [];
     if (it.kind === "const") {
@@ -550,9 +552,9 @@ export function createStructures(ctx: Ctx) {
     if (ours) { ctx.tag.className = "ui hidden"; ctx.tag.innerHTML = ""; }
     if (!picked) { infoEl.classList.add("hidden"); return; }
     infoEl.classList.remove("hidden");
-    const canFly = picked.kind !== "const" && picked.kind !== "bubble";
-    // the head stays at the top as the panel scrolls, the close button in it (the owner, 2026-12-26)
-    infoEl.innerHTML = infoHtml(picked).replace('<div class="sh-head">', '<div class="sh-head"><button class="x" title="Close (Esc)">×</button>') + (canFly ? `<div class="btns"><button class="fly" title="Fly there (double-click)">${FLY}<span>Fly there</span></button></div>` : "");
+    // the head stays at the top as the panel scrolls, the fly and close buttons at its right as on a star's sheet (the
+    // owner, 2026-12-26; the phone smoke test, 2026-12-28)
+    infoEl.innerHTML = infoHtml(picked).replace('<div class="sh-head">', `<div class="sh-head"><button class="fly" title="Fly there (double-click)">${FLY}</button><button class="x" title="Close (Esc)">×</button>`);
     infoEl.querySelector<HTMLButtonElement>(".x")!.onclick = unpick;
     infoEl.querySelector<HTMLButtonElement>(".fly")?.addEventListener("click", fly);
   }
@@ -571,6 +573,8 @@ export function createStructures(ctx: Ctx) {
       }
     }
     if (it.kind === "bh" && ctx.flyToHole(it.c)) return;
+    // the Local Bubble: from outside, round the Sun at its middle, its far edge (300 pc) in view
+    if (it.kind === "bubble") { ctx.jump([0, 0, 0], 300 * 2.6 / Math.tan(ctx.fov() / 2) * 0.6); return; }
     const r = it.r2 ?? (it.axes ? Math.max(...it.axes.map(len3)) * (it.kind === "gal" ? 1.4 : 1) : it.kind === "cloud" ? 40 : it.kind === "wave" ? 1500
       : it.extra?.sgr ? 100 : it.kind === "bh" ? 0.5 : it.kind === "pn" ? 0.3 : 3000);
     const at = it.kind === "arms" ? 6000 : r * 2.6 / Math.tan(ctx.fov() / 2) * 0.6;
@@ -1151,7 +1155,10 @@ export function createStructures(ctx: Ctx) {
       if (picked.kind === "arms" && !picked.axes && !picked.extra?.centre) return null;
       return { name: picked.name, pos: [...picked.c] as V3, key: picked.extra?.centre ? "bh:Sagittarius A*" : `${picked.kind}:${picked.name}` };
     },
-    pivot(): V3 | null { return picked && picked.kind !== "const" && picked.kind !== "arms" ? picked.c : picked?.kind === "arms" && (picked.axes || picked.extra?.centre) ? picked.c : null; },
+    // an arm: the middle of its line, where its name is and a flight to it goes (the phone smoke test, 2026-12-28: a
+    // click on the Local Arm neither turned the view to it nor made it the centre of a drag). A constellation is a
+    // figure on the sky, with no place to turn to
+    pivot(): V3 | null { return picked && picked.kind !== "const" ? picked.c : null; },
     // search by name or code: prefix matches first, then word starts, then anywhere
     search(q: string) {
       const n = q.trim().toLowerCase(); if (n.length < 2) return [];

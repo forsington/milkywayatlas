@@ -8,6 +8,17 @@ What changed in each release of StarDB, latest first. See [`releases/`](releases
 
 - **Download the data:** every star on the map as a table, on [Hugging Face](https://huggingface.co/datasets/forsington/stardb). Linked from About and Credits.
 
+### Fixes
+
+- **On a phone, the Stars control is a small chip** under the star counter, such as "Light 15.7M". A tap opens Light, Measured, Full and the slider in a sheet along the bottom edge. Cards no longer sit under it.
+- **The slider drags with a finger.** On a phone it could only be tapped.
+- **A pinch only zooms.** It no longer slides the view sideways as well. Two fingers moved together still slide it.
+- **Every card has a fly button and a close button** at its right, planets, the Moon, spacecraft, galaxies, clusters, arms, constellations and the Local Bubble among them. A planet's panel had lost its close button under its head.
+- **Clicking an arm of the galaxy turns the view to it,** and dragging then circles it, as for a cluster. The Local Arm did neither.
+- **The switch to Full says what it can download in all:** up to 46 GB if you fly everywhere. Measured says its own, 4.6 GB.
+- **The map at the top of About shows at once** in Light too. It waited for all 255 MB of stars to load, half a minute on a phone.
+- **A phone draws its most stars sooner.** In the Galaxy view it started low and took minutes to climb. A phone saving power, at 30 frames a second, no longer drops to the fewest stars.
+
 ## 2.0.1 (2026-12-28)
 
 ### Fixes

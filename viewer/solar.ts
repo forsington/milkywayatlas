@@ -409,9 +409,11 @@ export function createSolar(ctx: Ctx) {
       how = "The solar wind meets interstellar gas here. Only two points were measured, so the map shows no surface.";
       src = `${C.ref}; position from JPL Horizons`;
     }
-    return `<button class="x" title="Close (Esc)" data-solar>×</button><div class="sh-head"><span class="dot" style="background:${dot}"></span><div><h2>${title}</h2><div class="sh-sub">${sub}</div></div></div>` +
-      `<div class="sh-rows">${rows}</div><h3>How it is drawn</h3><p class="dim">${how}</p><h3>Source</h3><p class="dim">${src}</p>` +
-      `<div class="btns"><button class="fly" title="Fly there (double-click)">${FLY}<span>Fly there</span></button></div>`;
+    // the fly and close buttons in the head, at its right as on a star's sheet: before it, the head (sticky, over the
+    // panel) covered the close button (the phone smoke test, 2026-12-28)
+    return `<div class="sh-head" data-solar><span class="dot" style="background:${dot}"></span><div><h2>${title}</h2><div class="sh-sub">${sub}</div></div>` +
+      `<button class="fly" title="Fly there (double-click)">${FLY}</button><button class="x" title="Close (Esc)">×</button></div>` +
+      `<div class="sh-rows">${rows}</div><h3>How it is drawn</h3><p class="dim">${how}</p><h3>Source</h3><p class="dim">${src}</p>`;
   }
   // the small card beside it, as a star has: what it is, how far, one or two facts, More and the fly button
   function tagHtml(h: SolarHit) {

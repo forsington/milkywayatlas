@@ -360,6 +360,9 @@
   #card.sheet .sh-head { top: -18px; margin: -18px -20px 0; padding: 18px 12px 10px 20px; }   /* top: less the padding */
   #sinfo .sh-head { top: -14px; margin: -14px -16px 0; padding: 14px 8px 8px 16px; }
   #card .sh-head > .x, #sinfo .sh-head > .x { position: static; order: 9; flex: none; margin-top: -4px; }
+  /* a structure's or a planet's panel: the name takes the width, the fly and close buttons sit at the right */
+  #sinfo .sh-head > div { flex: 1; min-width: 0; }
+  #sinfo .sh-head > .fly { order: 8; flex: none; margin-top: -6px; padding: 5px 8px; display: grid; place-items: center; }
   #card .sh-head .dot { margin-top: 5px; }
   #card .sh-head h2 { color: #fff; line-height: 1.25; }
   #card .sh-sub { color: var(--dim); font-size: 12px; margin-top: 2px; }
