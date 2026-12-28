@@ -27,15 +27,13 @@ What changed in each release of StarDB, latest first. See [`releases/`](releases
 - **A switch between Light, Measured and Full keeps your place:** the camera, the selected star, the distance meter, the map and its selection, and the slider. A switch to Full moves the slider to any, since below it Full shows what Measured does.
 - **One small card** for everything you pick, from stars and planets to clusters and galaxies.
 - **The dock** sits on the bottom edge: search and buttons on top, the views below, with Galaxy, Top and Side together.
-- About draws all the stars of Measured or Full, not only those loaded so far.
-- About explains parallax and how Gaia measured the distances, with a drawing.
 - Exposure keeps rising out to 100,000 light-years from the Sun. It used to stop at about 50,000.
 - Back from Credits returns to the map as you left it.
 - Clicking a cluster or other structure turns the view to it, as clicking a star does.
 - The head of a star sheet stays in place while you scroll.
 - The landing page reads "1.11 billion real stars mapped in 3D from the Gaia catalogue."
 - The Sun card gives its distance as Origin.
-- About reads as a story: what the map shows, how Gaia measures a distance, and what happens when it cannot. It opens from the landing page too, with the top view and charts, and has a Privacy section: no cookies, no trackers, server logs kept 90 days.
+- About reads as a story: what the map shows, how Gaia measures a distance (with a drawing of parallax), and what happens when it cannot. Its charts count all the stars of Measured or Full, not only those loaded so far. It opens from the landing page too, with the top view and charts, and has a Privacy section: no cookies, no trackers, server logs kept 90 days.
 
 ### Fixes
 
