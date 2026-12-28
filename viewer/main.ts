@@ -1727,9 +1727,16 @@ async function main() {
   // dragged by its handle, the card stays where it was dropped while the same thing is picked
   let tagHeld: { name: string; x: number; y: number } | null = null;
   const tagName = () => tagEl.querySelector(".t1")?.textContent ?? "";
+  // the highest a card may sit: under the distance line, and on a phone under the counts and the Stars chip at the top
+  // right, which a card covered (the phone smoke test, 2026-12-28)
+  function tagTop(): number {
+    if (canvas.clientWidth > 700 && canvas.clientHeight > 500) return 56;
+    const c = document.getElementById("count")?.getBoundingClientRect();
+    return c && c.height ? Math.max(56, Math.ceil(c.bottom) + 8) : 56;
+  }
   function tagMoved(): boolean {
     if (!tagHeld || tagHeld.name !== tagName()) { tagHeld = null; return false; }
-    const x = Math.max(4, Math.min(tagHeld.x, canvas.clientWidth - tagEl.offsetWidth - 4)), y = Math.max(4, Math.min(tagHeld.y, canvas.clientHeight - tagEl.offsetHeight - (document.getElementById("dock")?.offsetHeight ?? 100) - 10));   // clear of the dock
+    const x = Math.max(4, Math.min(tagHeld.x, canvas.clientWidth - tagEl.offsetWidth - 4)), y = Math.max(tagTop(), Math.min(tagHeld.y, canvas.clientHeight - tagEl.offsetHeight - (document.getElementById("dock")?.offsetHeight ?? 100) - 10));   // clear of the dock
     tagEl.style.left = `${x}px`; tagEl.style.top = `${y}px`;
     return true;
   }
@@ -1746,13 +1753,13 @@ async function main() {
     if (!h || !q) return;
     const s = h.hole ? bh!.shape(h.name) : { wide: 14, tall: 14 };
     if (placeTag(q, s.wide, s.tall) || tagMoved()) return;
-    tagEl.style.left = `${canvas.clientWidth - tagEl.offsetWidth - 14}px`; tagEl.style.top = canvas.clientWidth > 700 ? "14px" : "56px";
+    tagEl.style.left = `${canvas.clientWidth - tagEl.offsetWidth - 14}px`; tagEl.style.top = canvas.clientWidth > 700 ? "14px" : `${tagTop()}px`;
   }
   // above, below: how far the thing itself reaches up and down, where that is less than to the sides (a black hole's disc)
   function placeTag(q: [number, number], ring: number, tall = ring): boolean {
     if (tagMoved()) return true;
     const tw = tagEl.offsetWidth, th = tagEl.offsetHeight, W0 = canvas.clientWidth, H0 = canvas.clientHeight;
-    const gap = ring + 9, x0 = 12, x1 = W0 - tw - 12, y0 = 56, y1 = H0 - th - 110;
+    const gap = ring + 9, x0 = 12, x1 = W0 - tw - 12, y0 = tagTop(), y1 = H0 - th - 110;
     const at: Record<string, [number, number]> = {
       R: [q[0] + gap, q[1] - 18], L: [q[0] - gap - tw, q[1] - 18],
       B: [q[0] - tw / 2, q[1] + tall + 9], T: [q[0] - tw / 2, q[1] - tall - 9 - th],
