@@ -2,7 +2,7 @@
 
 What changed in each release of StarDB, latest first. See [`releases/`](releases/) for plans.
 
-## 2.0.4 (unreleased)
+## 2.0.4 (2026-12-29)
 
 ### Fixes
 
