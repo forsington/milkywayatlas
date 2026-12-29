@@ -52,6 +52,28 @@
 <p>StarDB is free and non-commercial. We select and process values as described in the
   <a href="https://github.com/forsington/stardb/blob/main/pipeline/README.md">pipeline</a>. We take responsibility for errors in the map.</p>
 
+<h2>Code</h2>
+<p>The code is on GitHub: <a href="https://github.com/forsington/stardb">github.com/forsington/stardb</a>, under the
+  MIT licence. The map draws with WebGPU directly, with no graphics engine. It is built with these open source projects.</p>
+
+<h3>In the browser</h3>
+<p><a href="https://www.typescriptlang.org/">TypeScript</a> (Apache 2.0) for the map, WGSL shaders through
+  <a href="https://www.w3.org/TR/webgpu/">WebGPU</a>, and <a href="https://vite.dev/">Vite</a> (MIT) to build it.</p>
+
+<h3>The data</h3>
+<p><a href="https://www.python.org/">Python</a> (PSF licence) for the pipeline, run with <a href="https://docs.astral.sh/uv/">uv</a>
+  (MIT and Apache 2.0). <a href="https://duckdb.org/">DuckDB</a> (MIT) reads and joins the catalogues,
+  <a href="https://arrow.apache.org/">Apache Arrow</a> (Apache 2.0) reads and writes Parquet,
+  <a href="https://numpy.org/">NumPy</a> (BSD 3-Clause) does the arithmetic, and <a href="https://www.astropy.org/">Astropy</a>
+  (BSD 3-Clause) the coordinates. The dataset is published with
+  <a href="https://github.com/huggingface/huggingface_hub">huggingface_hub</a> (Apache 2.0).</p>
+
+<h3>Serving and checks</h3>
+<p><a href="https://caddyserver.com/">Caddy</a> (Apache 2.0) in front of the site, <a href="https://www.docker.com/">Docker</a>
+  (Apache 2.0) to run it, and <a href="https://github.com/boto/boto3">boto3</a> (Apache 2.0) to upload the data to its host.
+  <a href="https://playwright.dev/">Playwright</a> (Apache 2.0) drives the browser for checks and pictures, and
+  <a href="https://ffmpeg.org/">FFmpeg</a> (LGPL 2.1) encodes the film.</p>
+
 <h2>Stars</h2>
 
 <h3>Gaia Data Release 4</h3>
@@ -424,10 +446,6 @@ Jet direction on the sky, inclination towards us, speed, length and how
 <p>Severin Meyer, Oxanium. The site hosts this font locally.
   <a href="https://github.com/sevmeyer/oxanium">github.com/sevmeyer/oxanium</a>.</p>
 <p class="lic"><b>Licence:</b> <a href="https://openfontlicense.org/open-font-license-official-text/">SIL Open Font License 1.1</a>.</p>
-
-<h2>Code</h2>
-<p>WebGPU in the browser, DuckDB and astropy on the data side. The code is on GitHub:
-  <a href="https://github.com/forsington/stardb">github.com/forsington/stardb</a>, under the MIT licence.</p>
 
 </main>
 </body>
