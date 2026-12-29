@@ -59,6 +59,33 @@ function showVideo(landing: HTMLElement) {
   v.play().catch(() => {});
 }
 
+// The still picture, sharp everywhere: the browser first loads the file its srcset picks, the smallest one on a phone,
+// so the page opens fast on mobile data. The picture covers the window (landing.css), 1.6 times the window's height wide
+// when the window is upright, so an upright phone at three device pixels to one shows it some 4,000 pixels wide, and
+// the 1600 file looked soft (owner, iPhone, 2026-12-29). Once the first file is in, the sharpest file the screen can
+// use loads in the background and takes its place when decoded. Not on Save-Data, and not once the film has taken
+// the picture's place.
+function sharpen(img: HTMLImageElement) {
+  const files = img.srcset.split(",").map((c) => c.trim().split(/\s+/)).map(([url, w]) => ({ url, w: parseInt(w) }))
+    .filter((f) => f.url && f.w > 0).sort((a, b) => a.w - b.w);
+  if (!files.length || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+  const need = Math.max(innerWidth, innerHeight * 1.6) * devicePixelRatio;
+  const best = files.find((f) => f.w >= need) ?? files[files.length - 1];
+  const after = () => {
+    if (!img.isConnected || img.currentSrc.endsWith(best.url.replace(/^\./, ""))) return;
+    const have = files.find((f) => img.currentSrc.endsWith(f.url.replace(/^\./, "")));
+    if (have && have.w >= best.w) return;
+    const big = new Image();
+    big.src = best.url;
+    big.decode().then(() => {
+      if (!img.isConnected) return;
+      img.removeAttribute("srcset"); img.removeAttribute("sizes");
+      img.src = big.src;
+    }).catch(() => {});
+  };
+  if (img.complete && img.naturalWidth) after(); else img.addEventListener("load", after, { once: true });
+}
+
 /** Stars in words, as the landing page says them: 1.11 billion, 111.7 million. */
 export const starsInWords = (n: number) => n >= 1e9 ? `${+(n / 1e9).toFixed(2)} billion` : `${+(n / 1e6).toFixed(1)} million`;
 /** The landing page's line, for the atlas as a whole: every star in Full (the owner's words, 2026-12-27). */
@@ -85,6 +112,8 @@ export async function enter(): Promise<void> {
   const landing = document.getElementById("landing")!;
   aboutFromLanding(landing);
   wireCredits();
+  const still = landing.querySelector<HTMLImageElement>("img.sky");
+  if (still) sharpen(still);
   // the page says the build's own counts (tiles.json); the line in index.html stands until they come, or if they do not
   void atlasCounts().then((c) => { const what = landing.querySelector(".what"); if (c && what) what.textContent = whatLine(c); });
   const act = landing.querySelector(".act")!;

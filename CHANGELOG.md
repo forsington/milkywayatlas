@@ -10,7 +10,7 @@ What changed in each release of StarDB, latest first. See [`releases/`](releases
 - **Inside the Magellanic Clouds the stars no longer wash the screen out white.** The exposure followed the distance from the Sun alone, so it was at its highest inside the Large Magellanic Cloud. It now follows the nearest of the Sun and the two Clouds. The Galaxy, Top, Side and Local Group views look as before.
 - **Stars fill in sooner after a slow moment.** A flight or a burst of downloads on a phone lowered the number of stars drawn, and it then climbed back over ten seconds or stayed low. It now goes straight back to the number that drew smoothly before. The stars in view also download before those behind the camera.
 - **Visits are counted again.** The site's own security rules blocked the Cloudflare Web Analytics script that Privacy in About describes, so no visits were counted.
-- **The landing page's picture is sharp on high-resolution screens.** It was one size, 1600 pixels wide, and looked soft on a retina laptop. It now comes in three sizes, and each screen loads the one it needs; phones still load the smallest.
+- **The landing page's picture is sharp on high-resolution screens.** It was one size, 1600 pixels wide, and looked soft on a retina laptop. It now comes in three sizes. Each screen loads the one its width needs; a phone shows the smallest first, so the page opens fast, then swaps in a sharper one once it has loaded.
 
 ## 2.0.3 (2026-12-28)
 
