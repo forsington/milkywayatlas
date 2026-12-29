@@ -93,6 +93,10 @@ The tiles go up as they are, under `tiles/<build>/`: the build's own files and i
     uv run deploy/cdn.py --tiles data/layers-1.4/all-farstars3 --tile-maps data/maps-1.4/all-farstars3 \
       --tile-glow data/maps-1.4/glow-farstars3 --tile-shares data/maps-1.4/shares-farstars3
 
+The wallpapers (`/wallpapers`, `viewer/wallpapers.html`) are on the bucket too, under `wallpapers/`, named by a hash of their content; a JPEG is sent with `Content-Disposition: attachment` and its own name, so its link downloads it. They are made outside this repository and sent by hand; the printed names go into `viewer/wallpapers.json`, from which the build writes the page's rows with `VITE_DATA_URL` in front:
+
+    uv run deploy/cdn.py --wallpapers <folder of .jpg and .webp>
+
 Setting it up, once:
 
 1. In Cloudflare, add the domain and move its nameservers there; copy every existing DNS record first, with the site's records as DNS only (grey cloud).
