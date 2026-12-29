@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<!-- Wallpapers: StarDB's renders at desktop, laptop and phone sizes, for the 2.0 blog post. Served at /wallpapers.
+     The rows come from wallpapers.json, written in at build time (vite.config.ts, the wallpapers plugin); the files are
+     on the CDN (deploy/cdn.py --wallpapers), named by a hash of their content. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wallpapers | StarDB</title>
+<meta name="description" content="Wallpapers from StarDB, a 3D map of 1.11 billion real stars: the whole sky, the Milky Way, Sagittarius A* and more, for desktop and phone.">
+<link rel="icon" href="./favicon.ico" sizes="16x16 24x24 32x32 48x48 64x64 128x128 256x256">
+<link rel="icon" type="image/svg+xml" sizes="any" href="./favicon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+<link rel="stylesheet" href="./font.css">
+<style>
+  /* the credits page's card on black (credits.html), wider for the pictures */
+  html { background: #000; }
+  body { margin: 0; color: #d8dce4; font: 13px/1.5 Oxanium, -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+  main { position: relative; box-sizing: border-box; max-width: 860px; margin: 14px auto; padding: 14px 18px;
+    background: rgba(6,6,6,0.96); border: 1px solid rgba(255,255,255,0.12); border-radius: 14px; }
+  @media (max-width: 700px) { main { margin: 8px; } }
+  .x { position: absolute; right: 8px; top: 6px; padding: 0 6px; font-size: 18px; line-height: 1.4; color: #d8dce4; text-decoration: none; }
+  h1 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
+  h2 { font-size: 13px; font-weight: 600; color: #eee; margin: 0 0 2px; }
+  p { margin: 0 0 6px; color: #b8b8b8; }
+  a { color: #fff; text-decoration: underline; text-decoration-color: rgba(255,255,255,0.35); }
+  /* one row a picture: the preview, then what it shows and a link a size */
+  .wp { display: flex; gap: 16px; padding: 14px 0; border-top: 1px solid rgba(255,255,255,0.12); }
+  .wp:first-of-type { margin-top: 12px; }
+  .wp .pic { flex: none; width: 288px; line-height: 0; }
+  .wp img { width: 288px; height: 162px; object-fit: cover; border-radius: 6px; background: #111; }
+  .wp ul { list-style: none; margin: 8px 0 0; padding: 0; }
+  .wp li { display: flex; gap: 10px; margin: 0 0 3px; }
+  .wp li a { min-width: 156px; }
+  .wp li span { color: #8c8c8c; }
+  @media (max-width: 640px) {
+    .wp { flex-direction: column; gap: 10px; }
+    .wp .pic, .wp img { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+  }
+  .foot { margin-top: 4px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.12); }
+</style>
+</head>
+<body>
+<main>
+<a href="/" class="x" title="Back to the map" aria-label="Back to the map">×</a>
+<h1>Wallpapers</h1>
+<p>Pictures from StarDB, each drawn at the size of the screen it is for. Free for personal, non-commercial use.</p>
+<!--wallpapers-->
+<p class="foot">Made from ESA/Gaia/DPAC data (<a href="https://www.cosmos.esa.int/web/gaia-users/license">CC BY-NC 3.0 IGO</a>),
+  with distances from Bailer-Jones et al. 2021 (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).
+  Every source is in the <a href="/credits.html">credits</a>.</p>
+</main>
+</body>
+</html>

@@ -23,7 +23,7 @@ Routes: /healthz, /api/card?row=N, /api/search?q=... (both with &rows=tiles: row
 /atlas.mp4 /atlas.webm /atlas-phone.mp4 /atlas-phone.webm /atlas-poster.jpg /star-types.json /star-types.bin /placement.bin /bounds.bin /sample.json),
 /values/{values.json,mh.bin,age.bin} from ATLAS_VALUES,
 /tiles.json and /tiles/<build>/{<tree>/index.bin,<tree>/<tile>.{bin,t,c,m,a,p},rows.json,maps.json} from the tiles, everything else from
-the built viewer (/credits serves credits.html).
+the built viewer (/credits serves credits.html, /wallpapers and /wallpapers/ wallpapers.html).
 """
 import base64
 import datetime
@@ -192,8 +192,8 @@ def resolve_static(urlpath: str):
         return None
     cand = WWW.joinpath(*parts) if parts else WWW
     tries = [cand / "index.html"] if (p.endswith("/") or not parts) else [cand]
-    if parts and not p.endswith("/") and not cand.suffix:
-        tries.append(cand.with_name(cand.name + ".html"))  # /credits -> credits.html
+    if parts and not cand.suffix:
+        tries.append(cand.with_name(cand.name + ".html"))  # /credits -> credits.html, /wallpapers/ -> wallpapers.html
     for c in tries:
         try:
             r = c.resolve(strict=True)

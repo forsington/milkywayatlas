@@ -33,6 +33,17 @@ const pages = Object.fromEntries(readdirSync(here).filter((f) => f.endsWith(".ht
 const rootIcons = ["favicon.ico", "favicon.svg", "apple-touch-icon.png"];
 // the star data as a public dataset (pipeline/hf_export.py): every page's __DATASET_URL__ becomes this link
 const DATASET_URL = "https://huggingface.co/datasets/forsington/stardb";
+// wallpapers.html's rows, from wallpapers.json: the files are on the CDN (deploy/cdn.py --wallpapers), at VITE_DATA_URL,
+// which a deploy sets; in dev without it the links point at this site, which does not have them
+type Wallpaper = { title: string; text: string; preview: string; files: { label: string; key: string; bytes: number }[] };
+const wallBase = (process.env.VITE_DATA_URL ?? "").replace(/\/$/, "");
+const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const wallpaperRows = (JSON.parse(readFileSync(new URL("./wallpapers.json", import.meta.url), "utf8")) as Wallpaper[]).map((w) => {
+  const url = (key: string) => escHtml(`${wallBase}/${key}`);
+  const links = w.files.map((f) => `<li><a href="${url(f.key)}">${escHtml(f.label)}</a><span>${(f.bytes / 1e6).toFixed(1)} MB</span></li>`).join("");
+  return `<section class="wp"><a class="pic" href="${url(w.files[0].key)}"><img src="${url(w.preview)}" width="288" height="162" alt="${escHtml(w.title)}" loading="lazy"></a>` +
+    `<div><h2>${escHtml(w.title)}</h2><p>${escHtml(w.text)}</p><ul>${links}</ul></div></section>`;
+}).join("\n");
 export default defineConfig(({ command }) => ({
   // dev serves data/look (3.5 GB); a build leaves it out, and server/serve.py serves the data files
   publicDir: command === "build" ? false : resolve(data, "look"),
@@ -108,6 +119,7 @@ export default defineConfig(({ command }) => ({
       });
     },
   }, { name: "dataset-url", transformIndexHtml: (html: string) => html.replaceAll("__DATASET_URL__", DATASET_URL) },
+  { name: "wallpapers", transformIndexHtml: (html: string) => html.replace("<!--wallpapers-->", wallpaperRows) },
   { name: "root-icons", generateBundle() {
     for (const f of rootIcons) this.emitFile({ type: "asset", fileName: f, source: readFileSync(here + f) });
   } }],
