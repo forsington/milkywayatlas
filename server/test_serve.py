@@ -216,7 +216,7 @@ def test_static_paths():
     with tempfile.TemporaryDirectory() as d:
         www = pathlib.Path(d, "www")
         (www / "assets").mkdir(parents=True)
-        for f in ("index.html", "credits.html", "assets/a.js", ".env"):
+        for f in ("index.html", "credits.html", "wallpapers.html", "assets/a.js", ".env"):
             (www / f).write_text("x")
         pathlib.Path(d, "secret.txt").write_text("no")
         (www / "link").symlink_to(pathlib.Path(d, "secret.txt"))
@@ -225,6 +225,8 @@ def test_static_paths():
         assert r("/") == serve.WWW / "index.html"
         assert r("/credits") == serve.WWW / "credits.html"
         assert r("/credits.html") == serve.WWW / "credits.html"
+        assert r("/wallpapers") == serve.WWW / "wallpapers.html"
+        assert r("/wallpapers/") == serve.WWW / "wallpapers.html"
         assert r("/assets/a.js") == serve.WWW / "assets" / "a.js"
         for bad in ("/../secret.txt", "/%2e%2e/secret.txt", "/assets/../../secret.txt", "/.env", "/link", "/a%00b",
                     "/..%5csecret.txt", "/assets", "/nope"):

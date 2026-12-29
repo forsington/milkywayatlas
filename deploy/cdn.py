@@ -19,6 +19,11 @@ resumes where it was.
                                       print {"stars.bin": "stars.<hash>.bin", ...}
   uv run deploy/cdn.py --tiles DIR [--tile-maps DIR] [--tile-glow DIR] [--tile-shares DIR]
                                       upload the build tiles.json in DIR names, check the CDN serves it, print its prefix
+  uv run deploy/cdn.py --wallpapers DIR
+                                      upload the wallpapers in DIR (*.jpg, *.webp) under wallpapers/, check the CDN
+                                      serves them, print {"name.jpg": "wallpapers/name.<hash>.jpg", ...} for
+                                      viewer/wallpapers.json; a JPEG downloads under its own name, a WebP (a preview)
+                                      shows in the page
   uv run deploy/cdn.py --cors         also set the bucket's CORS rules (needs an R2 token with Admin Read & Write)
 
 Settings from the environment (deploy/.env): R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET,
@@ -91,6 +96,29 @@ def look_files(s3, bucket: str, base: str, origin: str, look: pathlib.Path) -> N
     print(json.dumps(names, separators=(",", ":")))
 
 
+def wallpaper_files(s3, bucket: str, base: str, origin: str, folder: pathlib.Path) -> None:
+    """The wallpapers page's files (viewer/wallpapers.html), each under wallpapers/ named by its content as the large
+    files are; nothing already there is sent again or changed."""
+    kinds = {".jpg": "image/jpeg", ".webp": "image/webp"}
+    names = {}
+    for path in sorted(p for p in folder.iterdir() if p.suffix in kinds):
+        key = "wallpapers/" + hashed(path)
+        extra = {"ContentType": kinds[path.suffix], "CacheControl": CACHE}
+        if path.suffix == ".jpg":   # a download, under its own name
+            extra["ContentDisposition"] = f'attachment; filename="{path.name}"'
+        try:
+            s3.head_object(Bucket=bucket, Key=key)
+            print(f"cdn.py: {key} already there", file=sys.stderr)
+        except ClientError as e:
+            if e.response.get("Error", {}).get("Code") not in ("404", "NoSuchKey", "NotFound"):
+                raise
+            print(f"cdn.py: sending {key} ({path.stat().st_size / 1e6:.1f} MB)", file=sys.stderr)
+            s3.upload_file(str(path), bucket, key, ExtraArgs=extra)
+        served(f"{base}/{key}", origin, path.stat().st_size)
+        names[path.name] = key
+    print(json.dumps(names, indent=1))
+
+
 def tile_files(s3, bucket: str, base: str, origin: str, folders: list[pathlib.Path]) -> None:
     build = json.loads((folders[0] / "tiles.json").read_text())["build"]
     if not re.fullmatch(r"stars-[0-9a-f]{16}", build):
@@ -158,6 +186,7 @@ def main() -> None:
     ap.add_argument("--tile-maps", type=pathlib.Path)
     ap.add_argument("--tile-glow", type=pathlib.Path)
     ap.add_argument("--tile-shares", type=pathlib.Path)
+    ap.add_argument("--wallpapers", type=pathlib.Path)
     a = ap.parse_args()
     base, bucket, site = env("ATLAS_DATA_URL").rstrip("/"), env("R2_BUCKET"), os.environ.get("ATLAS_DOMAIN") or "stardb.space"
     s3 = boto3.client("s3", endpoint_url=f"https://{env('R2_ACCOUNT_ID')}.r2.cloudflarestorage.com",
@@ -172,7 +201,9 @@ def main() -> None:
             "AllowedHeaders": ["Range", "If-None-Match"],
             "ExposeHeaders": ["ETag", "Content-Length", "Content-Range"], "MaxAgeSeconds": 86400}]})
         print("cdn.py: CORS set", file=sys.stderr)
-    if a.tiles:
+    if a.wallpapers:
+        wallpaper_files(s3, bucket, base, origins[0], a.wallpapers)
+    elif a.tiles:
         folders = [a.tiles] + [f for f in (a.tile_maps, a.tile_glow, a.tile_shares) if f]
         tile_files(s3, bucket, base, origins[0], folders)
     else:
