@@ -6,7 +6,7 @@ What changed in each release of StarDB, latest first. See [`releases/`](releases
 
 ### New
 
-- **Wallpapers.** StarDB's best pictures for desktop, laptop and phone, each drawn at the size of the screen: the whole sky in starlight, the Milky Way from the Sun, the solar system, the neighbourhood, the galaxy, Sagittarius A* up close and more. Linked from the landing page, at /wallpapers.
+- **Wallpapers.** Ten pictures from StarDB for desktop, laptop and phone, each drawn at the size of the screen: the whole sky in starlight, the solar system, the neighbourhood, the galaxy, Sagittarius A*, Betelgeuse and the Sun up close, and more. Linked from the landing page, at /wallpapers.
 
 ## 2.0.4 (2026-12-29)
 
