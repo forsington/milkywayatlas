@@ -1,10 +1,12 @@
 <h1 align="center">StarDB</h1>
 
-<p align="center"><img src="docs/atlas.gif" alt="The view pulls back from constellations seen from the Sun through nearby stars to the whole galaxy, then turns side on" width="640"></p>
+<p align="center"><img src="docs/flight.gif" alt="A flight from the Sun out of the Milky Way, past the Magellanic Clouds, and back to the Sun" width="640"></p>
 
-<p align="center">A 3D map of the Milky Way in the browser. Light contains 16.7 million stars.<br><a href="https://stardb.space"><b>stardb.space</b></a></p>
+<p align="center">1.11 billion real stars mapped in 3D from the Gaia catalogue.<br><a href="https://stardb.space"><b>stardb.space</b></a></p>
 
-Light uses stars brighter than Gaia magnitude 14 with positive parallax. Most distances come from parallax. Some naked-eye stars use estimates. Hipparcos supplies the brightest stars, which Gaia cannot measure well. All stars come from catalogues. Close-ups use the data of each star for size and colour. The surface illustrates that type of star. The map uses WebGPU and runs in Chrome, Edge, Safari 26, Firefox on Windows and Apple Silicon Macs, and on phones with WebGPU.
+Fly from the Sun to nearby stars, across the Milky Way and out to neighbouring galaxies, in the browser. Every star is a real star in a catalogue. Most come from Gaia, a satellite of the European Space Agency, and the brightest come from Hipparcos. Distances are measured by parallax for 111.7 million stars and estimated for the other billion.
+
+The map opens in Light, with the 16.7 million stars brighter than magnitude 14. Measured has every star with a sure parallax, and Full has all 1.11 billion; both stream stars as you fly. StarDB needs WebGPU: Chrome, Edge, Safari 26, Firefox on Windows and Apple Silicon Macs, or a phone with WebGPU.
 
 ### Run it locally
 
@@ -12,7 +14,7 @@ Light uses stars brighter than Gaia magnitude 14 with positive parallax. Most di
 make atlas   # then open http://localhost:5177
 ```
 
-You need [uv](https://docs.astral.sh/uv/), [pnpm](https://pnpm.io/), `make` and a browser with WebGPU. The [pipeline](pipeline/README.md) downloads the catalogues from the ESA archive once. Allow about 2 hours. No account needed. `make check` runs the type check and the recipe tests.
+You need [uv](https://docs.astral.sh/uv/), [pnpm](https://pnpm.io/), `make` and a browser with WebGPU. The [pipeline](pipeline/README.md) downloads the catalogues from the ESA archive once. Allow about 2 hours. No account needed. This builds the stars of Light. `make check` runs the type check and the recipe tests.
 
 ### Documentation
 
