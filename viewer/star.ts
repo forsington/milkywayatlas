@@ -454,6 +454,29 @@ function bb(T: number): V3 {
 // from: where the sprite pass starts to hand its glare over, to: where it has. The sprite shader uses the same two
 export const TAKE = { from: 0.004, to: 0.06 };
 const drawn = (R: number) => ease(2.5, 8, R);              // how much of the drawn star shows
+
+// Area under the unit circle from 0 to x, for 0 <= x <= 1.
+const arcArea = (x: number) => 0.5 * (Math.asin(x) + x * Math.sqrt(1 - x * x));
+
+// Signed overlap of the unit disc with the rectangle from its centre to (x, y).
+// When the corner is outside, subtract the two non-overlapping caps from a quarter disc.
+function quadrant(x: number, y: number): number {
+  const a = Math.min(1, Math.abs(x)), b = Math.min(1, Math.abs(y));
+  return a * a + b * b <= 1 ? x * y : Math.sign(x * y) * (arcArea(a) + arcArea(b) - Math.PI / 4);
+}
+
+// Meter the bright disc in the frame (#110). Normalise to the centred view at this distance:
+// coming close enough that the star fills the screen must not brighten the sky again.
+export function skyDimming(cx: number, cy: number, r: number, W: number, H: number): number {
+  const dim = 0.95 * sstep(12, 110, r * 1000 / H);
+  if (!dim || Math.hypot(Math.max(0, -cx, cx - W), Math.max(0, -cy, cy - H)) >= r) return 0;
+  if (Math.min(cx, W - cx, cy, H - cy) >= r) return dim;
+  const left = cx / r, right = (W - cx) / r, top = cy / r, bottom = (H - cy) / r;
+  const area = quadrant(left, top) + quadrant(right, top) + quadrant(left, bottom) + quadrant(right, bottom);
+  const centred = 4 * quadrant(W / (2 * r), H / (2 * r));
+  return dim * Math.min(1, Math.max(0, area / centred));
+}
+
 function glowAt(R: number) {
   // the core outshines the small disc, then lets its surface through; the skirts stay until the disc fills a good part
   // of the view, and shrink toward the limb as it does, so the light seems to sink into the star
@@ -615,7 +638,7 @@ export function createStar(ctx: Ctx) {
     mid = [W / 2 + dot(rel, r) / z * focal, H / 2 - dot(rel, u) / z * focal]; ahead = true;
     const R0 = rpx * 1000 / H;
     if (R0 < TAKE.from) return true;                       // the sprite pass still has it all
-    alpha = drawn(R0) * share; sinking = 0.95 * sstep(12, 110, R0) * share; on = true;
+    alpha = drawn(R0) * share; sinking = skyDimming(mid[0], mid[1], rpx, W, H) * share; on = true;
     return true;
   }
   function update(time: number) {
