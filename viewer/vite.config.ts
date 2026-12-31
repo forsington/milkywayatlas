@@ -32,13 +32,14 @@ const pages = Object.fromEntries(readdirSync(here).filter((f) => f.endsWith(".ht
 // own links get hashed names in assets/; with no publicDir, the build also puts the icons at the root of dist/ under these names
 const rootIcons = ["favicon.ico", "favicon.svg", "apple-touch-icon.png"];
 // what a link to a page shows when it is shared: the page's own title and description, and share.jpg (1200 x 630, cut
-// from landing-3200.webp), under a fixed name because other sites keep the address. The addresses must be whole ones
-const SITE = "https://stardb.space";
+// from landing-3200.webp and brightened, because previews are small), under a fixed name because other sites keep the
+// address. The addresses must be whole ones. The front page says more than its own title: many previews leave the text out
+const SITE = "https://stardb.space", SHARE_TITLE = "StarDB: 1.11 billion real stars in 3D";
 const shareTags = (html: string, path: string) => {
   const title = /<title>([^<]*)<\/title>/.exec(html)?.[1], text = /<meta name="description" content="([^"]*)">/.exec(html)?.[1];
   if (!title || !text) return html;   // the 404 page has no description, and no preview
   const name = path.replace(/^.*\//, "").replace(/\.html$/, ""), url = `${SITE}/${name === "index" ? "" : name}`;
-  const og = { type: "website", site_name: "StarDB", title, description: text, url, image: `${SITE}/share.jpg`,
+  const og = { type: "website", site_name: "StarDB", title: name === "index" ? SHARE_TITLE : title, description: text, url, image: `${SITE}/share.jpg`,
     "image:width": "1200", "image:height": "630", "image:alt": "The Milky Way toward its centre, drawn from the stars in StarDB" };
   return html.replace("</head>", Object.entries(og).map(([k, v]) => `<meta property="og:${k}" content="${v}">\n`).join("") +
     `<meta name="twitter:card" content="summary_large_image">\n</head>`);
