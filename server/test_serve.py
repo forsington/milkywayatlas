@@ -83,6 +83,34 @@ def test_star_types_served():
             serve.OPTIONAL_FILES = kept
 
 
+def test_not_found():
+    """A browser at a wrong address gets the page, still a 404; anything else plain text, and so do missing data files."""
+    import http.client
+    import threading
+    with tempfile.TemporaryDirectory() as d:
+        d = pathlib.Path(d).resolve()
+        (d / "404.html").write_text("<h1>Page not found</h1>")
+        (d / "credits.html").write_text("credits")
+        kept, serve.WWW = serve.WWW, d
+        srv = serve.Server(("127.0.0.1", 0), serve.make_handler(None, None, serve.AccessLog(None), serve.Visitors(), threading.Semaphore(1)))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            def get(path, accept):
+                c = http.client.HTTPConnection(*srv.server_address)
+                c.request("GET", path, headers={"Accept": accept})
+                r = c.getresponse()
+                return r.status, r.headers["Content-Type"].split(";")[0], r.read()
+            page = (404, "text/html", b"<h1>Page not found</h1>")
+            for path in ("/nope", "/a/b", "/404", "/404.html"):
+                assert get(path, "text/html,*/*") == page, path
+            assert get("/nope", "*/*") == (404, "text/plain", b"not found\n")
+            assert get("/tiles/stars-x/v/r.bin", "*/*")[0] == 404
+            assert get("/credits", "text/html")[0] == 200
+        finally:
+            srv.shutdown()
+            serve.WWW = kept
+
+
 def test_tiles():
     """#100: the tiles' files (a build's for good, tiles.json revalidated, the row maps not at all), and rows in tile order
     asked of the API, translated through the build's row maps."""

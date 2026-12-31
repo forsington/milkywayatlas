@@ -21,6 +21,8 @@ jobs:
         working-directory: viewer
       - run: pnpm check
         working-directory: viewer
+      - run: node --test scripts/star-exposure.test.mjs
+        working-directory: viewer
       - run: pnpm build
         working-directory: viewer
   python:

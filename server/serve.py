@@ -403,6 +403,13 @@ def make_handler(atlas, password, access, visitors, api_slots):
         def error(self, code, text):
             self.send_bytes(code, (text + "\n").encode(), "text/plain; charset=utf-8")
 
+        def not_found(self):
+            """A page for a person at a wrong address; plain text for anything that does not ask for a page."""
+            page = resolve_static("/404.html") if "text/html" in (self.headers.get("Accept") or "") else None
+            if not page:
+                return self.error(404, "not found")
+            self.send_bytes(404, page.read_bytes(), "text/html; charset=utf-8", "no-cache")
+
         def send_file(self, r: FileRep):
             head = self.command == "HEAD"
             base = [("Cache-Control", r.cache), ("Last-Modified", r.last_modified)]
@@ -539,8 +546,8 @@ def make_handler(atlas, password, access, visitors, api_slots):
                 f = resolve_static(path)
             except UnicodeDecodeError:
                 f = None
-            if not f:
-                return self.error(404, "not found")
+            if not f or f.name == "404.html":
+                return self.not_found()
             self.send_file(rep_for(f, static_cache(f)))
 
         def api(self, path, query):
