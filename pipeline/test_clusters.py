@@ -106,7 +106,16 @@ for s in (sgr, lmc, smc, fornax, leo):
     assert (near == near[0]).all() and abs(near[0] / t["dist_pc"][s] - (1 - t["band_rel"][s])) < 1e-12
 dist, near, far, m, q = drawn(sgr)
 d0 = t["dist_pc"][sgr]
-assert (q < 1).all() and np.abs(dist - d0).max() < 1600, "Sagittarius' cone lies within its outline, its depth 1,582 pc"
+assert (q < 1).all(), "Sagittarius' cone lies within its outline"
+# its core, cut round on the sky, is a ball: as deep as it is wide, and shallow at the rim. On the chords of the whole
+# shape it was a can 3,100 pc deep, a square from the side (owner, 2026-12-29)
+r = t["core_r"][sgr]
+assert abs(r - 925) < 2 and np.abs(dist - d0).max() < r + 5
+rim = np.linalg.norm(dist[:, None] * (in_cone(sgr, 20000, 1) @ R.A_G.T) - t["shape_c"][sgr], axis=1)
+assert rim.max() < r * 1.005, "every member inside the ball"
+off = np.degrees(np.arccos(np.clip(in_cone(sgr, 20000, 1) @ t["u"][sgr], -1, 1)))
+assert np.abs(dist - d0)[off > 1.95].max() < 0.35 * r, "shallow at the rim, not cut off square"
+assert [str(name[i]) for i in np.flatnonzero(np.isfinite(t["core_r"]))] == ["Sagittarius Dwarf"], "no other galaxy changes"
 assert ((dist >= near) & (dist <= far)).all()
 old = np.clip(d0 + t["depth_pc"][sgr] * C._normal(np.arange(1, 20001, dtype=np.uint64)), 0.5 * d0, 1.5 * d0)
 assert np.abs(old - d0).max() > 4000, "the bar it was"

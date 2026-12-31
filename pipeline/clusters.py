@@ -54,7 +54,10 @@ WHERE A MEMBER IS DRAWN. Along its own line of sight; how far along depends on t
              shape grown to reach it, a halo of the same shape and angle (galaxy_depth); a disc's halo thickens to a
              ball further out (the Large Cloud's old stars lie in a far rounder spread than its disc; drawn flat, its
              halo was long streaks along the plane, owner 2026-12-28). Along its chord a member falls nearer the middle than the
-             ends (the median of three uniform numbers, fixed by its source_id).
+             ends (the median of three uniform numbers, fixed by its source_id). Where the cone is narrower than the
+             outline all round (Sagittarius: 2 degrees of a galaxy far wider), the members are its core alone, cut
+             round on the sky: on the chords of the whole shape they made a can, a square from the side (owner,
+             2026-12-29), so the core is drawn as a ball as wide as the cone (core_r).
 Its distance range is the object's: dist_pc x (1 -+ the distance error and the depth over the distance in
 quadrature), the depth of a galaxy being its shape's own depth along the line of sight through its centre (band_rel).
 A member drawn outside it (a cluster's ball reaches past one sigma; a galaxy's halo, or a tilted disc's far edge)
@@ -206,6 +209,7 @@ def shapes(t, path=SHAPES):
     n = len(t["name"])
     t["shape_c"], t["shape_b"] = np.full((n, 3), np.nan), np.full((n, 3, 3), np.nan)
     t["halo_r"] = np.full(n, np.nan)
+    t["core_r"] = np.full(n, np.nan)     # the ball a galaxy's core is drawn as, where its cone lies inside its outline (pc)
     depth = t["depth_pc"].copy()
     drawn = {g["name"]: g for g in json.loads(Path(path).read_text())["galaxies"]} if Path(path).exists() else {}
     for i in np.flatnonzero(t["kind"] == "galaxy"):
@@ -219,6 +223,11 @@ def shapes(t, path=SHAPES):
             t["halo_r"][i] = float(np.linalg.norm(a, axis=1).max())  # a disc's halo is round, its radius the disc's
         u0 = np.asarray(g["c"], np.float64) / np.linalg.norm(g["c"])
         depth[i] = math.sqrt(float(((a @ u0) ** 2).sum()))       # how far the shape reaches along the line of sight
+        across = a - np.outer(a @ u0, u0)                        # the outline on the sky: its narrower half-width
+        narrow = math.sqrt(max(float(np.sort(np.linalg.eigvalsh(across.T @ across))[1]), 0))
+        cone_pc = float(np.linalg.norm(g["c"])) * math.tan(math.radians(float(t["cone_deg"][i])))
+        if cone_pc < narrow:
+            t["core_r"][i] = cone_pc
     t["band_rel"] = np.hypot(t["dist_rel"], depth / t["dist_pc"])
 
 
@@ -392,6 +401,16 @@ def galaxy_depth(c, b, u, ids, halo_r=None):
     return mid + h * s
 
 
+def core_depth(c, r, u, ids):
+    """Distances (pc) for the members of a galaxy whose cone holds its core alone: in a ball of radius r (pc) round
+    its centre c, along their lines of sight u, placed on their chords as galaxy_depth places them."""
+    d0 = float(np.linalg.norm(c))
+    along = u @ (c / d0)
+    off = d0 * np.sqrt(np.maximum(1 - along ** 2, 0))            # how far the line of sight passes from the centre
+    s = np.median(np.stack([_uniform(ids, k_) for k_ in (2, 3, 4)]), 0)
+    return d0 * along + np.sqrt(np.maximum(r ** 2 - off ** 2, 0)) * s
+
+
 def _chords(c, B, u):
     """galaxy_depth's chord for each member, its own shape B[i]: the chord's middle and half-length (pc) and q."""
     bu, bc = np.einsum("nij,nj->ni", B, u), np.einsum("nij,j->ni", B, c)
@@ -432,7 +451,10 @@ def place(t, ids, which, u=None):
             if not np.isfinite(t["shape_b"][s]).all():
                 continue
             k = np.flatnonzero(which == s)
-            dist[k] = galaxy_depth(t["shape_c"][s], t["shape_b"][s], ug[k], np.asarray(ids)[k], t["halo_r"][s])
+            if np.isfinite(t["core_r"][s]):
+                dist[k] = core_depth(t["shape_c"][s], t["core_r"][s], ug[k], np.asarray(ids)[k])
+            else:
+                dist[k] = galaxy_depth(t["shape_c"][s], t["shape_b"][s], ug[k], np.asarray(ids)[k], t["halo_r"][s])
     rel = t["band_rel"][which]
     return dist, d0 * (1 - rel), d0 * (1 + rel)
 
