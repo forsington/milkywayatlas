@@ -95,6 +95,8 @@ import { startNetlog } from "./netlog";
 import { PHONE_MEM, renderDpr, trackGpu } from "./gpumem";
 import qhist from "./qhist.json";
 import { drawAbout, MAP_N, MAP_R, DIST_LO, DIST_STEP, DIST_N } from "./about";
+// a star's record in the Hipparcos catalogue. VizieR's mirror at Harvard sends a visitor round in circles (2026-12-31); this one answers
+const hipRecord = (hip: number) => `https://vizier.idia.ac.za/viz-bin/VizieR-5?-source=I/311/hip2&HIP=${hip}`;
 
 type Meta = {
   count: number;
@@ -2369,7 +2371,7 @@ async function main() {
     if (r.hip_hd) others.push(`HD ${r.hip_hd}`);
     const links: [string, string][] = [];
     if (r.source_id) links.push(["Gaia DR4 record (ESA archive)", `https://gea.esac.esa.int/tap-server/tap/sync?REQUEST=doQuery&LANG=ADQL&FORMAT=csv&QUERY=${encodeURIComponent(`SELECT * FROM gaiadr4.gaia_source WHERE source_id = ${r.source_id}`)}`]);
-    if (r.hip) links.push(["Hipparcos record, new reduction (VizieR)", `https://vizier.cfa.harvard.edu/viz-bin/VizieR-5?-source=I/311/hip2&HIP=${r.hip}`]);
+    if (r.hip) links.push(["Hipparcos record, new reduction (VizieR)", hipRecord(r.hip)]);
     return { names, iau, bayer, informal, gaia, id, title, plx, allowed, rel, d, near, far, others, links };
   }
 
@@ -2807,7 +2809,7 @@ async function main() {
   }
   // the star's record, in the head of its sheet: Gaia DR4 in the ESA archive, else Hipparcos (the new reduction) in VizieR, else none
   function recLink(r: Rec) {
-    const gaia = treeLink(r), url = gaia || (r.hip ? `https://vizier.cfa.harvard.edu/viz-bin/VizieR-5?-source=I/311/hip2&HIP=${r.hip}` : "");
+    const gaia = treeLink(r), url = gaia || (r.hip ? hipRecord(r.hip) : "");
     return url ? `<a class="rec" href="${url}" target="_blank" rel="noopener" title="${gaia ? "Gaia DR4 record in the ESA archive" : "Hipparcos record, new reduction (VizieR)"}">Record ↗</a>` : "";
   }
   function treeTag(r: Rec) {

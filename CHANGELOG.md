@@ -2,6 +2,18 @@
 
 What changed in each release of StarDB, latest first. See [`releases/`](releases/) for plans.
 
+## 2.0.6 (2026-12-31)
+
+### New
+
+- **A shared link shows a picture.** A link to StarDB, Credits or Wallpapers now previews with the Milky Way, a title and a line of text where it is posted.
+- **A page for wrong addresses,** with a way back to StarDB. It was two words of plain text.
+
+### Fixes
+
+- **The sky comes back when you turn away from a star you are close to.** It stayed almost black with the star out of view ([#110](https://github.com/forsington/stardb/issues/110)). It now brightens as the star leaves the picture. Thanks to [lihua2223](https://github.com/lihua2223).
+- **Links to the VizieR catalogues work again,** in Credits and on the card of a Hipparcos star. The mirror they pointed at sent visitors round in circles.
+
 ## 2.0.5 (2026-12-29)
 
 ### New
