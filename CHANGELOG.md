@@ -2,6 +2,14 @@
 
 What changed in each release of StarDB, latest first. See [`releases/`](releases/) for plans.
 
+## 2.0.7 (2027-01-01)
+
+### Fixes
+
+- **The sky darkens more gradually on the way in to a star.** Most of the light of the stars behind went out over a short stretch of the approach. It now fades evenly from much farther out.
+- **Nearby galaxies have smaller dots,** so the Local Group view is less crowded.
+- **Credits are shorter.** The section on serving and checks is gone.
+
 ## 2.0.6 (2026-12-31)
 
 ### New

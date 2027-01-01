@@ -853,7 +853,7 @@ export function createStructures(ctx: Ctx) {
       if (zones === "A" || F) {
         const line = (op: number) => `rgba(${COL.gal},${((F ? 0.8 : 0.35) * op * fade * unlined).toFixed(3)})`;
         if (big >= 3) mid.push({ t: "ellipse", x: e.x, y: e.y, rx: big, ry: Math.max(e.ry, 1), ang: e.ang, stroke: line(1), width: 0.8 });
-        else front.push({ t: "circle", x: e.x, y: e.y, r: 1.6, fill: `rgba(${COL.gal},${(F ? 1 : 0.7) * fade})` });
+        else front.push({ t: "circle", x: e.x, y: e.y, r: 1.1, fill: `rgba(${COL.gal},${(F ? 1 : 0.7) * fade})` });
         if (big >= 40) {
           // a disc: its plane at half and at the full radius; else the ellipsoid's three great rings
           const [a, b, c] = it.axes!, op = clamp01((big - 40) / 60) * 0.6;

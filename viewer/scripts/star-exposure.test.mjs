@@ -26,9 +26,11 @@ test("exposure fades continuously at either edge and scales with the viewport", 
   }
 });
 
-test("retain the original exposure ramp when centred, even on a narrow screen", () => {
+test("the sky darkens gradually on the way in, even on a narrow screen", () => {
   assert.equal(dim(800, 500, 12), 0);
-  close(dim(800, 500, 61), 0.95 / 2);
+  close(dim(800, 500, 60), 0.95 / 2);
+  // no step of a tenth nearer takes more than a tenth of the sky's light
+  for (let r = 12; r < 400; r *= 1.1) assert.ok(dim(800, 500, r * 1.1) - dim(800, 500, r) < 0.1);
   close(dim(800, 500, 2000), 0.95);
   close(skyDimming(200, 500, 361, 400, 1000), 0.95);
 });

@@ -468,7 +468,8 @@ function quadrant(x: number, y: number): number {
 // Meter the bright disc in the frame (#110). Normalise to the centred view at this distance:
 // coming close enough that the star fills the screen must not brighten the sky again.
 export function skyDimming(cx: number, cy: number, r: number, W: number, H: number): number {
-  const dim = 0.95 * sstep(12, 110, r * 1000 / H);
+  // by the log of the distance, so each step nearer takes its share: half the way down at a radius of 60, as it was
+  const dim = 0.95 * ease(12, 300, r * 1000 / H);
   if (!dim || Math.hypot(Math.max(0, -cx, cx - W), Math.max(0, -cy, cy - H)) >= r) return 0;
   if (Math.min(cx, W - cx, cy, H - cy) >= r) return dim;
   const left = cx / r, right = (W - cx) / r, top = cy / r, bottom = (H - cy) / r;
