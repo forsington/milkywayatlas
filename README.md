@@ -1,6 +1,6 @@
 <h1 align="center">StarDB</h1>
 
-<p align="center"><img src="docs/flight.gif" alt="A flight from the Sun out of the Milky Way, past the Magellanic Clouds, and back to the Sun" width="640"></p>
+<p align="center"><img src="docs/flight.gif" alt="A flight from the Sun out of the Milky Way, round it with the spiral arms outlined, and back to the Sun" width="600"></p>
 
 <p align="center">1.11 billion real stars mapped in 3D from the Gaia catalogue.<br><a href="https://stardb.space"><b>stardb.space</b></a></p>
 
